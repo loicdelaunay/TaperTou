@@ -7,15 +7,20 @@ import { Bits } from '../../src/render/fx/bits';
 import { TickClock } from '../../src/render/fx/clock';
 import { createFxLayer } from '../../src/render/fx/index';
 import { LOOKS } from '../../src/render/fx/looks';
+import { LANDING, LAST_BLAST, LAST_SLOW } from '../../src/render/fx/moments';
 import { Numbers, tallyText } from '../../src/render/fx/numbers';
 import { actOf } from '../../src/render/fx/powers';
 import { seedFx } from '../../src/render/fx/random';
 import { Sheets } from '../../src/render/fx/sheets';
 import { SIGNS } from '../../src/render/fx/signs';
-import { Prompter } from '../../src/render/fx/words';
+import { Prompter, Words } from '../../src/render/fx/words';
+import { LANDING as THUMP } from '../../src/audio/director';
+import { runJob } from '../../src/audio/render';
+import type { Camera } from '../../src/render/world/camera';
+import { Drama } from '../../src/render/world/drama';
 import {
   POWERS, RACE_IDS, TURRETS, UNITS, createMatch, hashState, spawnUnit, step,
-  type AgeId, type EffectKind, type MatchConfig, type RaceId, type SimEvent, type SimState, type SkillId, type Team,
+  type AgeId, type EffectKind, type MatchConfig, type PlayerCommand, type RaceId, type SimEvent, type SimState, type SkillId, type Team,
 } from '../../src/sim/index';
 
 /* Les effets tournent ici sans image ni carte graphique : la logique est la même, les planches sont vides. */
@@ -99,6 +104,37 @@ describe('souffleur des onomatopées', () => {
     expect(p.allow('crit', 160, 2.4)).toBe(true);
   });
 
+  it('s’écarte des chiffres, y compris de ceux qui arrivent après lui', () => {
+    seedFx(5);
+    const bits = new Bits();
+    const sheets = new Sheets();
+    const n = new Numbers(bits.signs, () => sheets);
+    const w = new Words(bits, () => sheets, () => DEFAULT_SETTINGS, (x, y, half, tall) => n.clearance(x, y, half, tall));
+    const word = (): { x: number; y: number; w: number; h: number } => {
+      const o = bits.layer('talk').children[0]!;
+      return { x: o.x, y: o.y, w: 60 * Math.abs(o.scale.x) * 0.92, h: 60 * o.scale.y * 0.46 };
+    };
+    const frame = (k: number): void => {
+      for (let i = 0; i < k; i++) {
+        w.update(1 / 60);
+        n.update(1 / 60, true);
+        bits.update(1 / 60, () => null);
+      }
+    };
+    const hidden = (): boolean => {
+      const m = word();
+      return n.root.children.some((l) => Math.abs(l.x - m.x) < m.w / 2 && Math.abs(l.y - m.y) < m.h / 2);
+    };
+    for (let i = 0; i < 3; i++) n.add(i, 'hit', 200, i * 30, -20, 0.4);
+    w.say('boum', 0, -20, 3);
+    frame(8);
+    expect(hidden()).toBe(false);
+    const { x, y } = word();
+    n.add(9, 'crit', 480, x, y + 20, 0.6);
+    frame(12);
+    expect(hidden()).toBe(false);
+  });
+
   it('retrouve sa réserve avec le temps', () => {
     const p = new Prompter();
     for (let i = 0; i < 4; i++) p.allow('bam', i * 500, 2);
@@ -148,6 +184,17 @@ describe('étiquettes de dégâts', () => {
     }
   });
 
+  it('dit de combien un mot doit monter pour ne cacher aucun chiffre', () => {
+    const n = make();
+    for (let i = 0; i < 4; i++) n.add(i, 'hit', 120, i * 8, 0, 0.4);
+    const [half, tall] = [70, 60];
+    const up = n.clearance(10, -40, half, tall);
+    expect(up).toBeGreaterThan(0);
+    // Une fois monté, il ne gêne plus ; loin de là, il n'a jamais gêné.
+    expect(n.clearance(10, -40 - up, half, tall)).toBe(0);
+    expect(n.clearance(900, -40, half, tall)).toBe(0);
+  });
+
   it('se vide seule et respecte son plafond', () => {
     const n = make();
     n.max = 10;
@@ -155,6 +202,29 @@ describe('étiquettes de dégâts', () => {
     expect(n.count).toBeLessThanOrEqual(10);
     for (let i = 0; i < 90; i++) n.update(1 / 60, false);
     expect(n.count).toBe(0);
+  });
+
+  it('au plus fort de la mêlée, ne garde que quelques chiffres : les plus gros coups, et les critiques en grand', () => {
+    const n = make();
+    n.busy = 1;
+    const weights = Array.from({ length: 60 }, (_, i) => 0.2 + 0.7 * (((i * 37) % 60) / 60));
+    weights.forEach((big, i) => n.add(i, 'hit', Math.round(big * 1000), i * 300, 0, big));
+    expect(n.count).toBe(12);
+    const shown = n['live'].map((l) => l.value).sort((a, b) => b - a);
+    expect(shown).toEqual(weights.map((w) => Math.round(w * 1000)).sort((a, b) => b - a).slice(0, 12));
+
+    // Un petit coup ne chasse personne tant que les gros n'ont pas été lus ; après, il a sa chance.
+    n.add(100, 'hit', 210, 0, 0, 0.21);
+    expect(n['live'].some((l) => l.key === 100)).toBe(false);
+    n.update(0.6, false);
+    n.add(100, 'hit', 210, 0, 0, 0.21);
+    expect(n['live'].some((l) => l.key === 100)).toBe(true);
+
+    const duo = make();
+    duo.busy = 1;
+    duo.add(1, 'hit', 500, 0, 0, 0.5);
+    duo.add(2, 'crit', 500, 600, 0, 0.5);
+    expect(duo['live'][1]!.size).toBeGreaterThan(1.4 * duo['live'][0]!.size);
   });
 
   it('écrit des textes courts, avec un signe pour ce qui n’est pas un dégât', () => {
@@ -262,6 +332,21 @@ describe('données', () => {
   });
 });
 
+it('fait atterrir les vedettes en même temps à l’image et au son', () => {
+  expect(LANDING).toEqual(THUMP);
+});
+
+it('fait tomber une base en même temps à l’image et au son : une seule grosse explosion, pas deux', () => {
+  const drama = new Drama({ still: false } as Camera);
+  drama.slowmo(...LAST_SLOW);
+  let real = 0;
+  for (let seen = 0; seen < LAST_BLAST; real += 1 / 60) seen += drama.update(1 / 60) / 60;
+  const job = runJob({ k: 'sound', id: 'base.down', variant: 0 });
+  let r = job.next();
+  while (!r.done) r = job.next();
+  expect(Math.abs(r.value.apex - real)).toBeLessThan(0.08);
+});
+
 describe('couche complète', () => {
   it('rejoue une vraie bataille sans erreur, sans toucher à la simulation, puis se vide', async () => {
     const o = { size: 3, races: ['humans', 'reptiles', 'machines', 'undead', 'humans', 'undead'] as RaceId[], ai: true, seed: 7 };
@@ -311,6 +396,22 @@ describe('couche complète', () => {
         }
       }
     }
+  });
+
+  it('fait disparaître chaque rocher à son impact, même quand deux alliés frappent en même temps', async () => {
+    const s = match({ size: 2, races: ['humans', 'humans', 'undead', 'undead'], age: 2 });
+    const b = await bench(s);
+    const falling = (): number => b.layer.front.children.find((c) => c.label === 'shot')!.children.length;
+    const cast = (player: number, x: number): { player: number; cmd: PlayerCommand } => ({ player, cmd: { k: 'power', slot: 0, x } });
+    b.show(step(s, [cast(0, s.width / 2), cast(1, s.width / 2 + 60)]));
+    let most = 0;
+    for (let i = 0; i < 70; i++) {
+      b.show(step(s));
+      most = Math.max(most, falling());
+      // Un rocher dont l'impact est passé restait planté par terre jusqu'à la fin du pouvoir.
+      expect(falling(), `tick ${i}`).toBeLessThanOrEqual(s.scheduled.filter((e) => e.k === 'strike').length);
+    }
+    expect(most).toBeGreaterThan(2);
   });
 
   it('montre chaque compétence et chaque état, puis range tout', async () => {

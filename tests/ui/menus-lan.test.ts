@@ -1,14 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GameSession, LanCloseReason, LanConnection, SessionNotice } from '../../src/app/contracts';
-import { lobby, route } from '../../src/app/store';
-import { createLobby, joinLobby, type LobbyAction, type LobbyState } from '../../src/net/lobby';
+import { lobby, patchProfile, route } from '../../src/app/store';
+import { createLobby, joinLobby, reduceLobby, type LobbyAction, type LobbyState } from '../../src/net/lobby';
 import { actions } from '../../src/ui/menus/actions';
 import { chat, enter, joinGame, leaveRoom, reopened, room, trouble } from '../../src/ui/menus/lan';
 import { salon } from '../../src/ui/menus/salon';
 
 /** Connexion jouée à la main : on déclenche soi-même ce que l'hôte enverrait. */
 function fake() {
-  const l = joinLobby(createLobby('hote', { name: 'Loïc', title: 'rookie', color: 0 }), 'moi', { name: 'Léa', title: 'critic', color: 4 })!;
+  const l = joinLobby(createLobby('hote', { name: 'Loïc', title: 'rookie', color: 0 }), 'moi', { name: 'Léa', title: 'rookie', color: 4 })!;
   const on: { lobby?: (l: LobbyState) => void; chat?: (m: { name: string; text: string }) => void; start?: (s: GameSession) => void; closed?: (r: LanCloseReason, v?: string) => void } = {};
   const sent: LobbyAction[] = [];
   const leave = vi.fn();
@@ -70,6 +70,19 @@ describe('réseau local vu des menus', () => {
     f.on.lobby!(f.conn.lobby);
     expect(reopened.value).toBe(true);
   });
+  it('montre à tous le titre mis à l’écran de fin, une fois le salon rouvert', () => {
+    f.on.start!(match().session);
+    f.sent.length = 0;
+    patchProfile({ title: 'goodSport' });
+    // L'hôte n'a pas encore rouvert : le relais ignore cette demande, mais le salon suivant montre toujours l'ancien titre.
+    f.sent.length = 0;
+    f.on.lobby!(structuredClone(f.conn.lobby));
+    expect(f.sent).toEqual([{ k: 'title', title: 'goodSport' }]);
+    // Le relais a compris : plus rien à dire.
+    f.on.lobby!(reduceLobby(f.conn.lobby, 'moi', f.sent[0]!));
+    expect(f.sent).toHaveLength(1);
+    patchProfile({ title: 'rookie' });
+  });
   it('oublie le salon quand l’hôte disparaît en pleine partie', () => {
     const { session, notify } = match();
     f.on.start!(session);
@@ -84,6 +97,17 @@ describe('réseau local vu des menus', () => {
     expect(f.leave).toHaveBeenCalledTimes(1);
     f.on.closed!('lost');
     expect(trouble.value).toBeNull();
+  });
+  it('dit au revoir quand le joueur ferme la fenêtre : personne ne l’attendra', async () => {
+    const heard = new Map<string, () => void>();
+    vi.stubGlobal('addEventListener', (event: string, cb: () => void) => heard.set(event, cb));
+    vi.resetModules();
+    const fresh = await import('../../src/ui/menus/lan');
+    vi.unstubAllGlobals();
+    const { conn, leave } = fake();
+    fresh.enter(conn);
+    heard.get('beforeunload')!();
+    expect(leave).toHaveBeenCalledTimes(1);
   });
   it('ignore les adieux d’une ancienne connexion', () => {
     const next = fake();

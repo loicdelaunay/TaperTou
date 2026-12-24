@@ -543,6 +543,7 @@ describe('lecture des messages', () => {
     });
     expect(readMessage({ t: 'lobby', action: { k: 'options', options: { missionId: null } } })).not.toBeNull();
     expect(readMessage({ t: 'lobby', action: { k: 'ai', slot: 3, difficulty: 'hard' } })).toEqual({ t: 'lobby', action: { k: 'ai', slot: 3, difficulty: 'hard' } });
+    expect(readMessage({ t: 'lobby', action: { k: 'title', title: ` social${'!'.repeat(50)}`, color: 3 } })).toEqual({ t: 'lobby', action: { k: 'title', title: `social${'!'.repeat(34)}` } });
   });
 
   it.each([

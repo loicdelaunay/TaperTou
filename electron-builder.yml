@@ -87,5 +87,9 @@ linux:
       Name: TaperTou
       Comment: Bagarre de marionnettes en papier, de la préhistoire au futur
       Categories: Game;StrategyGame;
+# Toujours le même nom : la mise à jour remplace alors le fichier sur place. Avec la version dedans, elle le renommerait, et le
+# raccourci du joueur (menu, bibliothèque Steam) ne trouverait plus le jeu.
+appImage:
+  artifactName: TaperTou-linux.${ext}
 deb:
   packageCategory: games

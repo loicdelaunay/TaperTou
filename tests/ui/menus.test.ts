@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  COLORS, TITLES, colorOpen, favouriteRace, featOf, levelCost, levelInfo, levelOf, matchXp, missionOpen, newTitles, rewardColor, settleMatch, titleProgress, titleText, xpLines,
+  COLORS, TITLES, colorOpen, favouriteRace, featOf, levelCost, levelInfo, levelOf, matchXp, missionOpen, newTitles, rewardColor, settleMatch, titleProgress, titleText, xpLines, xpStops,
   type Feat,
 } from '../../src/app/profile';
 import { DEFAULT_PROFILE } from '../../src/app/store';
@@ -18,7 +18,9 @@ const match = (config: Partial<MatchConfig> = {}): SimState =>
 /** Partie terminée après `minutes`, avec ces chiffres pour le joueur 0. */
 function done(minutes: number, winner: 0 | 1 | -1, stats: Partial<SimState['players'][0]['stats']> = {}, config: Partial<MatchConfig> = {}): SimState {
   const s = match(config);
-  s.tick = Math.round(minutes * 1200);
+  s.endTick = Math.round(minutes * 1200);
+  // La mêlée continue derrière le rideau qui tombe : cela ne compte pas.
+  s.tick = s.endTick + 120;
   s.winner = winner;
   Object.assign(s.players[0]!.stats, stats);
   return s;
@@ -45,6 +47,21 @@ describe('niveaux', () => {
     }
     expect(last).toBeGreaterThan(25);
   });
+  it('remplit la jauge sans jamais la faire reculer, niveau par niveau', () => {
+    const top = levelCost(1);
+    expect(xpStops(10, 90)).toEqual([10, 90]);
+    expect(xpStops(10, 10)).toEqual([10]);
+    expect(xpStops(top - 20, top + 30)).toEqual([top - 20, top - 1, top, top + 30]);
+    expect(xpStops(top - 20, top)).toEqual([top - 20, top - 1, top]);
+    const long = xpStops(0, 3000);
+    for (let i = 1; i < long.length; i++) {
+      const [a, b] = [levelInfo(long[i - 1]!), levelInfo(long[i]!)];
+      // Soit la jauge avance dans son niveau, soit elle vient de se remplir et repart de zéro au suivant.
+      if (b.level === a.level) expect(b.into).toBeGreaterThan(a.into);
+      else expect([b.level, b.into, a.into]).toEqual([a.level + 1, 0, a.need - 1]);
+    }
+    expect(long.at(-1)).toBe(3000);
+  });
   it('supporte une valeur abîmée', () => expect(levelInfo(-50).level).toBe(1));
 });
 
@@ -61,6 +78,15 @@ describe('XP d’une partie', () => {
     s.winner = null;
     s.players[0]!.alive = false;
     expect(featOf(s, 0)?.won).toBe(false);
+  });
+  it('s’arrête au coup final, pas à la chute du rideau', () => expect(featOf(done(5.95, 0), 0)!.minutes).toBeCloseTo(5.95));
+  it('garde les vagues repoussées à qui quitte la survie avant de tomber', () => {
+    const s = done(9, -1, { kills: 60 }, { mode: 'survival', players: [seat(0, human)] });
+    s.winner = null;
+    expect(featOf(s, 0)).toBeNull();
+    s.survival!.cleared = 6;
+    expect(featOf(s, 0)).toMatchObject({ won: null, waves: 6 });
+    expect(settleMatch(fresh(), s, 0).profile.stats.bestWave).toBe(6);
   });
   it('ignore les parties d’une minute : pas de ferme à XP', () => expect(xpLines(feat({ minutes: 0.9 }))).toEqual([]));
   it('récompense la victoire selon la difficulté, sans mépriser la défaite', () => {

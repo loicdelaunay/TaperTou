@@ -114,6 +114,10 @@
   touch-action: none;
   cursor: grab;
 }
+/* C'est le bouton qui reçoit l'appui, jamais ce qu'il contient : une silhouette mystère remplacée pendant le clic emportait le clic avec elle. */
+.m-combattant * {
+  pointer-events: none;
+}
 .adverse .m-combattant {
   cursor: default;
 }

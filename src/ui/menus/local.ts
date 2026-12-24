@@ -50,6 +50,18 @@ export function openLobby(mode: GameMode, missionId: string | null = null): void
   lobby.value = l;
 }
 
+/** Écrans qui montrent un salon joué sur ce PC. */
+export type LocalSalon = 'skirmish' | 'survival' | 'mission';
+
+/**
+ * À chaque visite, l'écran rouvre son salon : le dernier affiché était peut-être celui d'une mission ou d'une partie en
+ * réseau, et le joueur a pu changer de nom, de titre ou de couleur. Ses réglages, eux, sont retrouvés.
+ */
+export function enterSalon(kind: LocalSalon): void {
+  // Celui d'une mission vient d'être préparé par la carte de la campagne.
+  if (kind !== 'mission') openLobby(kind);
+}
+
 /** Une action du joueur, qui est ici l'hôte. */
 export function actLocal(a: LobbyAction): void {
   const before = lobby.value;
@@ -111,5 +123,5 @@ export function startMission(id: string): void {
 /** Ouvre le salon d'une mission, pour y inviter des IA alliées. */
 export function prepareMission(id: string): void {
   openLobby('campaign', id);
-  route.value = { k: 'skirmish' };
+  route.value = { k: 'mission' };
 }

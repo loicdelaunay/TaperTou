@@ -17,6 +17,9 @@ import { Choice, Field, Modal, Screen, Swatches } from './widgets';
 
 /* ───────────────────────── L'affiche du spectacle ───────────────────────── */
 
+/** Dernière enseigne ouverte : on la retrouve sous la main en revenant. */
+let visited: Route['k'] = 'skirmish';
+
 export function Home(): JSX.Element {
   const [leaving, setLeaving] = useState(false);
   const first = profile.value.name === '';
@@ -30,8 +33,10 @@ export function Home(): JSX.Element {
     trouble.value = null;
   }, []);
   const go = (k: Route['k']) => (): void => {
+    visited = k;
     route.value = { k } as Route;
   };
+  const here = (k: Route['k']): boolean => !first && visited === k;
   const stars = campaignStars(profile.value);
   const wave = profile.value.stats.bestWave;
   return (
@@ -39,14 +44,14 @@ export function Home(): JSX.Element {
       <Show />
       <nav class="m-enseignes" aria-label={tr('home.menu')}>
         <Logo />
-        <Sign sheet="baffe" seed={3} label={tr('home.skirmish')} note={tr('home.skirmish.note')} onClick={go('skirmish')} autoFocus={!first} />
-        <Sign seed={8} label={tr('home.campaign')} note={tr('home.campaign.note')} onClick={go('campaign')}
+        <Sign sheet="baffe" seed={3} label={tr('home.skirmish')} note={tr('home.skirmish.note')} onClick={go('skirmish')} autoFocus={here('skirmish')} />
+        <Sign seed={8} label={tr('home.campaign')} note={tr('home.campaign.note')} onClick={go('campaign')} autoFocus={here('campaign')}
           extra={stars > 0 ? <span class="m-total"><Stars n={1} max={1} label="" />{tr('home.stars', { n: stars })}</span> : null} />
-        <Sign seed={14} label={tr('home.survival')} note={wave > 0 ? tr('home.record', { n: wave }) : tr('home.survival.note')} onClick={go('survival')} />
-        <Sign seed={21} label={tr('home.lan')} note={tr('home.lan.note')} onClick={go('browse')} />
+        <Sign seed={14} label={tr('home.survival')} note={wave > 0 ? tr('home.record', { n: wave }) : tr('home.survival.note')} onClick={go('survival')} autoFocus={here('survival')} />
+        <Sign seed={21} label={tr('home.lan')} note={tr('home.lan.note')} onClick={go('browse')} autoFocus={here('browse')} />
         <div class="m-petites">
-          <Btn seed={31} onClick={go('profile')}>{tr('home.profile')}</Btn>
-          <Btn seed={32} onClick={go('options')}>{tr('home.options')}</Btn>
+          <Btn seed={31} onClick={go('profile')} autoFocus={here('profile')}>{tr('home.profile')}</Btn>
+          <Btn seed={32} onClick={go('options')} autoFocus={here('options')}>{tr('home.options')}</Btn>
           {window.tapertou && <Btn seed={33} sound="back" onClick={() => setLeaving(true)}>{tr('home.quit')}</Btn>}
         </div>
       </nav>

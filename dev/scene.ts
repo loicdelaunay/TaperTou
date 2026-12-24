@@ -23,6 +23,8 @@
  * __dev.advance(ms, { every }) attend le chargement, joue ms millisecondes à pas fixe et ne dessine que la dernière
  * image (ou une sur `every`). __dev.renderer, __dev.state, __dev.ready et __dev.bench(n) sont aussi disponibles.
  */
+// En premier : le temps de la page est figé entre deux pas, et il faut pouvoir attendre ce qui se prépare en coulisses.
+import { busy, quiet } from '../tools/trailer/quiet';
 import '@fontsource/protest-strike/latin-400.css';
 import '@fontsource/bangers/latin-400.css';
 import '@fontsource/barlow-semi-condensed/latin-700.css';
@@ -93,41 +95,6 @@ function countDraws(gl: WebGL2RenderingContext): Counters {
     };
   }
   return c;
-}
-
-/**
- * Travaux de fond en cours : téléchargements, décodages, calculs découpés en tranches (setTimeout très courts). Le temps
- * de la page est figé entre deux pas : sans cette attente, une image demandée pendant une avance rapide n'arriverait
- * qu'après la capture.
- */
-let pending = 0;
-const watch = <A extends unknown[], R>(fn: (...a: A) => Promise<R>) => (...a: A): Promise<R> => {
-  pending++;
-  return fn(...a).finally(() => {
-    pending--;
-  });
-};
-globalThis.fetch = watch(globalThis.fetch.bind(globalThis));
-globalThis.createImageBitmap = watch(globalThis.createImageBitmap.bind(globalThis) as (...a: unknown[]) => Promise<ImageBitmap>) as typeof createImageBitmap;
-const later = globalThis.setTimeout.bind(globalThis);
-const slices = new Set<number>();
-globalThis.setTimeout = ((fn: (...a: unknown[]) => void, ms = 0, ...a: unknown[]): number => {
-  if (ms > 40) return later(fn, ms, ...a) as unknown as number;
-  const id = later(() => {
-    if (slices.delete(id)) pending--;
-    fn(...a);
-  }, ms) as unknown as number;
-  slices.add(id);
-  pending++;
-  return id;
-}) as unknown as typeof setTimeout;
-const forget = globalThis.clearTimeout.bind(globalThis);
-globalThis.clearTimeout = ((id?: number): void => {
-  if (id !== undefined && slices.delete(id)) pending--;
-  forget(id);
-}) as typeof clearTimeout;
-async function idle(): Promise<void> {
-  for (let calm = 0; calm < 3; calm = pending === 0 ? calm + 1 : 0) await new Promise((resolve) => later(resolve, 8));
 }
 
 const TICK_MS = 1000 / TICK_RATE;
@@ -205,10 +172,10 @@ class Dev {
 
   private async run(ms: number, dt: number): Promise<void> {
     this.frame(dt);
-    await idle();
+    await quiet();
     for (let t = dt; t < ms - 0.01; t += dt) {
       this.frame(dt);
-      if (pending > 0) await idle();
+      if (busy()) await quiet();
     }
   }
   private frame(dt: number): void {
@@ -229,7 +196,7 @@ class Dev {
     for (let i = 1; i <= n; i++) {
       this.renderer.drawing = i === n || (o.every !== undefined && i % o.every === 0);
       this.frame(dt);
-      if (pending > 0) await idle();
+      if (busy()) await quiet();
     }
     this.renderer.drawing = true;
     if (this.follow) {

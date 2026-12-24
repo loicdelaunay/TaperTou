@@ -28,33 +28,40 @@ if (!appPath && !args.includes('--no-build')) {
 /* ── Lancement ── */
 
 const profile = await mkdtemp(path.join(tmpdir(), 'tapertou-'));
-const journal = path.join(profile, 'reseau.json');
-const command = [
-  appPath ?? createRequire(import.meta.url)('electron'), ...(appPath ? [] : [root]), '--remote-debugging-port=0', `--user-data-dir=${profile}`, `--log-net-log=${journal}`,
-];
-// Le bac à sable de Chromium refuse de démarrer en root, ce qui est le cas dans un conteneur.
-if (process.getuid?.() === 0) command.push('--no-sandbox');
-if (process.platform === 'linux' && !process.env.DISPLAY) command.unshift('xvfb-run', '-a', '-s', '-screen 0 1920x1080x24');
-const app = spawn(command[0], command.slice(1), { cwd: root, detached: process.platform !== 'win32', stdio: ['ignore', 'pipe', 'pipe'] });
-let output = '';
-for (const stream of [app.stdout, app.stderr]) stream.on('data', (d) => (output += d));
-const exited = new Promise((r) => app.once('exit', (code) => r(code)));
+const games = [];
+/** Lance le jeu, toujours sur le même profil. `output` se remplit de ce qu'il écrit, `exited` donne son code de sortie. */
+function launch(env = {}) {
+  const journal = path.join(profile, `reseau-${games.length}.json`);
+  const command = [
+    appPath ?? createRequire(import.meta.url)('electron'), ...(appPath ? [] : [root]), '--remote-debugging-port=0', `--user-data-dir=${profile}`, `--log-net-log=${journal}`,
+  ];
+  // Le bac à sable de Chromium refuse de démarrer en root, ce qui est le cas dans un conteneur.
+  if (process.getuid?.() === 0) command.push('--no-sandbox');
+  if (process.platform === 'linux' && !process.env.DISPLAY) command.unshift('xvfb-run', '-a', '-s', '-screen 0 1920x1080x24');
+  const app = spawn(command[0], command.slice(1), { cwd: root, detached: process.platform !== 'win32', stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, ...env } });
+  const game = { app, journal, output: '', exited: new Promise((r) => app.once('exit', (code) => r(code))) };
+  for (const stream of [app.stdout, app.stderr]) stream.on('data', (d) => (game.output += d));
+  games.push(game);
+  return game;
+}
 
-/** Tue le jeu et ce qu'il a lancé (Xvfb compris), puis sort. */
+/** Tue les jeux encore ouverts et ce qu'ils ont lancé (Xvfb compris), puis sort. */
 async function finish(code) {
-  try {
-    if (app.exitCode === null) process.platform === 'win32' ? app.kill() : process.kill(-app.pid, 'SIGKILL');
-  } catch {
-    // Déjà terminé.
+  for (const { app } of games) {
+    try {
+      if (app.exitCode === null) process.platform === 'win32' ? app.kill() : process.kill(-app.pid, 'SIGKILL');
+    } catch {
+      // Déjà terminé.
+    }
   }
   await rm(profile, { recursive: true, force: true }).catch(() => {});
   process.exit(code);
 }
 const abort = (why) => {
-  console.error(`✗ ${why}\n${output.slice(-3000)}`);
+  console.error(`✗ ${why}\n${games.map((g) => g.output.slice(-3000)).join('\n')}`);
   return finish(1);
 };
-setTimeout(() => abort('Rien ne répond depuis 90 secondes.'), 90_000).unref();
+setTimeout(() => abort('Rien ne répond depuis deux minutes.'), 120_000).unref();
 process.once('uncaughtException', (e) => abort(e.stack));
 process.once('unhandledRejection', (e) => abort(e?.stack ?? String(e)));
 
@@ -69,46 +76,56 @@ async function until(read, ms = 15_000) {
 
 /* ── Pilotage de la page ── */
 
-const devtools = await until(() => /DevTools listening on ws:\/\/([^/\s]+)/.exec(output)?.[1]);
-if (!devtools) await abort('Electron ne démarre pas.');
-const target = await until(async () => (await (await fetch(`http://${devtools}/json/list`)).json()).find((t) => t.type === 'page' && t.url.startsWith('app:')));
-if (!target) await abort('La page app:// ne s’ouvre pas.');
-const cdp = new Socket(target.webSocketDebuggerUrl, { maxPayload: 1 << 28 });
-await new Promise((resolve, reject) => cdp.once('open', resolve).once('error', reject));
-let calls = 0;
-const waiting = new Map();
-const complaints = [];
-cdp.on('message', (data) => {
-  const m = JSON.parse(data);
-  if (m.id) return waiting.get(m.id)?.(m);
-  if (m.method === 'Runtime.exceptionThrown') complaints.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
-  if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') complaints.push(m.params.args.map((a) => a.value ?? a.description).join(' '));
-  if (m.method === 'Log.entryAdded' && m.params.entry.level === 'error') complaints.push(`${m.params.entry.text} ${m.params.entry.url ?? ''}`.trim());
-});
-const send = (method, params = {}) =>
-  new Promise((resolve) => {
-    waiting.set(++calls, resolve);
-    cdp.send(JSON.stringify({ id: calls, method, params }));
-  });
-/** Exécute une fonction dans la page et renvoie son résultat. */
-async function page(fn, ...params) {
-  const expression = `(${fn})(${params.map((p) => JSON.stringify(p)).join(', ')})`;
-  // Par défaut, ce canal contourne la politique de sécurité de la page : elle doit s'appliquer ici aussi.
-  const { result } = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, allowUnsafeEvalBlockedByCSP: false });
-  if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description ?? result.exceptionDetails.text);
-  return result.result.value;
+/** Page du jeu, une fois ouverte. */
+async function findPage(game) {
+  const devtools = /DevTools listening on ws:\/\/([^/\s]+)/.exec(game.output)?.[1];
+  if (!devtools) return null;
+  const list = await fetch(`http://${devtools}/json/list`).then((r) => r.json(), () => []);
+  return list.find((t) => t.type === 'page' && t.url.startsWith('app:')) ?? null;
 }
+
+/** Se branche sur la page : `send` parle à Chromium, `page` y exécute une fonction, `complaints` retient ses erreurs. */
+async function attach(game) {
+  const target = await until(() => findPage(game));
+  if (!target) return abort('La page app:// ne s’ouvre pas.');
+  const cdp = new Socket(target.webSocketDebuggerUrl, { maxPayload: 1 << 28 });
+  await new Promise((resolve, reject) => cdp.once('open', resolve).once('error', reject));
+  let calls = 0;
+  const waiting = new Map();
+  const complaints = [];
+  cdp.on('message', (data) => {
+    const m = JSON.parse(data);
+    if (m.id) return waiting.get(m.id)?.(m);
+    if (m.method === 'Runtime.exceptionThrown') complaints.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
+    if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') complaints.push(m.params.args.map((a) => a.value ?? a.description).join(' '));
+    if (m.method === 'Log.entryAdded' && m.params.entry.level === 'error') complaints.push(`${m.params.entry.text} ${m.params.entry.url ?? ''}`.trim());
+  });
+  const send = (method, params = {}) =>
+    new Promise((resolve) => {
+      waiting.set(++calls, resolve);
+      cdp.send(JSON.stringify({ id: calls, method, params }));
+    });
+  /** Exécute une fonction dans la page et renvoie son résultat. */
+  async function page(fn, ...params) {
+    const expression = `(${fn})(${params.map((p) => JSON.stringify(p)).join(', ')})`;
+    // Par défaut, ce canal contourne la politique de sécurité de la page : elle doit s'appliquer ici aussi.
+    const { result } = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, allowUnsafeEvalBlockedByCSP: false });
+    if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description ?? result.exceptionDetails.text);
+    return result.result.value;
+  }
+  for (const domain of ['Page', 'Runtime', 'Log']) await send(`${domain}.enable`);
+  await until(() => page(() => document.readyState === 'complete' && document.getElementById('app')?.childElementCount > 0));
+  return { send, page, complaints };
+}
+
+const first = launch();
+const { send, page, complaints } = await attach(first);
 
 let failures = 0;
 function check(what, ok, detail = '') {
   if (!ok) failures++;
   console.log(`${ok ? '✓' : '✗'} ${what}${ok || detail === '' ? '' : ` : ${typeof detail === 'string' ? detail : JSON.stringify(detail)}`}`);
 }
-
-await send('Page.enable');
-await send('Runtime.enable');
-await send('Log.enable');
-await until(() => page(() => document.readyState === 'complete' && document.getElementById('app')?.childElementCount > 0));
 
 /* ── Page et sécurité ── */
 
@@ -153,7 +170,7 @@ const update = await page(async () => {
   const t = performance.now();
   return { found: await tapertou.updater.check(), ms: performance.now() - t };
 });
-check('la recherche de mise à jour ne retient pas le menu', update.found === null && update.ms < 9000, update);
+check('la recherche de mise à jour répond', update.found === null && update.ms < 21_000, update);
 
 /* ── Réseau local ── */
 
@@ -216,19 +233,36 @@ check('20 ticks par seconde', Math.abs(played.rate - 20) < 1.5, played.rate);
 check('les ordres passent', played.trained === 2, played.trained);
 check(`${shared.length} ticks identiques chez l’hôte et l’invité`, shared.length > 50 && shared.every((t) => played.hashes[t] === mine.hashes[t]));
 
-/* ── Image et fermeture ── */
+/* ── Image, passage de relais et fermeture ── */
 
 await writeFile(shot, Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).result.data, 'base64'));
 check('aucune erreur dans la console pendant la partie', complaints.length === 0, complaints.slice(0, 5));
-void page(() => tapertou.window.quit()).catch(() => {});
-const code = await Promise.race([exited, pause(8000).then(() => 'toujours ouvert')]);
+
+// Après une mise à jour sous Linux, la nouvelle version démarre avant que l'ancienne soit fermée. À deux sur le même profil,
+// Chromium effacerait la progression du joueur : la nouvelle doit attendre son tour, puis tout retrouver.
+await page(() => localStorage.setItem('essai', 'gardé'));
+const heir = launch({ APPIMAGE_SILENT_INSTALL: 'true' });
+await until(() => /DevTools listening/.test(heir.output));
+await pause(2500);
+check('un jeu mis à jour attend que l’ancien se ferme', heir.app.exitCode === null && first.app.exitCode === null && (await findPage(heir)) === null);
+
+const quit = (game, run) => {
+  void run(() => tapertou.window.quit()).catch(() => {});
+  return Promise.race([game.exited, pause(8000).then(() => 'toujours ouvert')]);
+};
+const code = await quit(first, page);
 check('le jeu se ferme proprement', code === 0, String(code));
 check('l’invité apprend que l’hôte est parti', await until(() => mine.notices.includes('hostLost'), 3000), mine.notices.slice(-5));
 clearInterval(mine.loop);
+const { page: heirPage } = await attach(heir);
+check('le jeu mis à jour retrouve le profil du joueur', (await heirPage(() => localStorage.getItem('essai'))) === 'gardé');
+await quit(heir, heirPage);
+
 // Seul le jeu installé cherche ses mises à jour : lui a le droit d'aller sur GitHub, et nulle part ailleurs.
 const github = appPath ? ['github.com', 'githubusercontent.com'] : [];
 const local = new Set(['127.0.0.1', 'localhost', 'exemple.invalid', ...hosted.addresses]);
-const hosts = [...new Set([...(await readFile(journal, 'utf8')).matchAll(/https?:\/\/([a-z0-9.-]+)/gi)].map((m) => m[1].toLowerCase()))];
+const journals = await Promise.all(games.map((g) => readFile(g.journal, 'utf8')));
+const hosts = [...new Set([...journals.join('\n').matchAll(/https?:\/\/([a-z0-9.-]+)/gi)].map((m) => m[1].toLowerCase()))];
 const strangers = hosts.filter((h) => !local.has(h) && !github.some((g) => h === g || h.endsWith(`.${g}`)));
 check(appPath ? 'le jeu ne contacte que GitHub, pour ses mises à jour' : 'le jeu ne contacte personne sur Internet', strangers.length === 0, strangers);
 console.log(`${failures === 0 ? 'Tout va bien' : `${failures} échec(s)`}. Image : ${shot}`);

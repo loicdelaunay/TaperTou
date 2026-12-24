@@ -1,6 +1,6 @@
 import { signal } from '@preact/signals';
 import {
-  POWERS, TECHS, TICK_RATE, check, evolveInfo, mineCost, techStatus,
+  POWERS, TECHS, TICK_RATE, check, evolveInfo, getMission, mineCost, techStatus,
   type PlayerState, type RaceId, type SimState, type TechDef,
 } from '../../sim/index';
 
@@ -34,9 +34,21 @@ export function learn(id: HintId): void {
 }
 export const forget = (): void => store(new Set());
 
+/** Bulle qui explique le geste compté par un objectif de mission. */
+const LESSONS: Record<string, HintId> = { bought: 'train', mine: 'mine', turrets: 'turret', powers: 'power', techs: 'tech', age: 'evolve' };
+
+/** Geste que demande l'étape en cours de l'initiation. */
+function lessonOf(s: SimState): HintId | undefined {
+  const { missionId = '', objectives = [] } = s.campaign ?? {};
+  const step = missionId && getMission(missionId).objectives.find((d) => d.main && objectives.some((o) => o.id === d.id && o.status === 'active'));
+  return step ? LESSONS[step.track] : undefined;
+}
+
 /** Bulle utile à cet instant, la plus importante d'abord. */
 export function hintFor(s: SimState, p: PlayerState, known: ReadonlySet<HintId>): HintId | null {
-  const sec = s.tick / TICK_RATE;
+  // Tant que l'initiation demande un geste précis, la bulle montre celui-là, sans attendre, et aucun autre.
+  const lesson = lessonOf(s);
+  const sec = lesson ? Infinity : s.tick / TICK_RATE;
   const rules: [HintId, () => boolean][] = [
     ['train', () => sec > 3 && p.stats.trained === 0 && p.queue.length === 0],
     ['evolve', () => check(s, p, { k: 'evolve' }) === null],
@@ -48,7 +60,7 @@ export function hintFor(s: SimState, p: PlayerState, known: ReadonlySet<HintId>)
     ['role', () => sec > 100 && (evolveInfo(p)?.gold ?? 0) > 0 && check(s, p, { k: 'upgradeRole', role: 'melee' }) === null],
     ['tips', () => sec > 70],
   ];
-  for (const [id, useful] of rules) if (!known.has(id) && useful()) return id;
+  for (const [id, useful] of rules) if (!known.has(id) && (!lesson || id === lesson) && useful()) return id;
   return null;
 }
 
@@ -91,9 +103,12 @@ export function recommendedPath(race: RaceId): TechDef[] {
 }
 
 /** Prochaines étapes encore possibles : si le joueur a pris l'autre voie, on continue la branche avec son choix. */
-export function nextAdvice(p: PlayerState, count: number): TechDef[] {
+export function nextAdvice(s: SimState, p: PlayerState, count: number): TechDef[] {
+  // Sans tourelles, ni murs, ni pièges, la suite de la branche Défense ne sert presque à rien : l'or a mieux à faire ailleurs.
+  const bare = s.config.mutators.includes('noTurrets');
   const out: TechDef[] = [];
   for (const t of recommendedPath(p.race)) {
+    if (bare && t.branch === 'defense' && t.tier > 1) continue;
     const st = techStatus(p, t);
     if (st === 'done' || st === 'researching' || st === 'excluded') continue;
     out.push(t);

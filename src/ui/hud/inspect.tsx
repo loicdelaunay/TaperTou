@@ -4,6 +4,7 @@ import type { Pick } from '../../render/contracts';
 import { AGES, DAMAGE_TABLE, TURRETS, getUnit, type DamageType, type EffectKind } from '../../sim/index';
 import { Case } from '../kit/index';
 import { Bar, Stars } from './bits';
+import { isPortal, nameOf, underField } from './foes';
 import { ROMAN, int, name, say } from './format';
 import { useHud, useLive } from './model';
 import { Ico, Picture, Portrait, turretArt } from './pictures';
@@ -90,12 +91,13 @@ function BaseCard({ player }: { player: number }): JSX.Element {
   const hud = useHud();
   const v = useLive((h) => {
     const p = h.state.players[player]!;
-    return { name: p.name, age: p.age, hp: int(Math.ceil(p.base.hp)), max: int(p.base.maxHp), portal: !!p.base.portal };
+    const life = isPortal(p) ? say('hud.top.portal') : underField(p) ? say('hud.top.field') : `${int(Math.ceil(p.base.hp))} / ${int(p.base.maxHp)} ${say('hud.stat.hp')}`;
+    return { name: nameOf(p), age: p.age, life };
   }, player);
   return (
     <div class="inspect-in" style={{ '--player': hud.color(player) }}>
       <Ico name="home" size={54} />
-      <div><h3>{v.name}</h3><p>{name(AGES[v.age]!.name)}{!v.portal && <> · {v.hp} / {v.max} {say('hud.stat.hp')}</>}</p></div>
+      <div><h3>{v.name}</h3><p>{name(AGES[v.age]!.name)} · {v.life}</p></div>
     </div>
   );
 }

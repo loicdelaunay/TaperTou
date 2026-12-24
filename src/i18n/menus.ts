@@ -1,4 +1,4 @@
-/** Textes des menus. Les apostrophes droites et les espaces sont mis en forme à l'affichage (src/ui/menus/text.ts). */
+/** Textes des menus. Les apostrophes droites et les espaces sont mis en forme à l'affichage (typeset, dans index.ts). */
 export const MENUS = {
   /* Affiche */
   'home.menu': { fr: 'Menu principal', en: 'Main menu' },
@@ -43,7 +43,7 @@ export const MENUS = {
   'update.offer': { fr: 'La version {v} est sortie', en: 'Version {v} is out' },
   'update.current': { fr: 'Tu joues en version {v}.', en: 'You are playing version {v}.' },
   'update.size': { fr: 'Le téléchargement pèse {n} Mo.', en: 'The download is {n} MB.' },
-  'update.notes': { fr: 'Nouveautés', en: 'What\'s new' },
+  'update.notes': { fr: 'Nouveautés', en: 'What\'s new (in French)' },
   'update.manual': {
     fr: 'Sur Mac, la mise à jour se fait à la main : télécharge le nouveau fichier et remplace l’ancien TaperTou dans Applications.',
     en: 'On Mac, updates are done by hand: download the new file and replace the old TaperTou in Applications.',
@@ -68,6 +68,7 @@ export const MENUS = {
   'end.left': { fr: 'Victoire à gauche', en: 'Left side wins' },
   'end.right': { fr: 'Victoire à droite', en: 'Right side wins' },
   'end.survival': { fr: 'Vague {n} repoussée', en: 'Wave {n} repelled' },
+  'end.survival.none': { fr: 'Aucune vague repoussée', en: 'No wave repelled' },
   'end.record': { fr: 'C\'est ton record !', en: 'That is your record!' },
   'end.recordIs': { fr: 'Ton record tient toujours : vague {n}.', en: 'Your record still stands: wave {n}.' },
   'end.star': { fr: 'Vedette du soir', en: 'Star of the show' },
@@ -133,12 +134,12 @@ export const MENUS = {
   'profile.wave.none': { fr: 'aucune', en: 'none' },
   'profile.byRace': { fr: 'Victoires par peuple', en: 'Wins by people' },
   'profile.rate': { fr: '{p} %, {wins} sur {games}', en: '{p}%, {wins} of {games}' },
-  'profile.never': { fr: 'jamais joués', en: 'never played' },
+  'profile.never': { fr: 'aucune partie', en: 'never played' },
   'profile.titles': { fr: 'Titres', en: 'Titles' },
   'profile.titles.count': { fr: 'Titres : {n} sur {max}', en: 'Titles: {n} of {max}' },
   'profile.level': { fr: 'Niveau {n}', en: 'Level {n}' },
   'profile.xp': { fr: '{n} XP sur {max}', en: '{n} of {max} XP' },
-  'color.level': { fr: 'Niveau {n}', en: 'Level {n}' },
+  'color.level': { fr: 'Se débloque au niveau {n}', en: 'Unlocks at level {n}' },
   'color.taken': { fr: 'Déjà prise', en: 'Already taken' },
 
   /* Salon */
@@ -172,7 +173,7 @@ export const MENUS = {
   'lobby.color': { fr: 'Couleur', en: 'Color' },
   'lobby.difficulty': { fr: 'Niveau', en: 'Skill' },
   'lobby.personality': { fr: 'Caractère', en: 'Style' },
-  'lobby.cast': { fr: 'Cette mission raconte l\'histoire des {race} : la base de devant joue forcément avec eux.', en: 'This mission tells the story of the {race}: the front base always plays as them.' },
+  'lobby.cast': { fr: 'Cette mission raconte l\'histoire des {race} : la base de devant joue forcément ce peuple.', en: 'This mission tells the story of the {race}: the front base always plays as them.' },
   'lobby.rules': { fr: 'Règles de la partie', en: 'Match rules' },
   'lobby.map': { fr: 'Décor', en: 'Map' },
   'lobby.pace': { fr: 'Rythme', en: 'Pace' },
@@ -188,7 +189,7 @@ export const MENUS = {
   'lobby.mode': { fr: 'Mode de jeu', en: 'Game mode' },
   'lobby.coopMax': { fr: 'Trois joueurs au plus dans ce mode.', en: 'Three players at most in this mode.' },
   'lobby.watch': { fr: 'IA contre IA', en: 'AI versus AI' },
-  'lobby.watch.hint': { fr: 'Tu regardes le spectacle', en: 'You watch the show' },
+  'lobby.watch.hint': { fr: 'Et toi, tu regardes', en: 'And you just watch' },
   'lobby.start.skirmish': { fr: 'Lancer la partie', en: 'Start the match' },
   'lobby.start.survival': { fr: 'Affronter la horde', en: 'Face the horde' },
   'lobby.start.campaign': { fr: 'Jouer la mission', en: 'Play the mission' },
@@ -201,7 +202,7 @@ export const MENUS = {
   'blocked.needAlly': { fr: 'Il n\'y a personne à gauche.', en: 'There is nobody on the left.' },
   'blocked.needMission': { fr: 'Choisis une mission.', en: 'Pick a mission.' },
   'race.random': { fr: 'Surprise', en: 'Surprise' },
-  'race.random.text': { fr: 'Le peuple est tiré au sort au lever du rideau.', en: 'The people is drawn at random when the curtain rises.' },
+  'race.random.text': { fr: 'Le peuple est tiré au sort au lever du rideau.', en: 'One of the four peoples, picked at random when the curtain rises.' },
   'race.champion': { fr: 'Champion : {name}', en: 'Champion: {name}' },
   'persona.random': { fr: 'Surprise', en: 'Surprise' },
   'persona.random.tip': { fr: 'Tu découvriras son caractère en pleine bagarre.', en: 'You will find out about its personality mid-brawl.' },
@@ -242,6 +243,7 @@ export const MENUS = {
   'campaign.stop.locked': { fr: 'Mission {n}, {title}, verrouillée', en: 'Mission {n}, {title}, locked' },
   'campaign.ages': { fr: '{from}, puis {to}', en: '{from}, then {to}' },
   'campaign.star.win': { fr: 'Réussis la mission', en: 'Complete the mission' },
+  'campaign.star.both': { fr: 'Pour la troisième étoile, réussis les deux dans la même partie.', en: 'For the third star, do both in the same match.' },
   'campaign.locked': { fr: 'Le théâtre n\'est pas encore arrivé ici. Réussis d\'abord « {title} ».', en: 'The theater has not reached this stop yet. Complete "{title}" first.' },
   'campaign.play': { fr: 'Jouer la mission', en: 'Play the mission' },
   'campaign.replay': { fr: 'Rejouer la mission', en: 'Replay the mission' },
@@ -284,8 +286,8 @@ export const MENUS = {
   'lan.trouble.protocol': { fr: 'Les deux jeux ne se comprennent pas. Vérifiez que vous avez tous la même version.', en: 'The two games do not understand each other. Check that you all have the same version.' },
   'lan.trouble.lost': { fr: 'La connexion avec l\'hôte est perdue. Si son affiche est encore là, tu peux revenir.', en: 'The connection to the host was lost. If their poster is still up, you can come back.' },
   'lan.trouble.unreachable': { fr: 'Personne ne répond à l\'adresse {address}. Vérifie-la, et que vous êtes bien sur le même réseau.', en: 'Nobody answers at {address}. Check the address, and that you are both on the same network.' },
-  'lan.trouble.firewall': { fr: 'Si tout est bon, c\'est sans doute le pare-feu, chez l\'hôte. Sur Windows, qu\'il cherche « Autoriser une application » dans le menu Démarrer, coche TaperTou pour les réseaux privés, puis rouvre sa partie.', en: 'If that is all fine, a firewall is probably blocking the host\'s game. On Windows, they should search for "Allow an app" in the Start menu, tick TaperTou for private networks, then open the game again.' },
-  'lan.trouble.host': { fr: 'Impossible d\'ouvrir la partie sur ce PC. Réessaie dans un instant.', en: 'Could not open the game on this PC. Try again in a moment.' },
+  'lan.trouble.firewall': { fr: 'Si tout est bon, c\'est sans doute le pare-feu, chez l\'hôte. Sur Windows, qu\'il cherche « Autoriser une application » dans le menu Démarrer, coche les deux cases de TaperTou, « Privé » et « Public », puis rouvre sa partie.', en: 'If that is all fine, a firewall is probably blocking the host\'s game. On Windows, they should search for "Allow an app" in the Start menu, tick both boxes for TaperTou, Private and Public, then open the game again.' },
+  'lan.trouble.host': { fr: 'Impossible d\'ouvrir la partie sur cet ordinateur. Réessaie dans un instant.', en: 'Could not open the game on this computer. Try again in a moment.' },
   'lan.browser': { fr: 'Il faut le jeu installé', en: 'You need the installed game' },
   'lan.browser.text': { fr: 'Dans un navigateur, TaperTou ne peut ni chercher ni ouvrir de partie en réseau. Télécharge le jeu ; tout le reste marche déjà ici.', en: 'In a browser, TaperTou can neither look for nor open network games. Download the game; everything else already works here.' },
   'lan.browser.get': { fr: 'Télécharger le jeu', en: 'Download the game' },
@@ -310,7 +312,7 @@ export const MENUS = {
   'options.fullscreen.hint': { fr: 'F11 marche aussi', en: 'F11 works too' },
   'options.quality': { fr: 'Qualité', en: 'Quality' },
   'options.quality.low': { fr: 'Basse', en: 'Low' },
-  'options.quality.low.tip': { fr: 'Moins d\'effets et de confettis. Pour les PC qui peinent.', en: 'Fewer effects and less confetti. For struggling PCs.' },
+  'options.quality.low.tip': { fr: 'Moins d\'effets et de confettis. Pour les ordinateurs qui peinent.', en: 'Fewer effects and less confetti. For struggling computers.' },
   'options.quality.medium': { fr: 'Moyenne', en: 'Medium' },
   'options.quality.medium.tip': { fr: 'Presque tout, sauf les effets les plus gourmands.', en: 'Almost everything, minus the most demanding effects.' },
   'options.quality.high': { fr: 'Haute', en: 'High' },
@@ -341,7 +343,7 @@ export const MENUS = {
   'options.preview': { fr: 'Répétition générale : change un réglage de combat, la prochaine baffe en tient compte.', en: 'Dress rehearsal: change a combat setting and the next slap follows suit.' },
 
   /* Crédits */
-  'credits.game': { fr: 'Un jeu de loicdelaunay. Version {v}, sous licence MIT.', en: 'A game by loicdelaunay. Version {v}, under the MIT license.' },
+  'credits.game': { fr: 'Un jeu de loicdelaunay. Version {v}.', en: 'A game by loicdelaunay. Version {v}.' },
   'credits.images': { fr: 'Images', en: 'Images' },
   'credits.images.text': { fr: 'Marionnettes, décors et affiches ont été générés avec les modèles d\'IA Gemini de Google, puis découpés et animés par le jeu.', en: 'Puppets, sets and posters were generated with Google\'s Gemini AI models, then cut out and animated by the game.' },
   'credits.music': { fr: 'Musique', en: 'Music' },
@@ -352,6 +354,8 @@ export const MENUS = {
   'credits.fonts.text': { fr: 'Distribuées sous licence SIL Open Font License, version 1.1.', en: 'Distributed under the SIL Open Font License, version 1.1.' },
   'credits.tools': { fr: 'Logiciels libres', en: 'Open source software' },
   'credits.tools.text': { fr: 'Le théâtre tient debout grâce à {list}, tous sous licence MIT.', en: 'The theater stands thanks to {list}, all under the MIT license.' },
+  'credits.licences': { fr: 'Lire les licences', en: 'Read the licenses' },
+  'credits.licences.title': { fr: 'Licences des logiciels et des polices', en: 'Software and font licenses' },
   'credits.thanks': { fr: 'Remerciements', en: 'Thanks' },
   'credits.thanks.text': { fr: 'À toutes les marionnettes pliées, déchirées et brûlées pendant les répétitions.', en: 'To every puppet folded, torn and burnt during rehearsals.' },
 } as const;

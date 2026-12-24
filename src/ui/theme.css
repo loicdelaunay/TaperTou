@@ -182,6 +182,8 @@ h3 {
 .tip {
   position: fixed;
   z-index: 1000;
+  /* Largeur du texte, jamais celle qui reste jusqu'au bord de l'écran : on la mesure pour savoir où poser l'infobulle. */
+  width: max-content;
   max-width: 22rem;
   padding: 0.7rem 0.9rem 0.8rem;
   pointer-events: none;
@@ -208,6 +210,8 @@ h3 {
   *::before,
   *::after {
     animation-duration: 1ms !important;
+    /* Rien que les déplacements : sur toutes les propriétés, la taille des textes glisserait d'un parent à l'autre, image après image. */
+    transition-property: transform, translate, rotate, scale, opacity !important;
     transition-duration: 1ms !important;
   }
 }

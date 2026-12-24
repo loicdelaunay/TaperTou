@@ -30,7 +30,7 @@ Object.assign(window, { essai: { lobby, profile, result, route, settings, update
 const screen = q.get('ecran') ?? 'menu';
 settings.value = { ...DEFAULT_SETTINGS, lang: q.get('lang') === 'en' ? 'en' : 'fr' };
 profile.value = {
-  ...structuredClone(DEFAULT_PROFILE), name: 'Loïc', color: 0, title: 'critic', xp: 3120,
+  ...structuredClone(DEFAULT_PROFILE), name: 'Zoé', color: 0, title: 'critic', xp: 3120,
   stats: { games: 31, wins: 17, kills: 2140, losses: 1730, ages: 74, crits: 1180, ricochets: 860, bestWave: 12, byRace: { humans: { games: 12, wins: 8 }, undead: { games: 9, wins: 4 }, machines: { games: 5, wins: 3 }, reptiles: { games: 2, wins: 0 } } },
   unlockedTitles: ['rookie', 'firstWin', 'slugger', 'goodSport', 'shredder', 'confetti', 'critic', 'ancient', 'penGeneral', 'bouncer', 'agent', 'taped'],
   missions: { humans_1: 3, humans_2: 2, humans_3: 1, reptiles_1: 2 }, tutorialDone: true,
@@ -63,7 +63,7 @@ if (q.has('natif')) {
         return () => {};
       },
     },
-    updater: { check: async () => info, download: async () => {}, install: () => {} },
+    updater: { check: async () => info, download: async () => {}, install: async () => {} },
     window: { setFullscreen: () => {}, isFullscreen: async () => true, quit: () => {} },
     openExternal: () => {},
   };
@@ -72,7 +72,7 @@ if (q.has('natif')) {
 /** Salon de réseau joué tout seul : les actions passent par les mêmes règles que chez l'hôte. */
 function fakeRoom(host: boolean): void {
   const me = host ? 'hote' : 'lea';
-  let l = createLobby('hote', { name: 'Loïc', title: 'critic', color: 0 }, 'La bagarre du mardi');
+  let l = createLobby('hote', { name: 'Zoé', title: 'critic', color: 0 }, 'La bagarre du mardi');
   const act = (a: LobbyAction, who = me): void => {
     l = reduceLobby(l, who, a);
     lobby.value = l;
@@ -91,11 +91,11 @@ function fakeRoom(host: boolean): void {
   const conn: LanConnection = {
     clientId: me, isHost: host, get lobby() { return l; }, onLobby: (cb) => (listeners.add(cb), () => listeners.delete(cb)), onChat: () => () => {}, onStart: () => () => {},
     onClosed: () => () => {}, act: (a) => act(a), start: () => {}, leave: () => {},
-    chat: (text) => void (chat.value = [...chat.value, { id: Date.now(), name: host ? 'Loïc' : 'Léa Mandale', text }]),
+    chat: (text) => void (chat.value = [...chat.value, { id: Date.now(), name: host ? 'Zoé' : 'Léa Mandale', text }]),
   };
   room.value = { conn, addresses: host ? ['192.168.1.20', '10.0.0.4'] : [] };
   setTimeout(() => {
-    chat.value = [{ id: 1, name: 'Loïc', text: 'On prend le canyon ?' }, { id: 2, name: 'Sam', text: 'Oui, mais cette fois sans les mammouths sur mon château' }];
+    chat.value = [{ id: 1, name: 'Zoé', text: 'On prend le canyon ?' }, { id: 2, name: 'Sam', text: 'Oui, mais cette fois sans les mammouths sur mon château' }];
   }, 400);
 }
 
@@ -107,10 +107,10 @@ function playOut(cas: string): void {
   const weak = cas === 'perdu' ? 'hard' : 'easy';
   const big = cas === '3v3' || cas === 'spectateur';
   const players = [
-    seat('Loïc', 'critic', 0, 0, 'humans', 0, strong),
+    seat('Zoé', 'critic', 0, 0, 'humans', 0, strong),
     ...(big ? [seat('Léa Mandale', 'confetti', 0, 1, 'undead', 5, strong), seat('Sam', 'nightOwl', 0, 2, 'machines', 8, strong)] : []),
     ...(cas === 'survie' || cas === 'mission' ? [] : [seat('Kevin 3000', '', 1, 0, 'reptiles', 3, weak)]),
-    ...(big ? [seat('Mme Bourrin', '', 1, 1, 'machines', 4, weak), seat('Mamie Nova', '', 1, 2, 'undead', 9, weak)] : []),
+    ...(big ? [seat('Miss Uppercut', '', 1, 1, 'machines', 4, weak), seat('Mamie Cyclone', '', 1, 2, 'undead', 9, weak)] : []),
   ];
   const config: MatchConfig = {
     mode: cas === 'survie' ? 'survival' : cas === 'mission' ? 'campaign' : 'skirmish', seed: 11, pace: 'fast', map: 'canyon', mutators: cas === 'survie' ? ['glassCannons'] : [], startAge: 0, maxAge: 5,
@@ -154,7 +154,7 @@ switch (screen) {
     update.value = { k: 'failed', info, message: 'Le téléchargement s’est arrêté : la connexion à Internet a lâché. Réessaie dans un instant.' };
     break;
 }
-const ROUTES: Record<string, Route['k']> = { accueil: 'menu', offre: 'menu', telechargement: 'menu', pret: 'menu', echec: 'menu', coop: 'skirmish' };
+const ROUTES: Record<string, Route['k']> = { accueil: 'menu', offre: 'menu', telechargement: 'menu', pret: 'menu', echec: 'menu', coop: 'mission' };
 route.value = { k: q.get('vers') ?? ROUTES[screen] ?? screen } as Route;
 if (q.has('nom')) profile.value = { ...profile.value, name: q.get('nom')! };
 if (q.has('echelle')) settings.value = { ...settings.value, uiScale: Number(q.get('echelle')) };

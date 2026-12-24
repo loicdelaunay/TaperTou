@@ -22,6 +22,10 @@ const TICK = 1 / TICK_RATE;
 const HITS_PER_TICK = 5;
 /** Coups par seconde à partir desquels la mêlée est considérée comme pleine. */
 const FULL = 70;
+/** Instant où le nouveau bâtiment jaillit du sol : la fanfare éclate avec lui, on prend sa montée en route. */
+const EVOLVE_BURST = 0.65;
+/** Une vedette arrive : le sol encaisse quand elle se dresse, pas quand la porte s'ouvre (LANDING, dans render/fx/moments.ts). */
+export const LANDING = { giant: 0.56, champion: 0.42 } as const;
 /** Durée des annonces de frappe (secondes) ; l'orage du défi laisse un peu plus de temps. */
 const STRIKE_LEAD = 1.1;
 const RACES: readonly RaceId[] = ['humans', 'reptiles', 'machines', 'undead'];
@@ -50,6 +54,8 @@ export class Director {
   private readonly units = new Map<number, Unit>();
   private readonly fallen = new Map<number, string>();
   private readonly shielded = new Set<number>();
+  /** Bases sous un champ de force : il cède sans événement, quand l'histoire le veut. */
+  private readonly fields = new Set<number>();
   private readonly hits: { e: Hit; score: number; gain: number; splash: boolean }[] = [];
   private lastCry = -9;
 
@@ -60,6 +66,7 @@ export class Director {
       // Nouvelle partie : les numéros d'unités repartent de zéro
       this.match = state;
       this.shielded.clear();
+      this.fields.clear();
       this.heat = 0;
       this.pace = 0;
     }
@@ -74,6 +81,7 @@ export class Director {
     this.pace *= 0.93;
     this.dense = clamp(this.pace / FULL, 0, 1);
     this.mixer.density(this.dense);
+    this.watchFields(state);
     if (events.length === 0) return;
 
     this.units.clear();
@@ -92,6 +100,18 @@ export class Director {
       else this.cue(state, e, me);
     }
     this.playHits(state);
+  }
+
+  /** Un champ de force qui cède s'entend de partout, et une seule fois même s'il protégeait trois bases. */
+  private watchFields(state: SimState): void {
+    let down = false;
+    for (const p of state.players) {
+      if (p.base.portal?.field) this.fields.add(p.id);
+      else if (this.fields.delete(p.id)) down = true;
+    }
+    if (!down) return;
+    this.say('shield.break', { cat: 'event', prio: 55, gain: 1.1, rate: 0.6, echo: 0.35 });
+    this.mixer.duck(0.5, 1);
   }
 
   /** Bruit d'interface. */
@@ -205,9 +225,11 @@ export class Director {
       const rate = (0.93 + Math.random() * 0.15) * Director.weight(attacker) * (e.eff === 1 ? 0.95 : e.eff === -1 ? 1.07 : 1);
       const level = gain * (e.crit ? 1 : crowd);
       const prio = 10 + score * 10;
-      if (!splash) this.say(`hit.${e.fx}`, { cat: 'hit', prio, gain: level * (e.eff === -1 ? 0.6 : 0.85), rate, delay, echo: 0.05 }, e.x);
+      // Un critique fait reculer la foule. Le coup lui-même passe devant avec lui, sinon il s'efface sous son propre éclat.
+      const front = e.crit;
+      if (!splash) this.say(`hit.${e.fx}`, { cat: 'hit', prio, gain: level * (e.eff === -1 ? 0.6 : 0.85), rate, delay, echo: 0.05, front }, e.x);
       const matRate = (0.94 + Math.random() * 0.13) * Director.weight(target);
-      this.say(`mat.${this.material(state, e, target)}`, { cat: 'hit', prio, gain: level * (e.eff === 1 ? 0.85 : 0.72), rate: matRate, delay, echo: 0.05 }, e.x);
+      this.say(`mat.${this.material(state, e, target)}`, { cat: 'hit', prio, gain: level * (e.eff === 1 ? 0.85 : 0.72), rate: matRate, delay, echo: 0.05, front }, e.x);
       if (e.crit) {
         this.say('crit', { cat: 'star', prio: 34, gain: 0.95, rate: rate * 0.98, echo: 0.12, gap: 0.06 + 0.12 * dense }, e.x);
         const race = attacker?.race;
@@ -299,8 +321,12 @@ export class Director {
         const def = UNITS[e.def];
         if (!def) return;
         this.say(`spawn.${def.race}`, { cat: 'misc', prio: 4, gain: 0.45, rate: r * Director.weight(def) }, e.x);
-        if (def.role === 'giant' || def.role === 'champion') this.cry(def.race, 'big', e.x, 0.95, def.role === 'giant' ? 0.86 : 1, true);
-        else if (Math.random() < 0.4) this.cry(def.race, 'spawn', e.x, 0.42, Director.weight(def));
+        if (def.role === 'giant' || def.role === 'champion') {
+          const giant = def.role === 'giant';
+          this.cry(def.race, 'big', e.x, 0.95, giant ? 0.86 : 1, true);
+          this.say(giant ? 'slam.large' : 'slam.small', { cat: 'blast', prio: 36, gain: giant ? 1 : 0.75, delay: LANDING[def.role], onApex: true, echo: 0.25, front: true }, e.x);
+          if (this.near(e.x) > 0.5) this.mixer.duck(0.55, LANDING[def.role] + 0.2, 0.8);
+        } else if (Math.random() < 0.4) this.cry(def.race, 'spawn', e.x, 0.42, Director.weight(def));
         return;
       }
       case 'rise':
@@ -352,7 +378,7 @@ export class Director {
         const ally = team === -1 || state.players[e.player]?.team === team;
         if (ally) {
           const mine = e.player === me || team === -1;
-          this.say(`evolve.${e.age}`, { cat: 'event', prio: 60, gain: mine ? 1 : 0.5 });
+          this.say(`evolve.${e.age}`, { cat: 'event', prio: 60, gain: mine ? 1 : 0.5, delay: EVOLVE_BURST, onApex: true });
           this.mixer.duck(mine ? 0.16 : 0.5, mine ? 3.4 : 1.6, 1.6);
         } else this.say('evolve.foe', { cat: 'event', prio: 40, gain: 0.7 });
         return;
@@ -367,8 +393,8 @@ export class Director {
         this.mixer.duck(0.45, 1.2);
         return;
       case 'baseDown':
-        // La chute d'une base s'entend de partout
-        this.say('base.down', { cat: 'event', prio: 90, gain: 1.1, pan: clamp(((e.x - this.camX) / this.half) * 0.4, -0.5, 0.5) });
+        // La chute d'une base s'entend de partout. Sa plus grosse explosion est calée sur celle de l'image (fx/moments.ts)
+        this.say('base.down', { cat: 'event', prio: 90, gain: 1.1, steady: true, pan: clamp(((e.x - this.camX) / this.half) * 0.4, -0.5, 0.5) });
         this.mixer.duck(0.1, 3.6, 2);
         return;
       case 'power':
@@ -412,7 +438,8 @@ export class Director {
       case 'end':
         this.say('last.blow', { cat: 'event', prio: 95, gain: 0.8 });
         this.mixer.duck(0.08, 2.4, 1.6);
-        this.mixer.slowmo(0.45, 1.5);
+        // Tout s'assourdit, puis l'oreille se rouvre juste avant la dernière explosion
+        this.mixer.slowmo(0.45, 1.3);
         return;
       case 'deny':
         if (e.player === me) this.ui('error');

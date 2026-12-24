@@ -1,11 +1,12 @@
 import { Container, Sprite, type Renderer } from 'pixi.js';
 import { session, settings } from '../../app/store';
+import { foeName } from '../../i18n/hud';
 import {
   baseCenter, dirOf, gateOf, PLAYER_COLORS, SOCKET_OFFSETS, TURRET_TYPES, type AgeId, type MatchConfig, type PlayerState, type SimEvent, type SimState,
 } from '../../sim/index';
 import type { BaseView } from '../contracts';
 import { Bits, oneOf, rand } from './bits';
-import { Dome } from './dome';
+import { Dome, domeLevel, HALF as DOME_REACH } from './dome';
 import { Hearth } from './hearth';
 import { toScreen } from './frame';
 import { House, type Placed } from './house';
@@ -137,7 +138,7 @@ export class Base implements BaseView {
   /* ───────────────────────── Chargement ───────────────────────── */
 
   private async load(): Promise<void> {
-    const { name } = this.config.players[this.player]!;
+    const { name, controller } = this.config.players[this.player]!;
     const [stock, plate, traps] = await Promise.all([
       acquireStock(),
       this.portal ? null : this.fetch(this.age),
@@ -159,7 +160,7 @@ export class Base implements BaseView {
       this.stage.addChild(this.gate.back, bits.node);
       this.apron.addChild(this.gate.front, haze.node);
     }
-    this.kit = this.furnish(stock, bits, haze, traps, name);
+    this.kit = this.furnish(stock, bits, haze, traps, controller.kind === 'human' ? name : foeName(name, settings.peek().lang));
     if (this.portal) return;
     if (plate) this.settle(plate);
     await this.stockUp();
@@ -203,11 +204,18 @@ export class Base implements BaseView {
     await wait;
   }
 
+  /** Rend l'image d'un bâtiment qu'on a montré : des bouts en volent peut-être encore. */
+  private giveBack(plate: Plate | null | undefined): void {
+    if (!plate) return;
+    if (this.kit) this.kit.bits.swap(plate.chips, oneOf(this.kit.stock.scraps), 0.7);
+    plate.release();
+  }
+
   /** Installe un bâtiment, debout. */
   private settle(plate: Plate): House {
     this.house?.destroy();
     this.hearth?.node.destroy({ children: true });
-    this.plate?.release();
+    this.giveBack(this.plate);
     const kit = this.kit!;
     this.plate = plate;
     this.house = new House(plate, this.seed + this.age, this.dir);
@@ -250,6 +258,7 @@ export class Base implements BaseView {
     let sprung = false;
     let walled = false;
     let breached = false;
+    let poked = false;
     let hurt = 0;
     for (const e of events) {
       switch (e.k) {
@@ -282,6 +291,9 @@ export class Base implements BaseView {
         case 'baseDown':
           if (e.player === this.player && !this.portal) this.collapse();
           break;
+        case 'powerHit':
+          poked ||= e.team !== p.team && Math.abs(e.x - base.x) < DOME_REACH + e.r;
+          break;
         case 'wave':
           this.gate?.stir(e.boss ? 1 : 0.7);
           break;
@@ -307,8 +319,9 @@ export class Base implements BaseView {
       this.house?.setHealth(hp, first);
       this.hearth?.setBlaze(hp < 0.3 ? this.house!.burning(Math.ceil((0.34 - hp) * 14)) : []);
     }
-    const shield = base.maxShield > 0 ? base.shield / base.maxShield : 0;
-    kit.dome.sync(shield, Math.max(0, this.shield - shield), first);
+    const shield = domeLevel(base);
+    // Un pouvoir qui s'écrase sur un champ de force ne l'entame pas : au moins, on le voit encaisser.
+    kit.dome.sync(shield, Math.max(poked && base.portal ? 0.12 : 0, this.shield - shield), first, base.portal?.field);
     this.shield = shield;
     kit.mine.set(p.mine, first);
     while (this.perches.length < base.sockets.length) this.addPerch(this.perches.length, first);
@@ -570,9 +583,9 @@ export class Base implements BaseView {
   private sweepFall(): void {
     const { act } = this;
     if (act.k === 'fall') {
-      if (act.ruin && act.ruin !== this.plate) act.ruin.release();
+      if (act.ruin !== this.plate) this.giveBack(act.ruin);
       act.rubble.destroy();
-      act.old?.release();
+      this.giveBack(act.old);
     }
     this.rubble?.destroy();
     this.rubble = null;
@@ -624,7 +637,7 @@ export class Base implements BaseView {
     for (const a of this.house!.strips) a.set(1);
     if (act.ruin) {
       act.rubble.destroy();
-      act.old?.release();
+      this.giveBack(act.old);
     } else this.rubble = act.rubble;
     this.act = { k: 'ruin' };
     this.hearth?.node.destroy({ children: true });

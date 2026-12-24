@@ -1,5 +1,5 @@
 import type { Settings } from '../../app/contracts';
-import type { Bits } from './bits';
+import type { Bit, Bits } from './bits';
 import { clamp, pick, wide } from './random';
 import type { Sheets } from './sheets';
 
@@ -61,6 +61,15 @@ export class Prompter {
   }
 }
 
+/** Place des lettres dans l'image d'un mot, en fraction de sa taille : le reste n'est qu'une étoile, qu'un chiffre peut mordre. */
+const LETTERS = { half: 0.46, tall: 0.46 };
+/** Vitesse à laquelle un chiffre qui arrive repousse un mot, et montée au-delà de laquelle un petit mot s'efface, en px-monde. */
+const SHOVE = 620;
+const TOO_HIGH = 130;
+/** Écarts essayés sur les côtés quand la place est prise, et ce qu'ils coûtent par rapport à une montée. */
+const ASIDE = [0, 60, -60, 120, -120] as const;
+const DETOUR = 0.7;
+
 interface Line {
   id: Word;
   x: number;
@@ -73,10 +82,16 @@ export class Words {
   readonly gate = new Prompter();
   /** Mots proposés pendant le tick : le plus important parle d'abord. */
   private queue: Line[] = [];
+  /** Mots affichés : ils cèdent la place aux chiffres qui arrivent. */
+  private live: { b: Bit; serial: number; weight: number }[] = [];
   /** Grossissement quand la caméra est loin. */
   legible = 1;
 
-  constructor(private readonly bits: Bits, private readonly sheets: () => Sheets, private readonly settings: () => Settings) {}
+  /** clearance : de combien monter, à cet endroit, pour ne cacher aucun chiffre (voir Numbers). */
+  constructor(
+    private readonly bits: Bits, private readonly sheets: () => Sheets, private readonly settings: () => Settings,
+    private readonly clearance: (x: number, y: number, half: number, tall: number) => number = () => 0,
+  ) {}
 
   /** Propose un mot. (x, y) = point d'où il jaillit ; dir = sens du coup ; weight = importance, 0..3. */
   say(id: Word | readonly Word[], x: number, y: number, weight: number, dir: 1 | -1 = 1): void {
@@ -91,6 +106,16 @@ export class Words {
 
   update(dt: number): void {
     this.gate.update(dt);
+    this.live = this.live.filter(({ b, serial, weight }) => {
+      if (b.serial !== serial || b.age >= b.life - b.out) return false;
+      const up = this.lift(b);
+      if (up <= 0) return true;
+      // Un mot chassé trop loin de son coup ne raconte plus rien. Un grand moment, lui, grimpe autant qu'il faut.
+      if (up > TOO_HIGH * this.legible && weight < 3) b.end(0.1);
+      b.y -= Math.min(up, SHOVE * dt);
+      if (b.vy > 0) b.vy = 0;
+      return true;
+    });
     if (this.queue.length === 0) return;
     this.queue.sort((a, b) => b.weight - a.weight);
     for (const l of this.queue) if (this.gate.allow(l.id, l.x, l.weight)) this.show(l);
@@ -113,6 +138,19 @@ export class Words {
     b.jig = 0.022;
     b.out = 0.13;
     b.exit = 'shrink';
+    // Les chiffres du même coup sont déjà là : il jaillit à l'endroit libre le plus proche.
+    const { x: x0, y: y0 } = b;
+    let best = Infinity;
+    for (const dx of ASIDE) {
+      const x1 = x0 + dir * dx * this.legible;
+      const up = this.lift(b, x1, y0);
+      const cost = up + Math.abs(dx) * DETOUR * this.legible + (this.crowded(x1, y0 - up, b) ? 400 : 0);
+      if (cost >= best) continue;
+      best = cost;
+      b.x = x1;
+      b.y = y0 - up;
+    }
+    this.live.push({ b, serial: b.serial, weight });
     if (this.bits.calm) {
       // Mouvements réduits : il apparaît déjà à sa place, au-dessus du chiffre.
       b.y -= 30 * this.legible;
@@ -126,8 +164,20 @@ export class Words {
     b.spin = dir * 0.3;
   }
 
+  /** De combien ce mot doit monter en (x, y) pour laisser lire les chiffres. */
+  private lift(b: Bit, x = b.x, y = b.y): number {
+    return this.clearance(x, y, b.cell.w * b.size * LETTERS.half, b.cell.h * b.size * LETTERS.tall);
+  }
+
+  /** Un autre mot est déjà là. */
+  private crowded(x: number, y: number, self: Bit): boolean {
+    const half = self.cell.w * self.size * LETTERS.half;
+    const tall = self.cell.h * self.size * LETTERS.tall;
+    return this.live.some(({ b }) => Math.abs(b.x - x) < half + b.cell.w * b.size * LETTERS.half && Math.abs(b.y - y) < (tall + b.cell.h * b.size * LETTERS.tall) / 2);
+  }
+
   clear(): void {
     this.gate.clear();
-    this.queue.length = 0;
+    this.queue.length = this.live.length = 0;
   }
 }

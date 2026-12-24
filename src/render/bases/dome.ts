@@ -1,13 +1,23 @@
 import { Container, ImageSource, Sprite, Texture } from 'pixi.js';
+import type { BaseState } from '../../sim/types';
 import { rand, type Bits } from './bits';
 import { clamp01, phase, pop, toward } from './motion';
 import { canvas, chance, cut, poly, slab, snip, type Pt } from './paper';
 import type { Stock } from './stock';
 import { imageSource } from '../source';
 
-const HALF = 345;
+/** Demi-largeur au sol, en px-monde. */
+export const HALF = 345;
+
+/**
+ * Bouclier à montrer, 0..1. Le champ de force d'une mission est un dôme toujours plein : rien ne l'entame, il cède d'un
+ * coup quand l'histoire le veut.
+ */
+export const domeLevel = (b: Pick<BaseState, 'shield' | 'maxShield' | 'portal'>): number => (b.portal?.field ? 1 : b.maxShield > 0 ? b.shield / b.maxShield : 0);
 const HIGH = 655;
 const K = 1;
+/** Champ de force : toujours de ce bleu, qu'on ne confond ni avec un bouclier de base ni avec un décor. */
+const FIELD_TINT = 0x86e4ff;
 
 /** Un dôme de cellophane agrafé au sol, à facettes. Blanc : il est teinté à l'affichage. */
 function paint(): ImageSource {
@@ -68,6 +78,7 @@ export class Dome {
   private shown = 0;
   private time = 0;
   private level = 0;
+  private field = false;
 
   constructor(private readonly stock: Stock, private readonly bits: Bits, private readonly tint: number) {
     this.node.x = -30;
@@ -77,8 +88,8 @@ export class Dome {
     this.spark.tint = tint;
   }
 
-  /** ratio : bouclier restant, 0..1. struck : dégâts absorbés à ce tick, en part du bouclier. */
-  sync(ratio: number, struck: number, instant: boolean): void {
+  /** ratio : bouclier restant, 0..1. struck : dégâts absorbés à ce tick, en part du bouclier. field : champ de force d'une mission. */
+  sync(ratio: number, struck: number, instant: boolean, field = false): void {
     if (ratio > 0 && !this.shell) {
       this.source = paint();
       this.texture = new Texture({ source: this.source });
@@ -86,6 +97,11 @@ export class Dome {
       this.shell.anchor.set(0.5, (HIGH + 8) / (HIGH + 24));
       this.shell.tint = this.tint;
       this.node.addChild(this.shell, this.spark);
+    }
+    // Tombé, il garde sa couleur le temps de voler en éclats.
+    if (ratio > 0 && this.shell && field !== this.field) {
+      this.field = field;
+      this.shell.tint = this.spark.tint = this.glass;
     }
     if (struck > 0 && this.shell) {
       this.flash = Math.min(1, this.flash + 0.35 + struck * 5);
@@ -96,13 +112,17 @@ export class Dome {
     if (instant) this.shown = ratio > 0 ? 1 : 0;
   }
 
+  private get glass(): number {
+    return this.field ? FIELD_TINT : this.tint;
+  }
+
   private shatter(): void {
     this.shown = 0;
-    for (let i = 0; i < 26; i++) {
+    for (let i = 0; i < (this.field ? 60 : 26); i++) {
       const a = rand(-1.4, 1.4);
       this.bits.add(this.stock.confetti[i % 3]!, {
         x: -30 + Math.sin(a) * HALF, z: Math.cos(a) * HIGH * rand(0.35, 1), vx: Math.sin(a) * rand(60, 260), vz: rand(20, 260), gravity: 620, drag: 0.9, spin: rand(-6, 6),
-        flip: rand(6, 14), life: rand(0.9, 1.7), size: rand(1.4, 3.2), alpha: 0.75, tint: this.tint, floor: -8,
+        flip: rand(6, 14), life: rand(0.9, 1.7), size: rand(1.4, 3.2), alpha: 0.75, tint: this.glass, floor: -8,
       });
     }
   }
@@ -117,7 +137,7 @@ export class Dome {
     const up = pop(this.shown, 1.2);
     const breath = Math.sin(this.time * 1.6) * 0.006;
     shell.scale.set(1 + this.flash * 0.018 - breath, up * (1 + this.flash * 0.012 + breath));
-    shell.alpha = clamp01(this.shown * 2) * Math.min(1, 0.5 + 0.18 * this.level + 0.4 * this.flash);
+    shell.alpha = clamp01(this.shown * 2) * Math.min(1, (this.field ? 0.92 : 0.5 + 0.18 * this.level) + 0.4 * this.flash);
     this.spark.alpha = this.flash * 0.9;
     this.spark.scale.set(1.4 + 2.2 * phase(1 - this.flash, 0, 1));
   }

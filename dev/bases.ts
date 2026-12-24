@@ -85,7 +85,7 @@ const start = async (o: { races?: RaceId[]; ages?: AgeId[]; map?: MapId; perTeam
   config = {
     mode: 'skirmish', seed: 7, pace: 'normal', map: o.map ?? ask<MapId>('map', 'canyon'), mutators: [], startAge: 0, maxAge: 5, missionId: null,
     players: ([0, 1] as const).flatMap((team) => Array.from({ length: n }, (_, slot) => ({
-      name: ['Loïc', 'Mémé Baston', 'Pépito', 'T0RGN0L3', 'Croquemitaine', 'Le Comte'][team * 3 + slot]!, title: '', team, slot, race: races[(team * n + slot) % races.length]!,
+      name: ['Zoé', 'Mémé Baston', 'Pépito', 'T0RGN0L3', 'Croquemitaine', 'Le Comte'][team * 3 + slot]!, title: '', team, slot, race: races[(team * n + slot) % races.length]!,
       color: colors[team * 3 + slot]!, controller: { kind: 'human' as const }, age: ages[(team * n + slot) % ages.length]!, ...(o.portal && team === 1 ? { portal: true } : {}),
     }))),
   };

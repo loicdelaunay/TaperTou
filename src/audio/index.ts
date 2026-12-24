@@ -19,3 +19,4 @@ export const createAudio = (options?: AudioOptions): AudioEngine => (typeof Audi
 export const audio: AudioEngine = createAudio();
 
 export type { AudioEngine, MusicScene, UiSound } from './contracts';
+export { battleScene } from './music/scene';

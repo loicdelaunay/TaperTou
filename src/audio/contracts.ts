@@ -10,6 +10,8 @@ export type MusicScene =
   | { k: 'menu' }
   | { k: 'lobby' }
   | { k: 'battle'; age: AgeId }
+  /** Un boss est en scène. Sans piste à lui, la bataille de cet âge continue, au plus fort. */
+  | { k: 'boss'; age: AgeId }
   | { k: 'victory' }
   | { k: 'defeat' }
   | { k: 'silence' };

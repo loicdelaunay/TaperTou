@@ -1,4 +1,5 @@
 import type { Container } from 'pixi.js';
+import { dirOf } from '../sim/index';
 import type { DamageType, EffectKind, MatchConfig, SimEvent, SimState, Team, Unit, UnitDef, WeaponFx } from '../sim/types';
 import type { Settings } from '../app/contracts';
 
@@ -10,6 +11,8 @@ import type { Settings } from '../app/contracts';
 export const GROUND_Y = 0;
 export const DEPTH_SCALE = 1.15;
 export const groundY = (y: number): number => GROUND_Y + y * DEPTH_SCALE;
+/** Point que vise la caméra pour montrer une base : un peu devant sa porte, là où ses troupes sortent. */
+export const doorstep = (gate: number, team: Team): number => gate + dirOf(team) * 120;
 
 /** Vue d'une unité : possède sa propre animation, ne lit que l'état fourni. */
 export interface UnitView {

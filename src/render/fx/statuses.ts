@@ -4,7 +4,7 @@ import { groundY } from '../contracts';
 import type { Bit, LayerName } from './bits';
 import type { Fx, Track } from './context';
 import type { Impacts } from './impacts';
-import { between, clamp, maybe, pick, rnd, wide } from './random';
+import { between, clamp, lerp, maybe, pick, rnd, wide } from './random';
 import { TINT, dust, lay, ring, rise, scraps, sparkle } from './recipes';
 
 /** Effets qui se voient tant qu'ils durent, du plus au moins important. */
@@ -23,8 +23,14 @@ interface Aura {
   turn: number;
 }
 
+/** Troupes en feu à partir desquelles chacune brûle plus petit, puis nombre au-delà duquel les flammes sont au plus bas. */
+const FEW_FIRES = 5;
+const MANY_FIRES = 18;
+
 export class Statuses {
   private readonly auras = new Map<number, Aura>();
+  /** Incendie général, 0..1 : quand toute une armée brûle, on doit encore voir l'armée. */
+  private blaze = 0;
 
   constructor(private readonly c: Fx, private readonly impacts: Impacts) {}
 
@@ -192,9 +198,14 @@ export class Statuses {
 
   update(dt: number): void {
     const { c } = this;
+    let fires = 0;
+    for (const a of this.auras.values()) if (a.props.has('burn') && c.seen(a.t.unit.x, 0)) fires++;
+    this.blaze += (clamp((fires - FEW_FIRES) / (MANY_FIRES - FEW_FIRES), 0, 1) - this.blaze) * (1 - Math.exp(-9 * dt));
     for (const a of this.auras.values()) {
       const p = c.locate(a.t.id);
       if (!p) continue;
+      // La première flamme lèche les pieds et reste ; celles qui couvrent le corps s'éteignent les premières.
+      a.props.get('burn')?.forEach((b, i) => (b.sx = b.sy = i === 0 ? lerp(1, 0.66, this.blaze) : Math.max(0, 1 - 1.8 * this.blaze)));
       const stars = a.props.get('stun');
       if (stars) {
         a.turn += dt * 5.2;
@@ -276,6 +287,7 @@ export class Statuses {
 
   clear(): void {
     this.auras.clear();
+    this.blaze = 0;
   }
 }
 

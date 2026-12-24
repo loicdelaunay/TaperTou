@@ -76,6 +76,6 @@ export interface LanBeacon {
 }
 export interface LanGame extends LanBeacon {
   address: string;
-  /** Horodatage local de la dernière annonce (ms). */
+  /** Dernière annonce reçue, en ms écoulées depuis le lancement du jeu. */
   seen: number;
 }

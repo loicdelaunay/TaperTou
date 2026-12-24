@@ -4,7 +4,7 @@
 
 Deux camps, un seul couloir, et des troupes qui se tapent dessus toutes seules. Toi, tu recrutes, tu fais évoluer ta base, tu choisis tes technologies et tes défenses, et tu regardes voler les confettis. Jamais d'ordre à donner : une fois sorties, tes troupes se débrouillent.
 
-![Une bataille dans la nécropole](docs/images/bataille.jpg)
+![Une bataille dans la jungle fossile, avec toute l'interface](docs/images/bataille.jpg)
 
 ## Télécharger
 

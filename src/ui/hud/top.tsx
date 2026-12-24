@@ -2,6 +2,7 @@ import type { JSX } from 'preact';
 import { AGES, CHAMPIONS, PACE, RACES, TICK_RATE, incomePerSec, popCap, popUsed, type Team } from '../../sim/index';
 import { Bar, Key, U } from './bits';
 import { Cut, Pin } from './cut';
+import { isPortal, mixed, nameOf, underField } from './foes';
 import { ROMAN, clock, countdown, dec, int, name, say } from './format';
 import { Minimap } from './minimap';
 import { useHud, useLive, useShaken } from './model';
@@ -39,9 +40,9 @@ function Fighter({ id, n, team }: { id: number; n: number; team: Team }): JSX.El
   const v = useLive((h) => {
     const p = h.state.players[id]!;
     return {
-      name: p.name, race: p.race, age: p.age, alive: p.alive, portal: !!p.base.portal, wall: p.base.wall.hp > 0, shield: p.base.shield > 1,
+      name: nameOf(p), race: p.race, age: p.age, alive: p.alive, portal: isPortal(p), field: underField(p), wall: p.base.wall.hp > 0, shield: p.base.shield > 1,
       low: p.alive && p.base.hp < p.base.maxHp * 0.25, followed: !h.acting && h.player.id === id, ally: h.acting && id !== h.me && p.team === h.side && p.alive,
-      busy: !!p.evolving,
+      busy: !!p.evolving, mixed: mixed(p, h.state),
     };
   }, id);
   const hp = useLive((h) => int(Math.ceil(h.state.players[id]!.base.hp)), id);
@@ -64,17 +65,17 @@ function Fighter({ id, n, team }: { id: number; n: number; team: Team }): JSX.El
           <strong>{v.name}</strong>
           <small>
             {v.busy && <Ico name="xp" size={18} />}
-            {n === 1 && !hud.tight.value ? <><span>{name(AGES[v.age]!.name)}</span><span>{name(RACES[v.race].people)} ·</span></> : ROMAN[v.age]}
+            {n === 1 && !hud.tight.value ? <><span>{name(AGES[v.age]!.name)}</span>{!v.mixed && <span>{name(RACES[v.race].people)} ·</span>}</> : ROMAN[v.age]}
           </small>
         </span>
         {v.portal
           ? <span class="fighter-portal">{hud.state.survival ? <Horde /> : say('hud.top.portal')}</span>
           : (
-            <span class="fighter-life">
+            <span class={`fighter-life ${v.field ? 'field' : ''}`}>
               <Bar read={(q) => q.state.players[id]!.base.hp / q.state.players[id]!.base.maxHp} color={color} class="hp" />
-              {v.shield && <Bar read={(q) => q.state.players[id]!.base.shield / Math.max(1, q.state.players[id]!.base.maxShield)} class="aegis" />}
+              {v.shield && !v.field && <Bar read={(q) => q.state.players[id]!.base.shield / Math.max(1, q.state.players[id]!.base.maxShield)} class="aegis" />}
               {v.wall && <Bar read={(q) => q.state.players[id]!.base.wall.hp / Math.max(1, q.state.players[id]!.base.wall.maxHp)} class="brick" />}
-              <b>{v.alive ? hp : say('hud.top.out')}</b>
+              <b>{v.field ? say('hud.top.field') : v.alive ? hp : say('hud.top.out')}</b>
             </span>
           )}
       </button>

@@ -6,6 +6,7 @@ import {
   shopUnit, techCost, techTicks, trainTicks, turretUpgradeCost, unitFor, upcomingWave, wallHpAt,
   type AgeId, type ArmorType, type BaseRole, type DamageType, type PlayerCommand, type PlayerState, type ShopRole, type SkillSpec, type Unit, type UnitDef,
 } from '../../sim/index';
+import { isPortal, mixed, nameOf, underField } from './foes';
 import { countdown, dec, int, name, pct, priceOf, say, secs, whyNot } from './format';
 import { HudContext, type HudModel, useHud, useLive } from './model';
 import { Ico, Portrait } from './pictures';
@@ -373,15 +374,15 @@ export function PowerTip({ slot }: { slot: 0 | 1 | 2 }): JSX.Element {
 export function FighterTip({ id }: { id: number }): JSX.Element {
   const v = useLive((h) => {
     const p = h.state.players[id]!;
-    return { hp: Math.ceil(p.base.hp), max: p.base.maxHp, wall: Math.ceil(p.base.wall.hp), wallMax: p.base.wall.maxHp, shield: Math.ceil(p.base.shield), age: p.age, portal: !!p.base.portal };
+    return { hp: Math.ceil(p.base.hp), max: p.base.maxHp, wall: Math.ceil(p.base.wall.hp), wallMax: p.base.wall.maxHp, shield: Math.ceil(p.base.shield), age: p.age, portal: isPortal(p), field: underField(p) };
   }, id);
   const hud = useHud();
   const p = hud.state.players[id]!;
   const c = p.controller;
   return (
     <div>
-      <h3>{p.name}</h3>
-      <p class="joke">{name(RACES[p.race].people)} · {name(AGES[v.age]!.name)}</p>
+      <h3>{nameOf(p)}</h3>
+      <p class="joke">{!mixed(p, hud.state) && `${name(RACES[p.race].people)} · `}{name(AGES[v.age]!.name)}</p>
       {!v.portal && (
         <div class="stats">
           <Stat icon="home" label={say('hud.top.base')}>{int(v.hp)} / {int(v.max)}</Stat>
@@ -389,8 +390,9 @@ export function FighterTip({ id }: { id: number }): JSX.Element {
           {v.shield > 0 && <Stat icon="shield" label={say('hud.stat.shield')}>{int(v.shield)}</Stat>}
         </div>
       )}
-      <p>{c.kind === 'ai' ? say('hud.top.ai', { level: name(DIFFICULTIES[c.difficulty].name), temper: name(PERSONALITIES[c.personality].name) }) : c.kind === 'horde' ? say('hud.top.horde') : say('hud.top.human')}</p>
-      <p class="tip-how">{say(hud.acting ? 'hud.top.click' : 'hud.top.follow')}</p>
+      <p>{c.kind === 'ai' ? say('hud.top.ai', { level: name(DIFFICULTIES[c.difficulty].name), temper: name(PERSONALITIES[c.personality].name) }) : c.kind === 'horde' ? say(v.portal ? 'hud.top.horde' : 'hud.top.script') : say('hud.top.human')}</p>
+      {v.field && <p>{say('hud.top.fieldText')}</p>}
+      {(hud.acting || !v.portal) && <p class="tip-how">{say(!hud.acting ? 'hud.top.follow' : v.portal ? 'hud.top.clickPortal' : 'hud.top.click')}</p>}
     </div>
   );
 }

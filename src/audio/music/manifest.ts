@@ -7,7 +7,7 @@ import type { MusicScene } from '../contracts';
  * manifest.json, forme courte :  { "tracks": ["menu", "age0", "age0b"] }
  * forme complète :               { "tracks": [{ "id": "age0", "file": "age0.ogg", "gain": 0.9, "fade": 2 }] }
  *
- *  id    menu, lobby, victory, defeat, age0..age5 (calme) et age0b..age5b (bataille)
+ *  id    menu, lobby, victory, defeat, boss, age0..age5 (calme) et age0b..age5b (bataille)
  *  gain  volume relatif, 1 par défaut
  *  fade  secondes de fondu entre la fin et le début de la boucle, 0 si le fichier boucle déjà tout seul
  */
@@ -51,9 +51,8 @@ export async function loadManifest(base: string, get: Fetcher): Promise<Manifest
 /** Pistes à jouer pour une scène : [calme, bataille], [unique] ou [] s'il faut la synthèse. */
 export function tracksFor(scene: MusicScene, m: Manifest): Track[] {
   if (scene.k === 'silence') return [];
-  const id = scene.k === 'battle' ? `age${scene.age}` : scene.k;
-  // Pas de musique de salon : celle du menu continue
-  const names = scene.k === 'lobby' && !m.has('lobby') ? ['menu'] : scene.k === 'battle' ? [id, `${id}b`] : [id];
+  // Pas de musique de boss : la bataille continue. Pas de musique de salon : celle du menu continue
+  const names = scene.k === 'battle' || (scene.k === 'boss' && !m.has('boss')) ? [`age${scene.age}`, `age${scene.age}b`] : scene.k === 'lobby' && !m.has('lobby') ? ['menu'] : [scene.k];
   return names.map((n) => m.get(n)).filter((t) => t !== undefined);
 }
 

@@ -57,8 +57,9 @@ export function actionOf(e: KeyPress): Action | null {
   return word ? { k: word } : null;
 }
 
+type Trio = readonly [string, string, string];
 /** Lettres réelles du trio des pouvoirs sur le clavier du joueur. */
-export const powerKeys = signal<readonly [string, string, string]>(['Q', 'W', 'E']);
+export const powerKeys = signal<Trio>(['Q', 'W', 'E']);
 
 type LayoutMap = { get(code: string): string | undefined };
 
@@ -78,15 +79,18 @@ async function readLayout(): Promise<void> {
   }
 }
 
+const BOARDS: readonly Trio[] = [['A', 'Z', 'E'], ['Q', 'W', 'E']];
+
+/** Trio corrigé d'après une frappe : sur un clavier répandu, une seule lettre trahit les deux autres. */
+export function relabel(trio: Trio, i: number, letter: string): Trio {
+  if (trio[i] === letter) return trio;
+  return BOARDS.find((b) => b[i] === letter) ?? (trio.map((k, j) => (j === i ? letter : k)) as unknown as Trio);
+}
+
 /** Une frappe dit la vérité sur le clavier, même quand le navigateur ne veut rien révéler. */
 function correctLayout(e: KeyboardEvent): void {
   const i = (POWER_CODES as readonly string[]).indexOf(e.code);
-  if (i < 0 || !/^[a-zàâéèêëîïôùûüç]$/i.test(e.key)) return;
-  const letter = e.key.toUpperCase();
-  if (powerKeys.value[i] === letter) return;
-  const next = [...powerKeys.value] as [string, string, string];
-  next[i] = letter;
-  powerKeys.value = next;
+  if (i >= 0 && /^[a-zàâéèêëîïôùûüç]$/i.test(e.key)) powerKeys.value = relabel(powerKeys.value, i, e.key.toUpperCase());
 }
 
 /* ───────────────────────── Écoute ───────────────────────── */

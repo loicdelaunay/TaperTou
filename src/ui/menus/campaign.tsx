@@ -104,7 +104,8 @@ function Stop({ m, i, open, stars, picked, here, onPick }: {
   const name = !open ? tr('campaign.stop.locked', { n: m.order, title }) : stars > 0 ? tr('campaign.stop.done', { n: m.order, title, stars }) : tr('campaign.stop', { n: m.order, title });
   return (
     <li style={{ left: `${x}%`, top: `${y}%` }} class={picked ? 'choisie' : ''}>
-      {here && <Caravan />}
+      {/* En haut de la carte, au-dessus de l'étape, elle cacherait le nom de la région : elle attend alors sur la route. */}
+      {here && <Caravan side={y < 25} />}
       <button
         ref={ref} type="button" class={`m-papier m-etape ${state}`} aria-label={name} aria-pressed={picked}
         onMouseEnter={() => uiSound.play('hover')} onFocus={onPick}
@@ -122,9 +123,9 @@ function Stop({ m, i, open, stars, picked, here, onPick }: {
 }
 
 /** La roulotte du théâtre ambulant. */
-function Caravan(): JSX.Element {
+function Caravan({ side }: { side: boolean }): JSX.Element {
   return (
-    <svg class="m-roulotte" viewBox="0 0 120 100" aria-hidden="true">
+    <svg class={`m-roulotte ${side ? 'cote' : ''}`} viewBox="0 0 120 100" aria-hidden="true">
       <g stroke="#fbfaf4" stroke-width="9" stroke-linejoin="round" fill="#fbfaf4">
         <path d="M10 34Q60 4 110 34L104 78H16Z" /><circle cx="34" cy="82" r="13" /><circle cx="86" cy="82" r="13" /><path d="M60 20V2L82 8 60 14" />
       </g>
@@ -164,6 +165,8 @@ function Briefing({ m, open, stars }: { m: MissionDef; open: boolean; stars: num
               <li><Stars n={stars > 0 ? 1 : 0} max={1} label="" />{tr('campaign.star.win')}</li>
               {extras.map((o) => <li key={o.id}><Stars n={stars > extras.length ? 1 : 0} max={1} label="" />{say(o.text)}</li>)}
             </ul>
+            {/* Le profil retient la meilleure note, pas le détail : on dit ce qui manque plutôt que de cocher au hasard. */}
+            {stars > 1 && stars <= extras.length && <p class="m-note">{tr('campaign.star.both')}</p>}
           </>
         ) : <p class="m-verrouillee"><Glyph name="lock" size={2.12} />{tr('campaign.locked', { title: before ? say(before.title) : '' })}</p>}
       </div>

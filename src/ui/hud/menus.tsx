@@ -1,5 +1,5 @@
 import type { ComponentChildren, JSX } from 'preact';
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { patchSettings, settings } from '../../app/store';
 import { Btn, Case } from '../kit/index';
 import { Key } from './bits';
@@ -28,9 +28,10 @@ export function PauseMenu(): JSX.Element {
   const [ask, setAsk] = useState<'surrender' | 'quit' | null>(null);
   const lan = hud.session.kind === 'lan';
   if (ask) {
+    const leaving = hud.session.host ? 'hud.menu.quitHost' : lan ? 'hud.menu.quitLan' : hud.state.survival?.cleared ? 'hud.menu.quitWaves' : 'hud.menu.quitText';
     return (
       <Sheet title={say(ask === 'quit' ? 'hud.menu.quitAsk' : 'hud.menu.surrenderAsk')}>
-        <p>{say(ask === 'quit' ? (lan ? 'hud.menu.quitLan' : 'hud.menu.quitText') : 'hud.menu.surrenderText')}</p>
+        <p>{say(ask === 'quit' ? leaving : hud.allied ? 'hud.menu.surrenderText' : 'hud.menu.surrenderAlone')}</p>
         <div class="row">
           <Btn tone="bulle" sound="back" onClick={() => setAsk(null)} autoFocus>{say('hud.menu.stay')}</Btn>
           <Btn
@@ -63,8 +64,8 @@ export function PauseMenu(): JSX.Element {
 
 /* ───────────────────────── Réglages rapides ───────────────────────── */
 
-/** Mêmes mots que l'écran d'options du menu principal : ils viennent de son dictionnaire. */
-const SLIDERS = [['master', 'options.master', 'sound'], ['music', 'options.music', 'music'], ['sfx', 'options.sfx', 'fist'], ['shake', 'options.shake', 'blast']] as const;
+/** Mêmes mots et mêmes limites que l'écran d'options du menu principal. */
+const SLIDERS = [['master', 'options.master', 'sound', 1], ['music', 'options.music', 'music', 1], ['sfx', 'options.sfx', 'fist', 1], ['shake', 'options.shake', 'blast', 1.5]] as const;
 const FLAGS = [['voices', 'options.voices'], ['damageNumbers', 'options.numbers'], ['onomatopoeia', 'options.words'], ['edgeScroll', 'options.edge']] as const;
 
 export function Options(): JSX.Element {
@@ -74,7 +75,7 @@ export function Options(): JSX.Element {
     <Sheet title={say('hud.menu.options')} class="options">
       <div class="opt-cols">
         <div>
-          {SLIDERS.map(([key, label, icon]) => <Slide key={key} icon={icon} label={say(label)} value={s[key]} min={0} max={1} set={(v) => patchSettings({ [key]: v })} />)}
+          {SLIDERS.map(([key, label, icon, max]) => <Slide key={key} icon={icon} label={say(label)} value={s[key]} min={0} max={max} set={(v) => patchSettings({ [key]: v })} />)}
           {FLAGS.map(([key, label]) => (
             <label key={key} class="opt">
               <input type="checkbox" checked={s[key]} onChange={(e) => patchSettings({ [key]: e.currentTarget.checked })} />
@@ -159,6 +160,11 @@ export function Holding(): JSX.Element | null {
   const hud = useHud();
   const h = hud.hold.value;
   const [voted, setVoted] = useState(false);
+  // Un vote ne vaut que pour cette attente, et un nouvel absent remet les voix à zéro.
+  const fresh = h?.k !== 'pause' || h.votes === 0;
+  useEffect(() => {
+    if (fresh) setVoted(false);
+  }, [h === null, fresh]);
   if (!h) return null;
   if (h.k === 'waiting') {
     return <div class="holding"><Case tone="recit" seed={101} skew={6} shadow={6}><Ico name="hourglass" size={56} /><div><h3>{say('hud.wait.loading')}</h3><p>{h.names.join(', ')}</p></div></Case></div>;

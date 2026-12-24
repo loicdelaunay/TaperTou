@@ -62,6 +62,18 @@ export class Bits {
     this.count++;
   }
 
+  /**
+   * Ces images vont être détruites : les morceaux qui les portent finissent leur vol en carton ordinaire. Dessiner une image
+   * détruite arrête tout l'affichage, et une base change souvent d'âge pendant qu'on la frappe.
+   */
+  swap(gone: readonly Texture[], scrap: Texture, size: number): void {
+    for (const b of this.pool) {
+      if (!gone.includes(b.sprite.texture)) continue;
+      b.sprite.texture = scrap;
+      b.size = size;
+    }
+  }
+
   update(dt: number): void {
     if (!this.count) return;
     for (const b of this.pool) {

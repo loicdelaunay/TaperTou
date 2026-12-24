@@ -66,7 +66,7 @@ export function TechTree(): JSX.Element {
   const race = useLive((h) => h.player.race);
   const age = useLive((h) => h.player.age);
   const tree = useMemo(() => techTree(race), [race]);
-  const advice = useLive((h) => (guided() && h.acting ? nextAdvice(h.player, 3).map((t) => t.id) : []));
+  const advice = useLive((h) => (guided() && h.acting ? nextAdvice(h.state, h.player, 3).map((t) => t.id) : []));
   // Le patron se glisse entre le haut et la rangée du bas : il a sa propre échelle quand l'interface est agrandie.
   const u = hud.unit.value;
   const own = Math.min(u, innerWidth / (W + 24), (innerHeight - (OVER + UNDER) * u) / H);

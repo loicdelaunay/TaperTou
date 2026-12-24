@@ -1,9 +1,11 @@
 import type { JSX } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 import { effect } from '@preact/signals';
-import { LANE_DEPTH, getUnit } from '../../sim/index';
+import { LANE_DEPTH, POWERS, getUnit } from '../../sim/index';
+import { learn } from './advice';
 import { U } from './bits';
 import { Cut } from './cut';
+import { isPortal, underField } from './foes';
 import { say } from './format';
 import { type HudModel, useHud, useShaken } from './model';
 
@@ -24,6 +26,7 @@ export function Minimap(): JSX.Element {
     const stop = effect(() => {
       void hud.beat.value;
       void hud.markers.value;
+      if (hud.aim.value !== null) void hud.aimX.value;
       if (canvas.current) paint(canvas.current, hud, hud.unit.value);
     });
     // Le cadre de la vue suit la caméra image par image, sans redessiner la carte.
@@ -66,6 +69,7 @@ export function Minimap(): JSX.Element {
         if (hud.aim.value !== null) return hud.cast(x);
         e.currentTarget.setPointerCapture(e.pointerId);
         hud.view.camera.moveTo(x, true);
+        learn('camera');
       }}
       onPointerMove={(e) => {
         if (hud.aim.value !== null) hud.aimAt(at(e));
@@ -136,7 +140,7 @@ function paint(cv: HTMLCanvasElement, hud: HudModel, u: number): void {
       g.lineTo(x + 1, 26);
       g.lineTo(x + 5, 22);
       g.lineTo(x + 9, 29);
-    } else if (p.base.portal) g.ellipse(x, 18, 5.5, 11, 0, 0, Math.PI * 2);
+    } else if (isPortal(p)) g.ellipse(x, 18, 5.5, 11, 0, 0, Math.PI * 2);
     else {
       g.moveTo(x - 9, 29);
       g.lineTo(x - 9, 14);
@@ -147,16 +151,32 @@ function paint(cv: HTMLCanvasElement, hud: HudModel, u: number): void {
     g.closePath();
     g.fill();
     g.stroke();
+    if (underField(p)) {
+      g.strokeStyle = '#d8f6ff';
+      g.lineWidth = 2;
+      g.beginPath();
+      g.arc(x, 29, 17, Math.PI, 0);
+      g.stroke();
+    }
   }
 
-  // Troupes : têtes d'épingle, plus grosses pour les gros
+  // Troupes : têtes d'épingle rondes chez nous, pointues en face, plus grosses pour les gros
   for (const pass of [0, 1]) {
     for (const m of s.units) {
       const big = m.boss ? 5.5 : getUnit(m.def).pop >= 4 ? 4.2 : 2.3;
       const r = big + (pass === 0 ? 1.1 : 0);
+      const x = X(m.x);
+      const y = 14 + (m.y / LANE_DEPTH) * 13;
       g.fillStyle = pass === 0 ? INK : hud.color(m.owner);
       g.beginPath();
-      g.arc(X(m.x), 14 + (m.y / LANE_DEPTH) * 13, r, 0, Math.PI * 2);
+      if (m.team === hud.side) g.arc(x, y, r, 0, Math.PI * 2);
+      else {
+        const d = r * 1.35;
+        g.moveTo(x, y - d);
+        g.lineTo(x + d, y);
+        g.lineTo(x, y + d);
+        g.lineTo(x - d, y);
+      }
       g.fill();
     }
   }
@@ -171,10 +191,19 @@ function paint(cv: HTMLCanvasElement, hud: HudModel, u: number): void {
     g.arc(X(m.x), 19, r, 0, Math.PI * 2);
     g.stroke();
   }
-  // Visée en cours, visible même hors champ
-  if (hud.aim.value !== null) {
+  // Visée en cours : la bande jaunit, et la zone touchée se découpe dessus. On vise ainsi juste, même hors champ.
+  const slot = hud.aim.value;
+  if (slot !== null) {
     g.fillStyle = 'rgb(255 207 51 / 0.25)';
     g.fillRect(0, 0, W, H);
+    const { radius } = POWERS[hud.player.race][slot];
+    const [a, b] = [X(hud.aimX.value - radius), X(hud.aimX.value + radius)];
+    g.globalAlpha = 0.5;
+    g.fillStyle = hud.color(hud.me);
+    g.fillRect(a, 0, b - a, H);
+    g.globalAlpha = 1;
+    g.fillStyle = INK;
+    for (const x of [a, b]) g.fillRect(x - 1, 0, 2, H);
   }
 }
 

@@ -295,6 +295,30 @@ describe('fin de partie', () => {
     expectSameGame(host, lea, 1);
   });
 
+  it('se laisse voir jusqu’au bout par un joueur en retard, même si l’hôte a déjà rouvert le salon', async () => {
+    const [host, lea] = (await party('Lea')) as [Gamer, Gamer];
+    await wait(3000);
+    net.stall(lea.label, 5000);
+    host.session.send({ k: 'surrender' });
+    await wait(4000);
+    expect([host.session.state.winner, lea.session.state.winner]).toEqual([1, null]);
+    host.session.leave();
+    host.conn.backToLobby!();
+    // Tout arrive d'un coup : la fin de la partie, et le salon juste derrière.
+    await wait(4000);
+    expect(lea.session.state.winner).toBe(1);
+    expect(lea.saw('backToLobby')).toBe(1);
+    expectSameGame(host, lea);
+    expect(lea.closed).toBeNull();
+    const previous = lea.session;
+    lea.conn.act({ k: 'ready', ready: true });
+    await wait(50);
+    host.conn.start();
+    await wait(3000);
+    expect(lea.session).not.toBe(previous);
+    expectSameGame(host, lea, 1);
+  });
+
   it('ne met pas la fin de partie en pause quand quelqu’un part', async () => {
     const [host, lea, hugo] = (await party('Lea', 'Hugo')) as [Gamer, Gamer, Gamer];
     await wait(2000);
@@ -491,6 +515,43 @@ describe('tampon', () => {
     expect(serialize(session.state)).toBe(serialize(direct));
     expect(sent.filter((m) => m.t === 'hash').map((m) => m.tick)).toEqual(Array.from({ length: Math.floor(direct.tick / HASH_EVERY) }, (_, i) => (i + 1) * HASH_EVERY));
     vi.restoreAllMocks();
+  });
+
+  it('rattrape aussi son retard sur une machine lente', () => {
+    const { session, frames } = solo();
+    // Cinq images par seconde et trois millisecondes par tick : dix millisecondes par image ne suffiraient pas.
+    let clock = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => (clock += 3));
+    frames(200);
+    for (let i = 1; i <= 100; i++) {
+      frames(4);
+      session.update(i * 200);
+    }
+    expect(600 - session.state.tick).toBeLessThan(8);
+    // Une minute de veille ne se rattrape pas d'une traite : l'image doit revenir vite.
+    frames(3000);
+    const before = clock;
+    session.update(100 * 200 + 60_000);
+    expect(clock - before).toBeLessThan(400);
+    vi.restoreAllMocks();
+  });
+
+  it('une fois le salon rouvert, joue ce qu’il a reçu sans plus rien dire au relais', () => {
+    const { session, sent, frames } = solo();
+    const seen: SessionNotice[] = [];
+    session.onNotice((n) => seen.push(n));
+    session.update(0);
+    frames(HASH_EVERY + 1);
+    sent.length = 0;
+    session.conclude();
+    expect(seen).toEqual([]);
+    session.send({ k: 'evolve' });
+    for (let i = 1; i < 400; i++) session.update(i * 16);
+    expect(session.state.tick).toBe(HASH_EVERY + 1);
+    expect(sent).toEqual([]);
+    // Rien ne disait qui a gagné : l'interface l'apprend et peut quitter la scène.
+    expect(seen).toEqual([{ k: 'backToLobby' }]);
+    expect(session.active).toBe(false);
   });
 
   it('annonce la fin du chargement au premier update, et de nouveau après un instantané', () => {

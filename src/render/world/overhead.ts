@@ -1,6 +1,6 @@
 import type { Settings } from '../../app/contracts';
 import { LANE_DEPTH } from '../../sim/constants';
-import type { UnitRole } from '../../sim/types';
+import type { Team, UnitRole } from '../../sim/types';
 import { groundY } from '../contracts';
 import type { Actor } from './actors';
 import type { Camera } from './camera';
@@ -31,6 +31,8 @@ const STAR = 11;
 const TUCK = 6;
 const RANK: Record<UnitRole, number> = { champion: 60, giant: 45, heavy: 14, special: 13, ranged: 10, fast: 10, melee: 10, summon: 4 };
 const WHITE = 0xfbfaf4;
+/** Bord des barres d'en face : papier clair chez nous, carton sombre chez eux. Six couleurs de joueurs ne disent pas assez vite qui est qui. */
+const FOE_EDGE = 0x33204a;
 /** Durée pendant laquelle la barre d'une troupe tombée finit de se vider. */
 const FAREWELL = 0.42;
 
@@ -45,19 +47,21 @@ export class Overhead {
   private wait = 0;
   /** Icônes par troupe : moins dans la cohue. */
   private most = 3;
+  private side: Team = 0;
 
   constructor(private readonly atlas: TagAtlas, private readonly camera: Camera) {
     this.batch = new QuadBatch(atlas.texture, 6000);
   }
 
   /**
-   * pointer : point de l'écran que la flèche de sélection doit montrer. aim : zone visée ; ses limites restent visibles
-   * par-dessus la mêlée, qui cache le dessin au sol.
+   * side : notre camp. pointer : point de l'écran que la flèche de sélection doit montrer. aim : zone visée ; ses limites
+   * restent visibles par-dessus la mêlée, qui cache le dessin au sol.
    */
   update(
-    dt: number, actors: readonly Actor[], mode: Settings['healthBars'], me: number, focus: number,
+    dt: number, actors: readonly Actor[], mode: Settings['healthBars'], me: number, side: Team, focus: number,
     pointer: { x: number; y: number } | null, bob: number, aim: { x: number; radius: number } | null,
   ): void {
+    this.side = side;
     const cam = this.camera;
     const k = cam.base * Math.min(1.3, Math.max(0.68, Math.sqrt(cam.zoom)));
     const half = cam.width / 2 + 90 * k;
@@ -196,10 +200,10 @@ export class Overhead {
       const x0 = -w / 2;
       const { cap, height, slotTop, slotBottom, inset } = STRIP;
       top = -11.5;
-      const paper = tint(0xffffff, alpha);
-      b.quad(x0, top, x0 + cap, top + height, atlas.left, paper);
-      b.quad(x0 + cap, top, x0 + w - cap, top + height, atlas.middle, paper);
-      b.quad(x0 + w - cap, top, x0 + w, top + height, atlas.right, paper);
+      const edge = tint(a.team === this.side ? 0xffffff : FOE_EDGE, alpha);
+      b.quad(x0, top, x0 + cap, top + height, atlas.left, edge);
+      b.quad(x0 + cap, top, x0 + w - cap, top + height, atlas.middle, edge);
+      b.quad(x0 + w - cap, top, x0 + w, top + height, atlas.right, edge);
       const s0 = x0 + inset + 0.8;
       const span = w - 2 * (inset + 0.8);
       const y0 = top + slotTop + 0.8;
@@ -212,7 +216,7 @@ export class Overhead {
       if (u.shield > 0) b.quad(s0 + span * hp, y0, s0 + span * Math.min(1, hp + u.shield / full), y1, atlas.shield, tint(0xffffff, alpha));
       // Repères de quart pour les costauds : on lit mieux ce qu'il leur reste.
       if (w > 80) for (let q = 1; q < 4; q++) b.quad(s0 + (span * q) / 4 - 0.5, y0, s0 + (span * q) / 4 + 0.5, y1, atlas.dot, tint(0x1a1126, alpha * 0.75));
-      if (a.def.role === 'champion' || u.boss) b.quad(x0 - 13, top - 4.5, x0 + 5, top + 13.5, atlas.crown, paper);
+      if (a.def.role === 'champion' || u.boss) b.quad(x0 - 13, top - 4.5, x0 + 5, top + 13.5, atlas.crown, tint(0xffffff, alpha));
     }
     const n = l.icons.length;
     const white = tint(0xffffff, alpha);

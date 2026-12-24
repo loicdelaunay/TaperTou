@@ -1,4 +1,26 @@
-/** Textes de l'interface de bataille. Les espaces insécables du français sont ajoutées à l'affichage (tidy, dans hud/format.ts). */
+import type { LText } from '../sim/types';
+
+/** Camps adverses de la campagne et de la survie, par leur nom dans les données. En anglais, on refait la blague. */
+const FOES: Record<string, LText> = {
+  Horde: { fr: 'La horde', en: 'The horde' },
+  'Kiki & Co': { fr: 'Kiki & Co', en: 'Kiki & Co' },
+  Croqueville: { fr: 'Croqueville', en: 'Chompville' },
+  'Marigot-les-Bains': { fr: 'Marigot-les-Bains', en: 'Swampton Spa' },
+  'Vase-sur-Mer': { fr: 'Vase-sur-Mer', en: 'Mud-on-Sea' },
+  Boulonville: { fr: 'Boulonville', en: 'Boltville' },
+  'Rivet-Plage': { fr: 'Rivet-Plage', en: 'Rivet Beach' },
+  'Clé-de-Douze': { fr: 'Clé-de-Douze', en: 'Wrenchester' },
+  'Fort-Gribouille': { fr: 'Fort-Gribouille', en: 'Fort Scribble' },
+  'Gribouille-les-Bains': { fr: 'Gribouille-les-Bains', en: 'Scribble Springs' },
+  'Chantier Gadin': { fr: 'Chantier Gadin', en: 'Tumble & Sons' },
+  'Crypte Goutte': { fr: 'Crypte Goutte', en: 'Drip Crypt' },
+  'La Coalition': { fr: 'La Coalition', en: 'The Coalition' },
+  'Les Plaignants': { fr: 'Les Plaignants', en: 'The Plaintiffs' },
+};
+/** Un nom inconnu, comme celui d'une IA d'escarmouche, est rendu tel quel. */
+export const foeName = (name: string, lang: 'fr' | 'en'): string => FOES[name]?.[lang] ?? name;
+
+/** Textes de l'interface de bataille. Les espaces insécables du français sont ajoutées à l'affichage (typeset, dans index.ts). */
 export const HUD = {
   /* ── Âges : « au Moyen Âge », « à l'Antiquité » ── */
   'hud.age.at.0': { fr: 'à la Préhistoire', en: 'in the Stone Age' },
@@ -29,7 +51,7 @@ export const HUD = {
   'hud.no.fromAge': { fr: 'Disponible {age}', en: 'Available {age}' },
   'hud.no.nextAge': { fr: 'Passe d\'abord à l\'âge suivant', en: 'Reach the next age first' },
   'hud.no.researching': { fr: 'Une recherche est déjà en cours', en: 'Research is already underway' },
-  'hud.no.evolving': { fr: 'Transformation en cours', en: 'Already changing age' },
+  'hud.no.evolving': { fr: 'Transformation en cours', en: 'Already moving to the next age' },
   'hud.no.socketTaken': { fr: 'Ce socle est déjà occupé', en: 'This socket is taken' },
   'hud.no.lastAge': { fr: 'Tu as atteint le dernier âge', en: 'You have reached the last age' },
   'hud.no.wallFine': { fr: 'Le mur est au maximum et en bon état', en: 'The wall is maxed out and in good shape' },
@@ -55,12 +77,16 @@ export const HUD = {
 
   /* ── Haut de l'écran ── */
   'hud.top.portal': { fr: 'Portail indestructible', en: 'Indestructible portal' },
+  'hud.top.field': { fr: 'Champ de force', en: 'Force field' },
+  'hud.top.fieldText': { fr: 'Un champ de force protège sa base : rien ne la touche tant qu\'il tient.', en: 'A force field protects this base: nothing can touch it while it holds.' },
   'hud.top.out': { fr: 'Éliminé', en: 'Eliminated' },
   'hud.top.base': { fr: 'Base', en: 'Base' },
-  'hud.top.ai': { fr: 'Ordinateur, niveau {level}, tempérament {temper}', en: 'Computer, {level} level, {temper} temper' },
+  'hud.top.ai': { fr: 'Ordinateur, niveau {level}, tempérament {temper}', en: 'Computer, {level} skill, {temper} style' },
   'hud.top.horde': { fr: 'Ses troupes sortent d\'un portail que rien ne casse.', en: 'Its troops come out of an unbreakable portal.' },
+  'hud.top.script': { fr: 'Ses troupes suivent le scénario de la mission.', en: 'Its troops follow the mission script.' },
   'hud.top.human': { fr: 'Joueur humain', en: 'Human player' },
   'hud.top.click': { fr: 'Clic : voir sa base', en: 'Click: look at the base' },
+  'hud.top.clickPortal': { fr: 'Clic : voir le portail', en: 'Click: look at the portal' },
   'hud.top.follow': { fr: 'Clic : suivre ce joueur', en: 'Click: follow this player' },
   'hud.top.goldText': { fr: 'L\'or rentre tout seul. Chaque ennemi abattu et l\'avant-poste en rapportent aussi.', en: 'Gold comes in by itself. Kills and the outpost pay too.' },
   'hud.top.steady': { fr: 'Revenu régulier', en: 'Steady income' },
@@ -99,7 +125,7 @@ export const HUD = {
   'hud.stat.speed': { fr: 'Vitesse', en: 'Speed' },
   'hud.stat.shield': { fr: 'Bouclier', en: 'Shield' },
   'hud.tip.every': { fr: 'toutes les {t}', en: 'every {t}' },
-  'hud.tip.strong': { fr: 'Fait très mal à : {list}', en: 'Hits hard: {list}' },
+  'hud.tip.strong': { fr: 'Fait très mal à : {list}', en: 'Strong against: {list}' },
   'hud.tip.weak': { fr: 'Peine contre : {list}', en: 'Struggles against: {list}' },
   'hud.tip.fears': { fr: 'Son point faible : dégâts de type {list}', en: 'Weak spot: {list} damage' },
   'hud.tip.shopHow': { fr: 'Clic : une troupe. Clic droit : annuler la dernière.', en: 'Click: one troop. Right click: cancel the last one.' },
@@ -153,12 +179,12 @@ export const HUD = {
   'hud.power.ready': { fr: 'Prêt', en: 'Ready' },
   'hud.power.aiming': { fr: 'Vise !', en: 'Aim!' },
   'hud.power.how': { fr: 'Clique ici, puis sur le champ de bataille ou la carte.', en: 'Click here, then on the battlefield or the map.' },
-  'hud.power.aimHelp': { fr: 'Clique sur le champ de bataille. Clic droit ou Échap pour renoncer.', en: 'Click on the battlefield. Right click or Esc to cancel.' },
+  'hud.power.aimHelp': { fr: 'Clique sur le champ de bataille ou sur la carte. Clic droit ou Échap pour renoncer.', en: 'Click on the battlefield or the map. Right click or Esc to cancel.' },
 
   /* ── Technologies ── */
   'hud.tech.title': { fr: 'Patron des technologies', en: 'Technology pattern' },
   'hud.tech.short': { fr: 'Technologies', en: 'Technology' },
-  'hud.tech.text': { fr: 'Une recherche à la fois. Guerre, économie, défense ou spécialités de ton peuple.', en: 'One research at a time. War, economy, defense or your people\'s specialties.' },
+  'hud.tech.text': { fr: 'Une recherche à la fois. Guerre, économie, défense ou spécialités de ton peuple.', en: 'One technology at a time. War, economy, defense or your people\'s specialties.' },
   'hud.tech.openHow': { fr: 'Clic ou touche T : ouvrir le patron', en: 'Click or T: open the pattern' },
   'hud.tech.pick': { fr: 'Choisis !', en: 'Pick one!' },
   'hud.tech.idle': { fr: 'À l\'arrêt', en: 'Idle' },
@@ -179,6 +205,9 @@ export const HUD = {
   'hud.note.outpostWonSub': { fr: 'Il rapporte de l\'or et tire sur les intrus.', en: 'It pays gold and shoots intruders.' },
   'hud.note.outpostLost': { fr: 'L\'ennemi tient l\'avant-poste', en: 'The enemy holds the outpost' },
   'hud.note.popSub': { fr: 'Tes troupes attendent à la porte qu\'une place se libère.', en: 'Your troops wait at the gate for a free spot.' },
+  'hud.note.fieldDown': { fr: 'Le champ de force est tombé !', en: 'The force field is down!' },
+  'hud.note.fieldsDownSub': { fr: 'Les bases ennemies ne sont plus protégées.', en: 'The enemy bases are no longer protected.' },
+  'hud.note.fieldDownSub': { fr: 'La base de {name} n\'est plus protégée.', en: '{name}\'s base is no longer protected.' },
   'hud.note.wallDown': { fr: 'Ton mur est tombé !', en: 'Your wall is down!' },
   'hud.note.attacked': { fr: 'Ta base est attaquée !', en: 'Your base is under attack!' },
   'hud.note.attackedSub': { fr: 'Clique, ou appuie sur Espace, pour y aller.', en: 'Click, or press Space, to go there.' },
@@ -187,7 +216,7 @@ export const HUD = {
   'hud.note.wavePaid': { fr: 'Vague repoussée : {n} or', en: 'Wave beaten: {n} gold' },
   'hud.note.objectiveDone': { fr: 'Objectif rempli', en: 'Objective complete' },
   'hud.note.objectiveFailed': { fr: 'Objectif raté', en: 'Objective failed' },
-  'hud.note.replaced': { fr: '{name} laisse sa place à l\'ordinateur', en: 'A computer takes over for {name}' },
+  'hud.note.replaced': { fr: '{name} laisse sa place à l\'ordinateur', en: 'The computer takes over for {name}' },
   'hud.note.returned': { fr: '{name} est de retour', en: '{name} is back' },
   'hud.note.starBack': { fr: '{name} revient au combat', en: '{name} is back in the fight' },
   'hud.note.giant': { fr: 'Géant ennemi : {name}', en: 'Enemy giant: {name}' },
@@ -206,6 +235,7 @@ export const HUD = {
   'hud.show.fallenText': { fr: 'Une affiche de moins au programme.', en: 'One less name on the poster.' },
   'hud.show.fallenMe': { fr: 'Ta base est tombée', en: 'Your base has fallen' },
   'hud.show.fallenMeText': { fr: 'Tu peux encore suivre la partie et conseiller tes alliés.', en: 'You can still follow the match and advise your allies.' },
+  'hud.show.fallenAlone': { fr: 'Il n\'y en a pas d\'autre. Rideau !', en: 'There is no spare one. Curtain!' },
   'hud.show.mission': { fr: 'Ce soir', en: 'Tonight' },
 
   /* ── Survie ── */
@@ -218,7 +248,7 @@ export const HUD = {
   'hud.wave.boss': { fr: 'Boss', en: 'Boss' },
 
   /* ── Campagne ── */
-  'hud.dialog.skip': { fr: 'Clic : suite', en: 'Click: next' },
+  'hud.dialog.skip': { fr: 'Clic : passer', en: 'Click: skip' },
 
   /* ── À plusieurs ── */
   'hud.chat.title': { fr: 'Discussion', en: 'Chat' },
@@ -238,7 +268,7 @@ export const HUD = {
   'hud.gift.text': { fr: 'Il part de ta bourse et arrive tout de suite.', en: 'It leaves your purse and arrives at once.' },
   'hud.wait.loading': { fr: 'On attend que tout le monde soit prêt', en: 'Waiting for everyone to be ready' },
   'hud.wait.other': { fr: '{name} a perdu la connexion', en: '{name} lost the connection' },
-  'hud.wait.otherText': { fr: 'La partie attend son retour. Ensuite, l\'ordinateur jouera à sa place.', en: 'The match is waiting. After that, the computer will play instead.' },
+  'hud.wait.otherText': { fr: 'La partie attend son retour. Ensuite, l\'ordinateur jouera à sa place.', en: 'The match is waiting for them. After that, the computer takes over.' },
   'hud.wait.own': { fr: 'Connexion perdue', en: 'Connection lost' },
   'hud.wait.ownText': { fr: 'On essaie de te ramener dans la partie.', en: 'Trying to bring you back into the match.' },
   'hud.wait.vote': { fr: 'Ne plus attendre ({n}/{max})', en: 'Stop waiting ({n}/{max})' },
@@ -258,6 +288,7 @@ export const HUD = {
 
   /* ── Feuille de match ── */
   'hud.scores.title': { fr: 'Feuille de match', en: 'Match sheet' },
+  'hud.scores.rules': { fr: 'Défis : {list}', en: 'Challenges: {list}' },
   'hud.scores.age': { fr: 'Âge', en: 'Age' },
   'hud.scores.kills': { fr: 'Abattus', en: 'Kills' },
   'hud.scores.losses': { fr: 'Perdus', en: 'Losses' },
@@ -270,16 +301,19 @@ export const HUD = {
   /* ── Entracte ── */
   'hud.menu.title': { fr: 'Entracte', en: 'Intermission' },
   'hud.menu.text': { fr: 'La partie est en pause. Les marionnettes aussi.', en: 'The match is paused. So are the puppets.' },
-  'hud.menu.lanText': { fr: 'En réseau, la partie continue pendant ce temps.', en: 'Online, the match keeps going meanwhile.' },
+  'hud.menu.lanText': { fr: 'En réseau, la partie continue pendant ce temps.', en: 'In a network game, the match keeps going meanwhile.' },
   'hud.menu.resume': { fr: 'Reprendre', en: 'Resume' },
   'hud.menu.options': { fr: 'Options', en: 'Options' },
   'hud.menu.surrender': { fr: 'Abandonner', en: 'Surrender' },
   'hud.menu.surrenderAsk': { fr: 'Abandonner la partie ?', en: 'Surrender the match?' },
   'hud.menu.surrenderText': { fr: 'Ta base s\'effondre tout de suite. Tes alliés continuent sans toi.', en: 'Your base collapses right away. Your allies carry on without you.' },
+  'hud.menu.surrenderAlone': { fr: 'Ta base s\'effondre tout de suite, et la partie avec.', en: 'Your base collapses right away, and the match with it.' },
   'hud.menu.quit': { fr: 'Quitter la partie', en: 'Leave the match' },
   'hud.menu.quitAsk': { fr: 'Quitter la partie ?', en: 'Leave the match?' },
   'hud.menu.quitText': { fr: 'Cette partie sera perdue pour de bon.', en: 'This match will be gone for good.' },
+  'hud.menu.quitWaves': { fr: 'La partie s\'arrête ici. Les vagues déjà repoussées comptent quand même.', en: 'The match ends here. The waves you already repelled still count.' },
   'hud.menu.quitLan': { fr: 'L\'ordinateur jouera à ta place.', en: 'The computer will play in your place.' },
+  'hud.menu.quitHost': { fr: 'C\'est toi l\'hôte : la partie s\'arrêtera pour tout le monde.', en: 'You are the host: the match will end for everyone.' },
   'hud.menu.stay': { fr: 'Rester', en: 'Stay' },
 
   'hud.opt.hints': { fr: 'Revoir les bulles d\'aide', en: 'Show the hints again' },
@@ -314,11 +348,11 @@ export const HUD = {
 
   /* ── Bulles d'aide ── */
   'hud.hint.train': { fr: 'Clique sur une troupe pour l\'envoyer. Elle se bat toute seule.', en: 'Click a troop to send it. It fights on its own.' },
-  'hud.hint.camera': { fr: 'Pour voir plus loin : bords de l\'écran, flèches, ou clic droit et glisser. La molette zoome.', en: 'To look further: screen edges, arrows, or right-click drag. The wheel zooms.' },
+  'hud.hint.camera': { fr: 'Pour voir plus loin : clique sur cette carte, pousse la souris au bord de l\'écran, ou prends les flèches. La molette zoome.', en: 'To look further: click this map, push the mouse to the screen edge, or use the arrows. The wheel zooms.' },
   'hud.hint.mine': { fr: 'Améliore ta mine : elle rapporte de l\'or tout le reste de la partie.', en: 'Upgrade your mine: it pays gold for the rest of the match.' },
   'hud.hint.power': { fr: 'Ton pouvoir est prêt ({key}). Choisis-le, puis clique au milieu des ennemis.', en: 'Your power is ready ({key}). Pick it, then click in the middle of the enemies.' },
-  'hud.hint.evolve': { fr: 'Tu peux changer d\'âge ! Tout devient meilleur, même ta base.', en: 'You can change age! Everything gets better, even your base.' },
-  'hud.hint.tech': { fr: 'Ouvre les technologies et lance une recherche. Les pièces conseillées sont numérotées.', en: 'Open technologies and start a research. Suggested pieces are numbered.' },
+  'hud.hint.evolve': { fr: 'Tu peux changer d\'âge ! Tout devient meilleur, même ta base.', en: 'You can move on to the next age! Everything gets better, even your base.' },
+  'hud.hint.tech': { fr: 'Ouvre les technologies et lance une recherche. Les pièces conseillées sont numérotées.', en: 'Open the technologies and start researching. Suggested pieces are numbered.' },
   'hud.hint.turret': { fr: 'Ce socle est vide. Pose une tourelle pour protéger ta base.', en: 'This socket is empty. Add a turret to protect your base.' },
   'hud.hint.role': { fr: 'Tu envoies souvent la même troupe ? Améliore-la juste ici.', en: 'Always sending the same troop? Upgrade it right here.' },
   'hud.hint.tips': { fr: 'Passe la souris sur une troupe pour savoir qui elle bat, et qui la bat.', en: 'Hover over a troop to see who it beats, and who beats it.' },

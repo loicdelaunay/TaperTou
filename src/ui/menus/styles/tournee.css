@@ -11,6 +11,8 @@
 .m-voyage {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 35rem;
+  /* Rangée bornée : un long briefing défile dans sa feuille au lieu de pousser ses boutons hors de l'écran. */
+  grid-template-rows: minmax(0, 1fr);
   gap: 2rem;
   min-height: 0;
 }
@@ -177,6 +179,7 @@
   padding: 0.12rem 0.6rem 0.2rem;
   font: 700 1.05rem/1.15 var(--texte);
   text-align: center;
+  text-wrap: balance;
   pointer-events: none;
 }
 .m-ecriteau .m-ombre {
@@ -193,6 +196,10 @@
   animation: m-cahote 1.7s ease-in-out infinite;
   transform-origin: 50% 100%;
 }
+.m-roulotte.cote {
+  left: -8.8rem;
+  bottom: -2rem;
+}
 @keyframes m-cahote {
   0%, 100% { rotate: -2.5deg; }
   50% { rotate: 2.5deg; translate: 0 -0.2rem; }
@@ -205,18 +212,19 @@
   padding: 1.1rem 1.2rem 1.4rem;
   animation: m-pose 240ms cubic-bezier(0.2, 1.2, 0.5, 1);
 }
+/* Sur un petit écran, le tableau cède la place au texte : les objectifs doivent se lire sans dérouler. */
 .m-tableau {
-  height: 26vh;
+  height: clamp(10rem, 100vh - 47rem, 26vh);
 }
 .m-tableau .m-pantin {
-  --h: 19vh;
+  --h: 73cqh;
   position: absolute;
   bottom: 5%;
 }
 .m-tableau .heros { left: 14%; }
 .m-tableau .ennemi { right: 15%; }
-.m-tableau .e1 { right: 1%; bottom: 10%; --h: 16vh; }
-.m-tableau .e2 { right: 32%; bottom: 13%; --h: 15vh; }
+.m-tableau .e1 { right: 1%; bottom: 10%; --h: 61cqh; }
+.m-tableau .e2 { right: 32%; bottom: 13%; --h: 58cqh; }
 .m-briefing.fermee .m-tableau {
   filter: grayscale(0.9) brightness(0.8);
 }
@@ -227,7 +235,7 @@
   line-height: 1.42;
 }
 .m-texte > * + * {
-  margin-top: 0.8rem;
+  margin-top: 0.7rem;
 }
 .m-texte h2 {
   font-size: 2.35rem;

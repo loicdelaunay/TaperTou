@@ -1,18 +1,28 @@
 /** Mises à jour depuis les publications GitHub. Rien n'est téléchargé ni installé sans l'accord du joueur. */
-import type { AppUpdater, ProgressInfo } from 'electron-updater';
+import { existsSync } from 'node:fs';
+import { CancellationToken, type AppUpdater, type ProgressInfo } from 'electron-updater';
 import type { UpdateInfo } from '../src/app/contracts';
 import { NativeError, type Failure } from './ipc';
 
-const CHECK_MS = 8000;
 const NOTES_MAX = 4000;
+
+interface Tuning {
+  /** Temps laissé à GitHub pour répondre. Le menu s'affiche sans attendre : autant être patient avec les connexions lentes. */
+  checkMs: number;
+  /** Un réseau figé ne signale aucune erreur : sans rien recevoir pendant ce temps, on raccroche et le joueur peut réessayer. */
+  stallMs: number;
+  platform: string;
+}
 
 export class Updater {
   private readonly auto: () => AppUpdater;
+  private readonly tuning: Tuning;
+  /** Mise à jour téléchargée, prête à installer. */
+  private file: string | undefined;
 
   /** `load` n'est appelé que dans le jeu installé : electron-updater suppose qu'il l'est. */
-  constructor(
-    private readonly packaged: boolean, load: () => AppUpdater, private readonly checkMs = CHECK_MS, private readonly platform: string = process.platform,
-  ) {
+  constructor(private readonly packaged: boolean, load: () => AppUpdater, tuning: Partial<Tuning> = {}) {
+    this.tuning = { checkMs: 20_000, stallMs: 60_000, platform: process.platform, ...tuning };
     let auto: AppUpdater | null = null;
     this.auto = () => {
       if (auto) return auto;
@@ -24,19 +34,19 @@ export class Updater {
     };
   }
 
-  /** null = à jour, hors ligne ou version de développement. Répond toujours vite : le menu n'attend pas GitHub. */
+  /** null = à jour, hors ligne ou version de développement. Répond toujours, même si GitHub se tait. */
   async check(): Promise<UpdateInfo | null> {
     if (!this.packaged) return null;
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      const late = new Promise<null>((r) => (timer = setTimeout(() => r(null), this.checkMs)));
+      const late = new Promise<null>((r) => (timer = setTimeout(() => r(null), this.tuning.checkMs)));
       const found = await Promise.race([this.auto().checkForUpdates(), late]);
       if (!found?.isUpdateAvailable) return null;
       const { version, releaseNotes, files } = found.updateInfo;
       return {
         version, notes: plainNotes(releaseNotes), size: Math.round((files[0]?.size ?? 0) / 1e5) / 10,
         // macOS refuse qu'une application non certifiée se remplace elle-même.
-        ...(this.platform === 'darwin' ? { manual: true } : {}),
+        ...(this.tuning.platform === 'darwin' ? { manual: true } : {}),
       };
     } catch {
       return null;
@@ -47,20 +57,50 @@ export class Updater {
 
   async download(onProgress: (p: { percent: number; mbPerSec: number }) => void): Promise<void> {
     const auto = this.auto();
-    const report = (p: ProgressInfo): void => onProgress({ percent: p.percent, mbPerSec: p.bytesPerSecond / 1e6 });
+    const token = new CancellationToken();
+    let hangUp = (): void => {};
+    const stalled = new Promise<never>((_, reject) => {
+      hangUp = () => {
+        // L'un arrête le téléchargement complet, l'autre celui des seuls morceaux changés. Dans tous les cas, le joueur a sa réponse.
+        token.cancel();
+        void auto.netSession.closeAllConnections();
+        reject(new NativeError('updateNetwork'));
+      };
+    });
+    let timer = setTimeout(hangUp, this.tuning.stallMs);
+    const report = (p: ProgressInfo): void => {
+      clearTimeout(timer);
+      timer = setTimeout(hangUp, this.tuning.stallMs);
+      onProgress({ percent: p.percent, mbPerSec: p.bytesPerSecond / 1e6 });
+    };
     auto.on('download-progress', report);
     try {
-      await auto.downloadUpdate();
+      [this.file] = await Promise.race([auto.downloadUpdate(token), stalled]);
     } catch (e) {
-      throw new NativeError(diagnose(e));
+      throw e instanceof NativeError ? e : new NativeError(diagnose(e));
     } finally {
+      clearTimeout(timer);
       auto.off('download-progress', report);
     }
   }
 
-  /** Sans fenêtre d'installation, puis relance le jeu. */
+  /**
+   * Sans fenêtre d'installation, puis relance le jeu. Lève une erreur si l'installation n'a pas commencé : electron-updater
+   * n'en dit rien, et le joueur cliquerait dans le vide.
+   */
   install(): void {
-    this.auto().quitAndInstall(true, true);
+    // Sous Linux, l'ancien jeu est effacé avant que le nouveau prenne sa place : autant être sûr que celui-ci est là.
+    if (!this.file || !existsSync(this.file)) throw new NativeError('updateGone');
+    const auto = this.auto();
+    let failed = false;
+    const note = (): void => void (failed = true);
+    auto.on('error', note);
+    try {
+      auto.quitAndInstall(true, true);
+    } finally {
+      auto.off('error', note);
+    }
+    if (failed) throw new NativeError('updateInstall');
   }
 }
 

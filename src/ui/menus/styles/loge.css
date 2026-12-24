@@ -19,6 +19,19 @@
   gap: 2.2rem;
   min-height: 0;
 }
+.m-loge .m-contenu {
+  container-type: inline-size;
+}
+/* Fenêtre étroite ou interface agrandie : les titres passent sur une colonne. */
+@container (max-width: 96rem) {
+  .m-coulisses {
+    grid-template-columns: 27rem minmax(25rem, 1fr) minmax(24rem, 1fr);
+    gap: 1.8rem;
+  }
+  .m-coulisses .m-billets {
+    grid-template-columns: 1fr;
+  }
+}
 .m-miroir-loge {
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto;

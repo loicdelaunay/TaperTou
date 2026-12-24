@@ -2,6 +2,7 @@ import type { ComponentChildren, CSSProperties, HTMLAttributes, JSX } from 'prea
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { signal } from '@preact/signals';
 import { icon } from '../../app/assets';
+import { Hover } from './hover';
 
 /**
  * Kit d'interface « papier découpé ». Tout panneau est une étiquette de carton : un quadrilatère un peu de
@@ -200,22 +201,45 @@ export function Gauge({ value, max, color, label, class: cls = '' }: { value: nu
 }
 
 /* ── Infobulle unique, suivant l'élément survolé ── */
-interface TipState { x: number; y: number; body: ComponentChildren; below: boolean }
+interface TipState { anchor: HTMLElement; x: number; y: number; body: ComponentChildren; below: boolean }
 const tip = signal<TipState | null>(null);
+
+const hover = new Hover();
+if (typeof addEventListener === 'function') {
+  // En capture : ces gestes doivent être connus avant que l'élément survolé réagisse.
+  const quiet = { capture: true, passive: true };
+  addEventListener('pointerover', (e) => hover.over(e.clientX, e.clientY), quiet);
+  addEventListener('pointermove', (e) => hover.move(e.clientX, e.clientY), quiet);
+  addEventListener('pointerdown', (e) => hover.press(e.clientX, e.clientY), quiet);
+}
+
+export const hideTip = (): void => {
+  hover.forget();
+  tip.value = null;
+};
 
 /** À étaler sur n'importe quel élément : <button {...tipFor(<b>…</b>)} />. S'affiche aussi au focus clavier. */
 export function tipFor(body: ComponentChildren): {
   onPointerEnter: (e: Event) => void; onPointerLeave: () => void; onFocus: (e: Event) => void; onBlur: () => void;
 } {
-  const show = (e: Event): void => {
-    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+  const show = (anchor: HTMLElement): void => {
+    const r = anchor.getBoundingClientRect();
     const below = r.top < innerHeight * 0.35;
-    tip.value = { x: r.left + r.width / 2, y: below ? r.bottom + 10 : r.top - 10, body, below };
+    tip.value = { anchor, x: r.left + r.width / 2, y: below ? r.bottom + 10 : r.top - 10, body, below };
   };
-  const hide = (): void => {
-    tip.value = null;
+  const focus = (e: Event): void => {
+    const el = e.currentTarget as HTMLElement;
+    if (el.matches(':focus-visible')) show(el);
   };
-  return { onPointerEnter: show, onPointerLeave: hide, onFocus: show, onBlur: hide };
+  return {
+    onPointerEnter: (e) => {
+      const el = e.currentTarget as HTMLElement;
+      // Au clavier, l'infobulle n'a pas à attendre la souris.
+      if (el.matches(':focus-visible')) show(el);
+      else hover.ask(() => el.isConnected && show(el));
+    },
+    onPointerLeave: hideTip, onFocus: focus, onBlur: hideTip,
+  };
 }
 
 /** À monter une seule fois à la racine. */
@@ -223,8 +247,15 @@ export function TipLayer(): JSX.Element | null {
   const t = tip.value;
   const ref = useRef<HTMLDivElement>(null);
   const [w, setW] = useState(0);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (ref.current) setW(ref.current.offsetWidth);
+  }, [t]);
+  useEffect(() => {
+    if (!t) return;
+    // Un élément retiré de la page ne dit pas que la souris l'a quitté : sans ce guet, son infobulle suivrait le joueur d'écran en écran.
+    const gone = new MutationObserver(() => !t.anchor.isConnected && hideTip());
+    gone.observe(document.body, { childList: true, subtree: true });
+    return () => gone.disconnect();
   }, [t]);
   if (!t) return null;
   const left = Math.max(12, Math.min(innerWidth - w - 16, t.x - w / 2));
@@ -235,10 +266,6 @@ export function TipLayer(): JSX.Element | null {
     </div>
   );
 }
-
-export const hideTip = (): void => {
-  tip.value = null;
-};
 
 /** Icône des planches icons_1..8, par son nom (voir ICON_NAMES dans tools/art/pack.py). Décorative : le texte voisin porte le sens. */
 export function Icon({ name, size = 32, class: cls = '' }: { name: string; size?: number; class?: string }): JSX.Element {

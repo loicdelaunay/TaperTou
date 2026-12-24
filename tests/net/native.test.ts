@@ -2,13 +2,14 @@ import { EventEmitter } from 'node:events';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import type { AppUpdater } from 'electron-updater';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { releaseNotes } from '../../build/release-notes';
 import { resolveAsset, serveAsset } from '../../electron/assets';
 import { FAILURES, NativeError } from '../../electron/ipc';
 import { diagnose, plainNotes, Updater } from '../../electron/updater';
-import { restoreState } from '../../electron/window-state';
+import { defaultSize, restoreState } from '../../electron/window-state';
 
 const read = (file: string): string => readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8');
 
@@ -20,10 +21,13 @@ class FakeUpdater extends EventEmitter {
   checkForUpdates = vi.fn(async (): Promise<unknown> => null);
   downloadUpdate = vi.fn(async (): Promise<unknown> => []);
   quitAndInstall = vi.fn();
+  netSession = { closeAllConnections: vi.fn(async () => {}) };
   get real(): AppUpdater {
     return this as unknown as AppUpdater;
   }
 }
+/** Un fichier qui existe, en guise d'installeur. */
+const HERE = fileURLToPath(import.meta.url);
 const release = { version: '0.2.0', releaseNotes: '### Combats\n- **Mieux** équilibrés', files: [{ url: 'x.exe', size: 98_765_432, sha512: '' }] };
 
 describe('mises à jour', () => {
@@ -43,7 +47,7 @@ describe('mises à jour', () => {
 
   it('se tait quand tout est à jour, hors ligne, ou quand la réponse tarde', async () => {
     const fake = new FakeUpdater();
-    const updater = new Updater(true, () => fake.real, 30);
+    const updater = new Updater(true, () => fake.real, { checkMs: 30 });
     fake.checkForUpdates.mockResolvedValue({ isUpdateAvailable: false, updateInfo: release });
     expect(await updater.check()).toBeNull();
     fake.checkForUpdates.mockRejectedValue(new Error('net::ERR_INTERNET_DISCONNECTED'));
@@ -58,7 +62,7 @@ describe('mises à jour', () => {
     const fake = new FakeUpdater();
     fake.downloadUpdate.mockImplementation(async () => {
       fake.emit('download-progress', { percent: 42.5, bytesPerSecond: 3_500_000 });
-      return ['x.exe'];
+      return [HERE];
     });
     const updater = new Updater(true, () => fake.real);
     const seen: unknown[] = [];
@@ -67,6 +71,55 @@ describe('mises à jour', () => {
     expect(fake.listenerCount('download-progress')).toBe(0);
     updater.install();
     expect(fake.quitAndInstall).toHaveBeenCalledWith(true, true);
+  });
+
+  it('dit quand l’installation n’a pas commencé, au lieu de laisser cliquer dans le vide', async () => {
+    const fake = new FakeUpdater();
+    const updater = new Updater(true, () => fake.real);
+    const outcome = (): unknown => {
+      try {
+        return updater.install();
+      } catch (e) {
+        return (e as NativeError).code;
+      }
+    };
+    // Rien de téléchargé, ou un fichier disparu entre-temps : surtout ne pas laisser effacer le jeu en place.
+    expect(outcome()).toBe('updateGone');
+    fake.downloadUpdate.mockResolvedValue(['/nulle/part/TaperTou.AppImage']);
+    await updater.download(() => {});
+    expect(outcome()).toBe('updateGone');
+    expect(fake.quitAndInstall).not.toHaveBeenCalled();
+    // electron-updater ne lève rien : mot de passe refusé, dossier protégé... tout passe par son événement « error ».
+    fake.on('error', () => {});
+    fake.downloadUpdate.mockResolvedValue([HERE]);
+    fake.quitAndInstall.mockImplementation(() => void fake.emit('error', new Error('Command pkexec exited with code 126')));
+    await updater.download(() => {});
+    expect(outcome()).toBe('updateInstall');
+    // Le joueur réessaie, et cette fois accepte.
+    fake.quitAndInstall.mockImplementation(() => {});
+    expect(outcome()).toBeUndefined();
+    expect(fake.listenerCount('error')).toBe(1);
+  });
+
+  it('raccroche quand plus rien n’arrive, mais laisse leur temps aux connexions lentes', async () => {
+    const fake = new FakeUpdater();
+    const updater = new Updater(true, () => fake.real, { stallMs: 80 });
+    // Un réseau figé : ni donnée, ni erreur. Le joueur a sa réponse, et le téléchargement est vraiment annulé.
+    fake.downloadUpdate.mockReturnValue(new Promise(() => {}));
+    const failure = await updater.download(() => {}).catch((e: unknown) => e);
+    expect((failure as NativeError).code).toBe('updateNetwork');
+    expect((fake.downloadUpdate.mock.lastCall as unknown as [{ cancelled: boolean }])[0].cancelled).toBe(true);
+    expect(fake.netSession.closeAllConnections).toHaveBeenCalledOnce();
+    // Trois fois le délai, mais des nouvelles à temps : on ne coupe rien.
+    fake.downloadUpdate.mockImplementation(async () => {
+      for (let i = 1; i <= 12; i++) {
+        await new Promise((r) => setTimeout(r, 20));
+        fake.emit('download-progress', { percent: i, bytesPerSecond: 1000 });
+      }
+      return [HERE];
+    });
+    await updater.download(() => {});
+    expect(fake.netSession.closeAllConnections).toHaveBeenCalledOnce();
   });
 
   it('explique un échec de téléchargement', async () => {
@@ -169,6 +222,12 @@ describe('fenêtre', () => {
     expect(restoreState(saved(bounds, { maximized: true }), screens)).toEqual({ bounds, maximized: true, fullscreen: false });
   });
 
+  it('tient sur un petit écran : la barre de titre reste à portée de souris', () => {
+    expect(defaultSize({ width: 2560, height: 1400 })).toEqual({ width: 1600, height: 900 });
+    // Portable courant : 1920 sur 1080 agrandi à 125 %.
+    expect(defaultSize({ width: 1536, height: 824 })).toEqual({ width: 1536, height: 824 });
+  });
+
   it('démarre en plein écran la première fois', () => {
     expect(restoreState('', screens)).toEqual({ bounds: null, maximized: false, fullscreen: true });
   });
@@ -176,6 +235,8 @@ describe('fenêtre', () => {
   it.each([
     ['écran débranché', saved({ x: 2500, y: 50, width: 1280, height: 720 })],
     ['presque entièrement dehors', saved({ x: 1850, y: 50, width: 1280, height: 720 })],
+    ['barre de titre au-dessus de l’écran', saved({ x: 100, y: -500, width: 1280, height: 720 })],
+    ['barre de titre sous l’écran', saved({ x: 100, y: 1035, width: 1280, height: 720 })],
     ['trop petite', saved({ x: 0, y: 0, width: 200, height: 100 })],
     ['valeurs absurdes', saved({ x: null, y: 'a', width: 1280, height: 720 })],
     ['fichier abîmé', '{"bounds":'],

@@ -9,7 +9,7 @@ import { Btn, Cutout, Glyph, Sprite } from './paper';
 import { Building, Mystery, Puppet } from './puppet';
 import { busy, canMove, move, raceOf, row, type Salon } from './salon';
 import { Curtain, Scenery } from './scenery';
-import { say, tr } from './text';
+import { foe, say, tr } from './text';
 
 /**
  * L'affiche de catch : les deux camps face à face, chacun devant sa base, dans l'ordre du champ de bataille. Le décor
@@ -51,6 +51,11 @@ export function Ring({ s, picked, onPick }: { s: Salon; picked: number; onPick: 
     onPointerMove: (e) => {
       const g = grab.current;
       if (!g) return;
+      // Bouton relâché sans que la page l'ait su : la marionnette ne reste pas collée à la souris.
+      if (e.buttons === 0) {
+        grab.current = null;
+        return setLift(null);
+      }
       const [x, y] = [e.clientX - g.x, e.clientY - g.y];
       if (!g.lifted && Math.hypot(x, y) < 9) return;
       g.lifted = true;
@@ -224,7 +229,7 @@ function Foes({ s }: { s: Salon }): JSX.Element | null {
             <Building race={f.race} age={f.age ?? s.l.startAge} color={3 + i} flip class="m-base" />
             <i class="m-sol" />
             <span class="m-corps"><Puppet unit={`${f.race}_champion`} color={3 + i} flip /></span>
-            <span class="m-papier m-nom"><Cutout seed={i + 80} skew={4} /><b class={f.name.length > 13 ? 'long' : ''}>{f.name}</b><span>{say(RACES[f.race].name)}</span></span>
+            <span class="m-papier m-nom"><Cutout seed={i + 80} skew={4} /><b class={foe(f.name).length > 13 ? 'long' : ''}>{foe(f.name)}</b><span>{say(RACES[f.race].name)}</span></span>
           </span>
         </div>
       ))}

@@ -46,7 +46,8 @@
   display: grid;
   align-content: start;
   gap: 1.6rem;
-  overflow-y: auto;
+  /* Les affiches penchées dépassent un peu sur les côtés : pas de barre de défilement pour si peu. */
+  overflow: hidden auto;
   margin: -1.4rem -1.4rem 0;
   padding: 1.4rem 1.4rem 3rem;
 }

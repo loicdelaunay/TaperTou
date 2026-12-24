@@ -118,7 +118,10 @@ export function faceOf(view: BattleRenderer, def: string, color: string, size = 
 export function Portrait({ def, color, class: cls = '', big = false }: { def: string; color: string; class?: string; big?: boolean }): JSX.Element {
   const { view } = useHud();
   const size = big ? BIG_FACE : FACE;
-  const url = useUrl(() => faceOf(view, def, color, size), `${def}|${color}|${size}`);
+  const best = useUrl(() => faceOf(view, def, color, size), `${def}|${color}|${size}`);
+  // Sur une machine lente, la grande image se fait attendre : la petite, déjà dans les étiquettes, tient la place.
+  const small = useUrl(() => (big ? faceOf(view, def, color) : Promise.resolve(null)), `${def}|${color}|${big}`);
+  const url = best ?? small;
   return url ? <img class={`face ${cls}`} src={url} alt="" draggable={false} /> : <Silhouette def={UNITS[def]} color={color} class={cls} />;
 }
 

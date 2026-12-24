@@ -60,9 +60,15 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
-      - run: npx electron-builder ${{ matrix.option }} --publish never
+      # Les mêmes commandes que release.yml, notes comprises : le jour d'une publication ne doit pas être leur premier essai.
+      - run: node build/release-notes.ts release/notes.md
+      - run: npx electron-builder ${{ matrix.option }} --publish never "-c.releaseInfo.releaseNotesFile=release/notes.md"
+        shell: bash
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - name: L'annonce porte les notes de version
+        shell: bash
+        run: grep -c 'releaseNotes:' release/latest*.yml
       # Les machines Ubuntu récentes interdisent le bac à sable de Chromium à un programme non installé.
       - if: matrix.nom == 'Linux'
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0

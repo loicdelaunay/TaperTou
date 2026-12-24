@@ -93,8 +93,10 @@ jobs:
       - name: Notes de version
         run: node build/release-notes.ts release/notes.md
       - run: npm run build
-      # Les notes sont aussi écrites dans latest*.yml, où le jeu les lit pour proposer la mise à jour.
-      - run: npx electron-builder ${{ matrix.option }} --publish never -c.releaseInfo.releaseNotesFile=release/notes.md
+      # Les notes sont aussi écrites dans latest*.yml, où le jeu les lit pour proposer la mise à jour. Bash partout : sous Windows,
+      # PowerShell couperait cette option en deux à son premier point, et la construction échouerait.
+      - run: npx electron-builder ${{ matrix.option }} --publish never "-c.releaseInfo.releaseNotesFile=release/notes.md"
+        shell: bash
         env:
           # Pas de certificat : on ne cherche pas dans le trousseau de la machine.
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
@@ -133,7 +135,7 @@ jobs:
         working-directory: fichiers
         run: |
           # Pour chaque système : le jeu à télécharger, et le fichier que le jeu installé consulte pour se mettre à jour.
-          for duo in "TaperTou-Setup-$VERSION.exe latest.yml" "TaperTou-$VERSION-linux.AppImage latest-linux.yml" "TaperTou-$VERSION-mac.dmg latest-mac.yml"; do
+          for duo in "TaperTou-Setup-$VERSION.exe latest.yml" "TaperTou-linux.AppImage latest-linux.yml" "TaperTou-$VERSION-mac.dmg latest-mac.yml"; do
             read -r jeu annonce <<< "$duo"
             for fichier in "$jeu" "$annonce"; do
               test -s "$fichier" || { echo "::error::$fichier est absent ou vide."; exit 1; }

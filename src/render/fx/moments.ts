@@ -26,6 +26,15 @@ interface Coin {
 
 const MID = LANE_DEPTH / 2;
 const COINS_MAX = 44;
+/**
+ * Dernière et plus grosse explosion d'une base qui tombe, en secondes d'image. Avec le ralenti du début, elle arrive une
+ * seconde et demie après le coup fatal, pile sur celle du bruitage (base.down).
+ */
+export const LAST_BLAST = 1.05;
+/** Ralenti qui l'accompagne : vitesse, et durée en ms. */
+export const LAST_SLOW = [0.3, 800] as const;
+/** Secondes que met une vedette à se dresser sur ses pieds : c'est là que le sol tremble, pas quand la page s'ouvre. */
+export const LANDING = { giant: 0.56, champion: 0.42 } as const;
 
 /** Grands et petits moments de la partie : or, renforts, constructions, avant-poste, vagues, bases qui tombent, fin. */
 export class Moments {
@@ -73,7 +82,17 @@ export class Moments {
     r.jig = 0;
     r.spin = 0.6;
     ring(c, e.x, floor, 40, h * 1.1, 0.45, tint, { flat: true });
-    c.shake(def.role === 'giant' ? 0.22 : 0.12, e.x);
+    const giant = def.role === 'giant';
+    c.shake(giant ? 0.14 : 0.08, e.x);
+    this.after(LANDING[giant ? 'giant' : 'champion'], () => {
+      ring(c, e.x, floor, h * 0.3, h * (giant ? 1.5 : 1.1), 0.36, TINT.cream, { flat: true });
+      dust(c, 4 + c.few(giant ? 10 : 4), e.x, floor, { spread: h * 1.5, up: 120, size: giant ? 1 : 0.7 });
+      if (giant) {
+        decal(c, 'cracks', e.x, floor, h * 1.3, 8);
+        debris(c, c.few(5), e.x, floor - 14, floor, 'stone', { power: 0.9, size: 0.6 });
+      }
+      c.shake(giant ? 0.36 : 0.18, e.x);
+    });
   }
 
   save(e: Ev<'save'>): void {
@@ -236,14 +255,14 @@ export class Moments {
     const tint = c.color(e.player);
     const n = 6 + c.few(6);
     for (let i = 0; i < n; i++) {
-      this.after(i * 0.115, () => {
+      this.after((i / n) * (LAST_BLAST - 0.1), () => {
         if (!c.seen(e.x, 500)) return;
         // De bas en haut : le bâtiment lâche par la base.
         explosion(c, e.x + wide(240), floor - lerp(50, 400, i / n) - wide(40), floor, between(84, 140), { scorch: false });
         c.shake(0.24, e.x);
       });
     }
-    this.fall = { tick: c.state.tick, wait: n * 0.115 + 0.12 };
+    this.fall = { tick: c.state.tick, wait: LAST_BLAST };
     this.after(this.fall.wait, () => {
       if (!c.seen(e.x, 500)) return;
       explosion(c, e.x, floor - 170, floor, 270);
@@ -257,7 +276,7 @@ export class Moments {
       c.shake(1, e.x);
       c.flash('#fff3c4', 0.35, 140, e.x);
     });
-    c.slowmo(0.3, 800, e.x, 4);
+    c.slowmo(...LAST_SLOW, e.x, 4);
   }
 
   /* ───────── Le camp ───────── */

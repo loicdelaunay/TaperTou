@@ -148,6 +148,11 @@ export class VirtualNet {
   cut(label: string): void {
     for (const s of this.sockets) if (s.label === label && s.readyState < 2) s.drop();
   }
+
+  /** Le réseau tousse : ce que ce joueur devait recevoir attend, puis arrive d'un coup et dans l'ordre. */
+  stall(label: string, ms: number): void {
+    for (const s of this.sockets) if (s.label === label) s.hold(ms);
+  }
 }
 
 export class VirtualSocket {
@@ -186,6 +191,10 @@ export class VirtualSocket {
   drop(): void {
     this.wire?.closed();
     this.fail();
+  }
+
+  hold(ms: number): void {
+    this.down = performance.now() + ms;
   }
 
   private fail(): void {

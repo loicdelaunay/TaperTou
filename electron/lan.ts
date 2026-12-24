@@ -7,6 +7,7 @@ import { createSocket, type Socket } from 'node:dgram';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { networkInterfaces } from 'node:os';
+import type { Duplex } from 'node:stream';
 import { WebSocketServer, type WebSocket } from 'ws';
 // Le serveur relais n'est pas dans l'index du module réseau, qui est destiné à la page.
 import { DISCOVERY_PORT, LAN_PORT, PROTOCOL, type LanBeacon, type LanGame } from '../src/net/protocol';
@@ -178,7 +179,7 @@ export class LanDiscovery {
     this.ears = listenUdp(port, (data, from) => this.hear(data, from.address));
     this.radio.shout(QUERY);
     this.timer = setInterval(() => {
-      for (const g of this.games.values()) if (Date.now() - g.seen > GONE_MS) this.games.delete(g.id);
+      for (const g of this.games.values()) if (performance.now() - g.seen > GONE_MS) this.games.delete(g.id);
       this.show();
       this.radio.shout(QUERY);
     }, BEACON_MS);
@@ -195,7 +196,8 @@ export class LanDiscovery {
     if (!b) return;
     const known = this.games.get(b.id);
     if (!known && this.games.size >= MAX_GAMES) return;
-    const seen = Date.now();
+    // Pas l'heure du PC : remise à l'heure, elle garderait des parties fantômes ou viderait la liste.
+    const seen = performance.now();
     const keep = known && known.address !== address && seen - known.seen < STICKY_MS;
     this.games.set(b.id, { ...b, address: keep ? known.address : address, seen: keep ? known.seen : seen });
     this.show();
@@ -250,7 +252,7 @@ export class LanHost {
     const guests = new WebSocketServer({ noServer: true, maxPayload: MAX_MESSAGE * 4 });
     this.http.on('upgrade', (req, socket, head) => {
       const { origin } = req.headers;
-      if (origin && !options.origins.includes(origin)) return void socket.end('HTTP/1.1 403 Forbidden\r\n\r\n');
+      if (origin && !options.origins.includes(origin)) return refuse(socket);
       const server = /^(::ffff:)?127\./.test(req.socket.remoteAddress ?? '') ? local : guests;
       server.handleUpgrade(req, socket, head, (ws) => this.accept(ws));
     });
@@ -328,6 +330,12 @@ export class LanHost {
     const { version } = this.options;
     return Buffer.from(JSON.stringify({ app: 'tapertou', protocol: PROTOCOL, version, id: this.id, port: this.port, ...info } satisfies LanBeacon));
   }
+}
+
+/** Éconduit une page étrangère. Sans écouteur, celle qui raccroche pendant qu'on lui répond ferait tomber le processus principal. */
+function refuse(socket: Duplex): void {
+  socket.on('error', () => socket.destroy());
+  socket.end('HTTP/1.1 403 Forbidden\r\n\r\n', () => socket.destroy());
 }
 
 /** Essaie le port voulu, les suivants, puis n'importe lequel : Windows en réserve parfois des plages entières. */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { actionOf, trioFor, type KeyPress } from '../../src/ui/hud/input';
+import { actionOf, relabel, trioFor, type KeyPress } from '../../src/ui/hud/input';
 
 /** Ce que le navigateur envoie quand on presse la touche placée en `code` : la lettre dépend du clavier. */
 const AZERTY: Record<string, string> = { KeyQ: 'a', KeyW: 'z', KeyE: 'e', KeyT: 't', KeyV: 'v', KeyF: 'f', KeyM: ',', Semicolon: 'm', Digit1: '&', Digit2: 'é', Digit7: 'è' };
@@ -62,5 +62,14 @@ describe('lettres affichées', () => {
     expect(trioFor(null, 'fr')).toEqual(['A', 'Z', 'E']);
     expect(trioFor(null, 'en')).toEqual(['Q', 'W', 'E']);
     expect(trioFor(new Map(), 'fr')).toEqual(['A', 'Z', 'E']);
+  });
+
+  it('se corrigent toutes à la première frappe : jamais un mélange de deux claviers', () => {
+    expect(relabel(['A', 'Z', 'E'], 1, 'W')).toEqual(['Q', 'W', 'E']);
+    expect(relabel(['Q', 'W', 'E'], 0, 'A')).toEqual(['A', 'Z', 'E']);
+    // E est au même endroit partout : cette touche n'apprend rien.
+    expect(relabel(['A', 'Z', 'E'], 2, 'E')).toEqual(['A', 'Z', 'E']);
+    // Clavier inconnu : on ne corrige que ce qu'on a vu.
+    expect(relabel(['Q', 'W', 'E'], 2, 'F')).toEqual(['Q', 'W', 'F']);
   });
 });

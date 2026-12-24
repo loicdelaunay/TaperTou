@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { type SimEvent, type SimState, UNITS, serialize } from '../../src/sim/index';
 import type { Bank } from '../../src/audio/bank';
-import { Director } from '../../src/audio/director';
+import { Director, LANDING } from '../../src/audio/director';
 import type { Mixer, PlayOptions } from '../../src/audio/mixer';
 import { SOUNDS, type SoundId } from '../../src/audio/sfx/catalog';
 import { brawl, focus, match } from '../../tools/audio/scenario';
@@ -96,6 +96,17 @@ describe('bruitages de bataille', () => {
     expect(Number.isFinite(r.log[0]!.o.gain) && Number.isFinite(r.log[0]!.o.pan)).toBe(true);
   });
 
+  it('fait entendre une seule fois la chute des champs de force, même sans événement', () => {
+    const { state } = match(1, ['humans', 'machines'], 0);
+    const { d, log } = rig();
+    for (const p of state.players) p.base.portal = { line: 0, field: true };
+    for (let i = 0; i < 3; i++) d.onTick(state, [], 0, mid, SPAN);
+    expect(log).toHaveLength(0);
+    for (const p of state.players) delete p.base.portal;
+    for (let i = 0; i < 3; i++) d.onTick(state, [], 0, mid, SPAN);
+    expect(log.map((x) => x.id)).toEqual(['shield.break']);
+  });
+
   it('cale le passage de l’arme sur la fin du geste', () => {
     const b = brawl(3, 0, 5);
     const r = rig();
@@ -132,6 +143,15 @@ describe('bruitages de bataille', () => {
     expect(first).toBe(5);
     expect(r.log.filter((x) => x.id === 'hit.sword').length).toBe(2);
     expect(r.log.filter((x) => x.id === 'crit').length).toBe(1);
+    // Le critique fait reculer la foule : son propre coup doit passer devant, sinon il s'efface avec elle.
+    expect(r.log.filter((x) => x.id === 'hit.sword').map((x) => x.o.front)).toEqual([true, false]);
+  });
+
+  it('fait trembler le sol quand une vedette se dresse, et pas pour les autres', () => {
+    const thump = (def: string): PlayOptions | undefined => play(quiet, [{ k: 'spawn', unit: 9, def, owner: 0, x: mid, y: 0 }], mid).log.find((x) => x.id.startsWith('slam.'))?.o;
+    expect(thump('humans_2_giant')).toMatchObject({ delay: LANDING.giant, onApex: true });
+    expect(thump('humans_champion')).toMatchObject({ delay: LANDING.champion, onApex: true });
+    expect(thump('humans_2_heavy')).toBeUndefined();
   });
 
   it('les annonces suivent le camp du joueur, et la fin déclenche le ralenti', () => {

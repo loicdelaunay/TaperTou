@@ -74,11 +74,18 @@ const Row = ({ label, children }: { label: string; children: ComponentChildren }
 /** Dans le jeu installé, l'application applique le réglage à la fenêtre ; dans un navigateur, il faut le demander à la page. */
 function Fullscreen(): JSX.Element {
   const native = window.tapertou !== undefined;
+  const [page, setPage] = useState(document.fullscreenElement !== null);
+  useEffect(() => {
+    // La page change d'état un peu après le clic, ou sans nous quand on appuie sur Échap.
+    const follow = (): void => setPage(document.fullscreenElement !== null);
+    document.addEventListener('fullscreenchange', follow);
+    return () => document.removeEventListener('fullscreenchange', follow);
+  }, []);
   const flip = (fullscreen: boolean): void => {
     patchSettings({ fullscreen });
     if (!native) void (fullscreen ? document.documentElement.requestFullscreen() : document.exitFullscreen()).catch(() => {});
   };
-  return <Switch label={tr('options.fullscreen')} hint={tr('options.fullscreen.hint')} on={native ? settings.value.fullscreen : document.fullscreenElement !== null} onFlip={flip} />;
+  return <Switch label={tr('options.fullscreen')} hint={tr('options.fullscreen.hint')} on={native ? settings.value.fullscreen : page} onFlip={flip} />;
 }
 
 /* ───────────────────────── La répétition ───────────────────────── */

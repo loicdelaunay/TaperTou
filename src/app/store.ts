@@ -9,6 +9,7 @@ export type Route =
   | { k: 'boot' }
   | { k: 'menu' }
   | { k: 'skirmish' } // salon local
+  | { k: 'mission' } // salon local d'une mission, avec des IA alliées
   | { k: 'browse' } // parties du réseau local
   | { k: 'lobby' } // salon réseau
   | { k: 'survival' }

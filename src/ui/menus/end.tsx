@@ -1,8 +1,8 @@
 import type { CSSProperties, JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import { COLORS, featOf, levelInfo, missionOpen, rewardColor, titleText, xpLines } from '../../app/profile';
+import { COLORS, featOf, levelInfo, missionOpen, played, rewardColor, titleText, xpLines, xpStops } from '../../app/profile';
 import { lobby, patchProfile, profile, result, route, type MatchResult } from '../../app/store';
-import { AGES, MAPS, PLAYER_COLORS, TICK_RATE, getMission, getUnit, missionObjectives, missionStars, type PlayerState } from '../../sim/index';
+import { AGES, MAPS, PLAYER_COLORS, getMission, getUnit, missionObjectives, missionStars, type PlayerState } from '../../sim/index';
 import { Gauge, tipFor } from '../kit/index';
 import { actions } from './actions';
 import { useBack } from './keys';
@@ -12,27 +12,30 @@ import { ROUTE, ROUTE_IDS } from './missions';
 import { Btn, Craft, Cutout, Glyph, Paper, Stars } from './paper';
 import { Puppet } from './puppet';
 import { Curtain } from './scenery';
-import { clock, num, quote, say, tr, trn } from './text';
-import { Screen } from './widgets';
+import { clock, nameOf, num, quote, say, tr, trn } from './text';
+import { LeaveRoom, Screen } from './widgets';
 
 /** Le rideau est tombé : le programme du spectacle, avec le verdict, la vedette du soir et les comptes. */
 export function End(): JSX.Element | null {
   const r = result.value;
-  const menu = (): void => {
-    if (room.value) leaveRoom();
+  const [leaving, setLeaving] = useState(false);
+  const go = (): void => {
+    leaveRoom();
     route.value = { k: 'menu' };
   };
+  // Une touche Échap de trop au baisser du rideau ne doit pas renvoyer les amis de l'hôte chez eux.
+  const menu = (): void => (room.value ? setLeaving(true) : go());
   useBack(menu);
   if (!r) return null;
   const title = verdict(r);
   return (
-    <Screen name="fin" label={title}>
+    <Screen name="fin" label={title} overlay={leaving && room.value ? <LeaveRoom host={room.value.conn.isHost} onLeave={go} onStay={() => setLeaving(false)} /> : null}>
       <Curtain />
       {r.won && <div class="m-confettis" aria-hidden="true">{Array.from({ length: 34 }, (_, i) => <i key={i} style={{ '--i': i } as CSSProperties} />)}</div>}
       <div class="m-programme">
         <Paper class="m-page g" seed={301} skew={5}>
           <h1 class={r.won === true ? 'gagne' : r.won === false ? 'perdu' : ''}>{title}</h1>
-          <p class="m-lieu">{say(MAPS.find((m) => m.id === r.config.map)!.name)}, {clock(r.state.tick / TICK_RATE)}</p>
+          <p class="m-lieu">{say(MAPS.find((m) => m.id === r.config.map)!.name)}, {clock(played(r.state))}</p>
           <Outcome r={r} />
           <Star r={r} />
         </Paper>
@@ -50,7 +53,7 @@ export function End(): JSX.Element | null {
 
 function verdict(r: MatchResult): string {
   const { winner, survival } = r.state;
-  if (survival) return tr('end.survival', { n: survival.cleared });
+  if (survival) return survival.cleared > 0 ? tr('end.survival', { n: survival.cleared }) : tr('end.survival.none');
   if (r.won !== null) return tr(r.won ? 'end.win' : 'end.lose');
   return tr(winner === 0 ? 'end.left' : winner === 1 ? 'end.right' : 'end.draw');
 }
@@ -89,7 +92,7 @@ function Star({ r }: { r: MatchResult }): JSX.Element {
       <div>
         <h2>{tr('end.star')}</h2>
         <strong>{say(d.name)}</strong>
-        <p>{trn('end.star.of', kills, { name: p.name })} <Stars n={level} max={5} label={trn('end.star.level', level)} /></p>
+        <p>{trn('end.star.of', kills, { name: nameOf(p) })} <Stars n={level} max={5} label={trn('end.star.level', level)} /></p>
         <p>{quote(d.flavor)}</p>
       </div>
     </section>
@@ -126,7 +129,7 @@ function Scores({ r }: { r: MatchResult }): JSX.Element {
           {players.filter((p) => p.team === team).map((p) => (
             <tr key={p.id} class={p.id === r.me ? 'moi' : ''} style={{ '--c': PLAYER_COLORS[p.color] } as CSSProperties}>
               <th scope="row">
-                <i /><span>{p.name}<small>{say(AGES[p.age]!.name)}</small></span>
+                <i /><span>{nameOf(p)}<small>{say(AGES[p.age]!.name)}</small></span>
                 {r.state.winner === team && !r.state.campaign && <Glyph name="trophy" size={1.9} />}
               </th>
               {COLUMNS.map((c, i) => {
@@ -150,17 +153,20 @@ function Details({ p }: { p: PlayerState }): JSX.Element {
 
 /* ───────────────────────── Le cachet de l'artiste ───────────────────────── */
 
-const FILL_MS = 600;
+/** Temps laissé à la page pour se poser, à la jauge pour se remplir (voir programme.css), et à une jauge neuve pour s'afficher vide. */
+const SETTLE_MS = 600;
+const FILL_MS = 950;
+const FRESH_MS = 60;
 
 function Pay({ r }: { r: MatchResult }): JSX.Element {
-  const now = profile.value.xp;
-  const [shown, setShown] = useState(now - r.xp);
+  const [stops] = useState(() => xpStops(profile.value.xp - r.xp, profile.value.xp));
+  const [at, setAt] = useState(0);
+  const { level, into, need } = levelInfo(stops[at]!);
   useEffect(() => {
-    // La jauge se remplit une fois la page posée : on voit ce que la partie a rapporté.
-    const timer = setTimeout(() => setShown(now), FILL_MS);
+    if (at === stops.length - 1) return;
+    const timer = setTimeout(() => setAt(at + 1), at === 0 ? SETTLE_MS : into === 0 ? FRESH_MS : FILL_MS);
     return () => clearTimeout(timer);
-  }, [now]);
-  const { level, into, need } = levelInfo(shown);
+  }, [at]);
   const lines = xpLines(featOf(r.state, r.me));
   return (
     <section class="m-cachet">
@@ -170,7 +176,7 @@ function Pay({ r }: { r: MatchResult }): JSX.Element {
       </header>
       <div class="m-regle">
         <b>{tr('profile.level', { n: level })}</b>
-        <Gauge value={into} max={need} color="var(--recit)" label={tr('profile.xp', { n: num(into), max: num(need) })} />
+        <Gauge key={level} value={into} max={need} color="var(--recit)" label={tr('profile.xp', { n: num(into), max: num(need) })} />
         <span>{tr('profile.xp', { n: num(into), max: num(need) })}</span>
       </div>
       {(r.levelAfter > r.levelBefore || r.unlocked.length > 0) && (

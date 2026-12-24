@@ -1,19 +1,20 @@
+import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { lobby, profile, settings } from '../../src/app/store';
 import { MENUS } from '../../src/i18n/menus';
 import { lobbyBlocker, lobbyToConfig } from '../../src/net/lobby';
 import { MISSIONS, createMatch } from '../../src/sim/index';
 import { actions } from '../../src/ui/menus/actions';
-import { ME, actLocal, openLobby, seatOf, startLocal, startMission, watch } from '../../src/ui/menus/local';
+import { ME, actLocal, enterSalon, openLobby, prepareMission, seatOf, startLocal, startMission, watch } from '../../src/ui/menus/local';
 import { across, beside, canMove, move, raceOf, row, salon } from '../../src/ui/menus/salon';
-import { clock, tr, trn, typo } from '../../src/ui/menus/text';
+import { clock, trn } from '../../src/ui/menus/text';
 import { newer } from '../../src/ui/menus/versions';
 
 const kinds = (): string => lobby.value!.slots.map((s) => s.kind[0]).join('');
 
 describe('salon sur ce PC', () => {
   beforeEach(() => {
-    profile.value = { ...profile.value, name: 'Loïc', color: 2, title: 'critic' };
+    profile.value = { ...profile.value, name: 'Zoé', color: 2, title: 'critic' };
     openLobby('skirmish');
     actLocal({ k: 'options', options: { teamSize: 1 } });
     if (seatOf(lobby.value!, ME) < 0) watch(false);
@@ -22,13 +23,24 @@ describe('salon sur ce PC', () => {
 
   it('propose tout de suite une partie jouable', () => {
     expect(lobbyBlocker(lobby.value!)).toBeNull();
-    expect(lobby.value!.slots[0]).toMatchObject({ clientId: ME, name: 'Loïc', title: 'critic', color: 2 });
+    expect(lobby.value!.slots[0]).toMatchObject({ clientId: ME, name: 'Zoé', title: 'critic', color: 2 });
     expect(lobby.value!.slots[3]!.kind).toBe('ai');
   });
   it('remplit les nouvelles places avec des IA quand les équipes grandissent', () => {
     actLocal({ k: 'options', options: { teamSize: 3 } });
     expect(kinds()).toBe('haaaaa');
     expect(new Set(lobby.value!.slots.map((s) => s.color)).size).toBe(6);
+  });
+  it('ne donne jamais deux fois le même nom d’IA, même après des changements de couleur', () => {
+    actLocal({ k: 'options', options: { teamSize: 3 } });
+    for (let color = 0; color < 12; color++) {
+      for (const slot of [1, 2, 3, 4, 5]) {
+        actLocal({ k: 'ai', slot, color: (color + slot * 5) % 12 });
+        actLocal({ k: 'slotKind', slot, kind: 'closed' });
+        actLocal({ k: 'slotKind', slot, kind: 'ai' });
+      }
+      expect(new Set(lobby.value!.slots.map((s) => s.name)).size, lobby.value!.slots.map((s) => s.name).join()).toBe(6);
+    }
   });
   it('garde le joueur à l’écran quand les équipes rétrécissent', () => {
     actLocal({ k: 'options', options: { teamSize: 3 } });
@@ -56,6 +68,23 @@ describe('salon sur ce PC', () => {
     expect(lobby.value!.mode).toBe('survival');
     openLobby('skirmish');
     expect(lobby.value).toMatchObject({ mode: 'skirmish', map: 'tundra', pace: 'epic' });
+  });
+  it('ouvre bien une escarmouche après une mission : le salon de la mission ne reste pas', () => {
+    actions.startMatch = () => {};
+    startMission('humans_1');
+    expect(lobby.value!.mode).toBe('campaign');
+    enterSalon('skirmish');
+    expect(lobby.value).toMatchObject({ mode: 'skirmish', missionId: null });
+    prepareMission('humans_2');
+    enterSalon('mission');
+    expect(lobby.value).toMatchObject({ mode: 'campaign', missionId: 'humans_2' });
+  });
+  it('suit le nom, le titre et la couleur changés dans le profil entre deux visites', () => {
+    actLocal({ k: 'options', options: { map: 'jungle' } });
+    profile.value = { ...profile.value, name: 'Léa', title: 'social', color: 7 };
+    enterSalon('skirmish');
+    expect(lobby.value!.slots[0]).toMatchObject({ clientId: ME, name: 'Léa', title: 'social', color: 7 });
+    expect(lobby.value!.map).toBe('jungle');
   });
   it('reprend la couleur choisie dans le profil, même si une IA la portait', () => {
     actLocal({ k: 'options', options: { teamSize: 3 } });
@@ -151,16 +180,14 @@ describe('textes', () => {
       }
     }
   });
-  it('protège la ponctuation française', () => {
-    expect(typo('Victoire !')).toBe('Victoire\u00a0!');
-    expect(typo('« L\'ami »')).toBe('«\u00a0L’ami\u00a0»');
-    expect(typo('Abats 10 000 ennemis')).toBe('Abats 10\u00a0000 ennemis');
+  it('n’annonce pas au générique une licence que le projet n’a pas', () => {
+    const { license } = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as { license: string };
+    if (license === 'UNLICENSED') for (const text of Object.values(MENUS['credits.game'])) expect(text).not.toMatch(/licen[cs]e/i);
   });
-  it('accorde et contracte', () => {
+  it('accorde au pluriel', () => {
     settings.value = { ...settings.value, lang: 'fr' };
     expect(trn('lan.players', 1, { max: 6 })).toBe('1 joueur sur 6');
     expect(trn('lan.players', 3, { max: 6 })).toBe('3 joueurs sur 6');
-    expect(tr('campaign.version', { name: 'Le Comte Goutte' })).toBe('La version du Comte Goutte');
     settings.value = { ...settings.value, lang: 'en' };
     expect(trn('lan.players', 0, { max: 6 })).toBe('0 players of 6');
     settings.value = { ...settings.value, lang: 'fr' };

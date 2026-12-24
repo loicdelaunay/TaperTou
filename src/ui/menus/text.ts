@@ -1,23 +1,16 @@
 import { settings } from '../../app/store';
-import { L, t, type Key } from '../../i18n/index';
-import type { LText } from '../../sim/index';
+import { foeName } from '../../i18n/hud';
+import { L, t, typeset, type Key } from '../../i18n/index';
+import type { LText, PlayerState } from '../../sim/index';
 
-/**
- * Finitions typographiques : apostrophes courbes partout, espaces insécables devant la ponctuation double en français.
- * Sans elles, un « ! » se retrouve seul au début d'une ligne.
- */
-export function typo(text: string): string {
-  const s = text.replaceAll('\'', '’').replaceAll('...', '…');
-  return s.replace(/ (?=[!?:;»%])/g, '\u00a0').replaceAll('« ', '«\u00a0').replace(/(\d) (?=\d{3}\b)/g, '$1\u00a0');
-}
-
-/** Texte des menus. Contracte « de Le Comte » en « du Comte » quand un nom propre est inséré dans la phrase. */
-export const tr = (key: Key, params?: Record<string, string | number>): string => {
-  const s = typo(t(key, params));
-  return settings.value.lang === 'fr' ? s.replace(/\bde Le /g, 'du ') : s;
-};
+/** Texte des menus. */
+export const tr = (key: Key, params?: Record<string, string | number>): string => typeset(t(key, params));
 /** Texte venant des données du jeu. */
-export const say = (text: LText): string => typo(L(text));
+export const say = (text: LText): string => typeset(L(text));
+/** Nom d'un camp dirigé par le jeu : les villes ennemies se lisent dans la langue choisie, comme pendant la bataille. */
+export const foe = (name: string): string => foeName(name, settings.value.lang);
+/** Nom d'un joueur de la partie. Celui d'un humain ne change jamais, même s'il s'appelle comme une ville. */
+export const nameOf = (p: PlayerState): string => (p.controller.kind === 'human' ? p.name : foe(p.name));
 
 type Counted = Key extends infer K ? (K extends `${infer B}.many` ? B : never) : never;
 /** Accord au pluriel : « clé.one » ou « clé.many », avec {n}. En français, zéro est singulier. */

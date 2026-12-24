@@ -1,6 +1,6 @@
 import { Container, Sprite } from 'pixi.js';
 import { popCurve } from './bits';
-import { clamp, wide } from './random';
+import { clamp, lerp, wide } from './random';
 import type { Sheets } from './sheets';
 
 /** Couleur du chiffre selon ce qu'il raconte. Le signe et la taille disent la même chose, pour ceux qui voient mal les couleurs. */
@@ -18,6 +18,8 @@ const TALL = 34;
 const KERN = 8.5;
 /** Blanc entre deux étiquettes côte à côte : sans lui, « 6 » et « 2 » se lisent « 62 ». */
 const GAP = 13;
+/** Étiquettes qu'on arrive à lire d'un coup d'œil, au calme puis au plus fort de la mêlée. La qualité d'image n'y change rien. */
+const READABLE = [28, 12] as const;
 
 class Label {
   readonly root = new Container({ label: 'chiffre' });
@@ -26,6 +28,8 @@ class Label {
   kind: Tally = 'hit';
   value = 0;
   size = 1;
+  /** Poids du plus gros coup compté, 0..1. */
+  big = 0;
   /** Point d'attache : le milieu du bas de l'étiquette, juste au-dessus de la barre de vie. En grossissant, elle pousse vers le haut. */
   x = 0;
   y = 0;
@@ -84,9 +88,12 @@ export class Numbers {
   add(key: number, kind: Tally, value: number, x: number, y: number, big: number): void {
     if (value < 0.5) return;
     const known = this.live.find((o) => o.key === key && o.age < MERGE && o.born < LONGEST);
-    const size = 0.58 + 0.72 * Math.sqrt(clamp(big, 0, 1)) + (kind === 'crit' ? 0.24 : kind === 'weak' ? -0.06 : 0);
+    // Dans la cohue, les coups ordinaires s'écrivent plus petit ; un critique garde toute sa taille.
+    const weight = 0.58 + 0.72 * Math.sqrt(clamp(big, 0, 1));
+    const size = kind === 'crit' ? weight + 0.24 : (kind === 'weak' ? weight - 0.06 : weight) * (1 - 0.2 * this.busy);
     if (known) {
       known.value += value;
+      known.big = Math.max(known.big, big);
       known.size = Math.min(1.5, Math.max(known.size, size) + 0.03);
       if (kind === 'crit' || known.kind === 'weak' || (kind === 'strong' && known.kind === 'hit')) known.kind = kind;
       known.age = 0;
@@ -112,6 +119,7 @@ export class Numbers {
     l.kind = kind;
     l.value = value;
     l.size = size;
+    l.big = big;
     l.born = l.age = 0;
     l.x = x + wide(4);
     l.y = y;
@@ -124,6 +132,25 @@ export class Numbers {
   /** Jusqu'où une étiquette peut monter, selon l'importance du coup. */
   private reach(big: number): number {
     return (big < 0.05 ? 38 : big < 0.3 ? 78 : 125) * this.legible;
+  }
+
+  /**
+   * De combien monter pour ne plus rien cacher. (x, y) = milieu de ce qu'on veut poser, half et tall = sa demi-largeur et
+   * sa hauteur : un mot du souffleur laisse toujours les chiffres se lire.
+   */
+  clearance(x: number, y: number, half: number, tall: number): number {
+    let up = 0;
+    for (let i = 0; i < 8; i++) {
+      let top = Infinity;
+      for (const o of this.live) {
+        const low = o.y - o.up;
+        if (Math.abs(o.x - x) >= o.half + half || low <= y - up - tall / 2 || low - o.tall >= y - up + tall / 2) continue;
+        top = Math.min(top, low - o.tall);
+      }
+      if (top === Infinity) break;
+      up = y + tall / 2 - top + 1;
+    }
+    return up;
   }
 
   /** Voisine qui occupe déjà cette place ; near < 1 tolère qu'elles se frôlent. */
@@ -168,17 +195,17 @@ export class Numbers {
     return w;
   }
 
-  /** Plein : un petit coup se tait, un gros prend la place du plus ancien. */
+  /** Plein : l'étiquette la moins importante cède sa place, si le nouveau coup compte plus qu'elle. Une étiquette déjà lue compte de moins en moins. */
   private take(big: number): Label | undefined {
-    if (this.live.length < this.max * (1 - 0.55 * this.busy)) {
+    if (this.live.length < Math.min(this.max, lerp(READABLE[0], READABLE[1], this.busy))) {
       const l = this.free.pop() ?? new Label();
       this.live.push(l);
       return l;
     }
-    if (big < 0.12) return undefined;
-    let old = this.live[0]!;
-    for (const o of this.live) if (o.born > old.born) old = o;
-    return old;
+    const worth = (o: Label): number => o.big * (1 - o.age / (HOLD + OUT));
+    let least = this.live[0]!;
+    for (const o of this.live) if (worth(o) < worth(least)) least = o;
+    return big > worth(least) ? least : undefined;
   }
 
   private write(l: Label): void {

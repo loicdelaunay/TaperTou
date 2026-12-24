@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { settings } from '../../src/app/store';
-import { HUD } from '../../src/i18n/hud';
+import { HUD, foeName } from '../../src/i18n/hud';
 import {
-  ARMOR_TYPES_FOR_TEST, RACES, RACE_IDS, SHOP_ROLES, TECHS, TURRET_TYPES, UNITS, check, createMatch, unitCost,
+  ARMOR_TYPES_FOR_TEST, MISSIONS, RACES, RACE_IDS, SHOP_ROLES, TECHS, TURRET_TYPES, UNITS, check, createMatch, unitCost,
   type DamageType, type DenyReason, type PlayerCommand, type SkillId, type SkillSpec,
 } from './hud-harness';
-import { countdown, int, pct, priceOf, secs, tidy, whyNot } from '../../src/ui/hud/format';
+import { countdown, int, pct, priceOf, secs, whyNot } from '../../src/ui/hud/format';
 import { ARMOR_NAME, DAMAGE_NAME, ROLE_TEXT, SKILL_TEXT, describe as describeSkill } from '../../src/ui/hud/skills';
 import { duel } from './hud-harness';
 
@@ -78,6 +78,21 @@ describe('dictionnaire', () => {
   });
 });
 
+describe('noms des adversaires', () => {
+  it('se lisent dans les deux langues, dans toutes les missions et en survie', () => {
+    const horde = createMatch({ ...duel(), mode: 'survival', players: duel().players.slice(0, 1) }).players.at(-1)!;
+    const names = new Set([horde.name, ...MISSIONS.flatMap((m) => m.foes.map((f) => f.name))]);
+    expect(names.size).toBeGreaterThan(8);
+    for (const n of names) {
+      expect(foeName(n, 'fr').length, n).toBeGreaterThan(3);
+      // Kiki signe pareil partout ; les autres noms sont des jeux de mots, à refaire en anglais.
+      if (n !== 'Kiki & Co') expect(foeName(n, 'en'), n).not.toBe(n);
+    }
+    // Un joueur ou une IA d'escarmouche garde le sien.
+    expect(foeName('Zoé', 'en')).toBe('Zoé');
+  });
+});
+
 describe('nombres et phrases', () => {
   it('n\'annonce jamais plus d\'or qu\'il n\'y en a', () => {
     expect(int(99.96, 'fr')).toBe('99');
@@ -91,12 +106,6 @@ describe('nombres et phrases', () => {
     expect(secs(0.7, 'fr')).toBe('0,7\u00a0s');
     expect(countdown(1)).toBe('1\u00a0s');
     expect(countdown(0)).toBe('0\u00a0s');
-  });
-  it('colle les signes doubles au mot, en français seulement', () => {
-    expect(tidy('Prêt ? « Oui » !')).toBe('Prêt\u00a0? «\u00a0Oui\u00a0»\u00a0!');
-    expect(tidy('à ses côtés (4 au maximum)')).toBe('à ses côtés (4\u00a0au maximum)');
-    speak('en');
-    expect(tidy('Ready ?')).toBe('Ready ?');
   });
 });
 
@@ -128,9 +137,24 @@ describe('refus', () => {
     p.gold = unitCost(p, 'giant') - 30;
     const cmd: PlayerCommand = { k: 'train', role: 'giant' };
     expect(check(s, p, cmd)).toBe('gold');
-    expect(whyNot(p, cmd, 'gold')).toMatch(/^Il manque 30\sor, soit \d\ss d'attente$/);
+    expect(whyNot(p, cmd, 'gold')).toMatch(/^Il manque 30\sor, soit \d\ss d’attente$/);
     p.champion = { ...p.champion, status: 'dead', t: 23 * 20 };
     expect(whyNot(p, { k: 'train', role: 'champion' }, 'cooldown')).toBe('Le champion revient dans 23\u00a0s');
+  });
+
+  it('dit qu\'une pièce est fermée même quand une autre recherche tourne', () => {
+    const s = createMatch(duel());
+    const p = s.players[0]!;
+    const [first, other, later] = [1, 1, 2].map((tier, i) => TECHS.find((t) => !t.race && t.tier === tier && t.branch === (i === 1 ? 'economy' : 'war'))!);
+    p.research = { tech: first!.id, t: 100, total: 300, paid: 0 };
+    const why = (t: typeof first): string => {
+      const cmd: PlayerCommand = { k: 'research', tech: t!.id };
+      const no = check(s, p, cmd);
+      expect(no).toBe('busy');
+      return whyNot(p, cmd, no!);
+    };
+    expect(why(other)).toBe('Une recherche est déjà en cours');
+    expect(why(later)).toBe('Apprends d’abord la pièce précédente');
   });
 
   it('affiche exactement le prix que la simulation fera payer', () => {

@@ -34,15 +34,20 @@ function Hint({ id, unit }: { id: HintId; unit: number }): JSX.Element {
     const el = ref.current!;
     const row = el.parentElement!;
     const place = (): void => {
-      const target = (row.querySelector(TARGET[id]) ?? row.querySelector(DRAWER))?.getBoundingClientRect();
-      if (!target) return;
+      const aim = row.querySelector(TARGET[id]) ?? row.querySelector(DRAWER);
+      if (!aim) return;
+      const target = aim.getBoundingClientRect();
       const below = target.top < innerHeight / 2;
       const gap = 26 * unit;
       const mid = target.left + target.width / 2;
       const left = Math.min(innerWidth - el.offsetWidth - 12, Math.max(12, mid - el.offsetWidth / 2));
+      // Au-dessus de toute l'étiquette, et des titres voisins qu'elle surplombe : elle ne cache rien de ce qu'on pourrait vouloir lire.
+      const around = [aim.closest('.block, .card') ?? aim, ...row.querySelectorAll('.tab')].map((e) => e.getBoundingClientRect());
+      const roof = Math.min(target.top, ...around.filter((r) => r.left < left + el.offsetWidth && r.right > left).map((r) => r.top));
       el.style.left = `${left}px`;
-      el.style.top = `${below ? target.bottom + gap : target.top - gap - el.offsetHeight}px`;
+      el.style.top = `${below ? target.bottom + gap : roof - gap - el.offsetHeight}px`;
       el.style.setProperty('--tip', `${mid - left}px`);
+      el.style.setProperty('--reach', `${below ? 0 : target.top - roof}px`);
       el.classList.toggle('below', below);
       el.classList.toggle('above', !below);
     };

@@ -1,13 +1,16 @@
 /** Processus principal : fenêtre, page servie par app://, réseau local et mises à jour. */
 import path from 'node:path';
-import { app, BrowserWindow, ipcMain, Menu, powerSaveBlocker, protocol, screen, session, shell, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
+import {
+  app, BrowserWindow, dialog, ipcMain, Menu, powerSaveBlocker, protocol, screen, session, shell, type IpcMainEvent, type IpcMainInvokeEvent,
+} from 'electron';
 import { autoUpdater } from 'electron-updater';
 import { tidy } from '../src/net/server';
 import { ORIGIN, serveAsset } from './assets';
 import { CHANNEL, NativeError, type Reply } from './ipc';
 import { lanAddresses, LanDiscovery, LanHost } from './lan';
+import { macMenu } from './mac-menu';
 import { Updater } from './updater';
-import { MIN_HEIGHT, MIN_WIDTH, readState, writeState } from './window-state';
+import { defaultSize, MIN_HEIGHT, MIN_WIDTH, readState, writeState } from './window-state';
 
 const RENDERER = path.join(__dirname, '..', 'renderer');
 /** En développement seulement : page servie par Vite, avec rechargement à chaud (TAPERTOU_DEV_URL=http://localhost:5173). */
@@ -22,8 +25,12 @@ const HOME = DEV_URL ? new URL(DEV_URL).origin : ORIGIN;
 const PERMISSIONS: ReadonlySet<string> = new Set(['local-network-access', 'local-network', 'loopback-network', 'clipboard-sanitized-write']);
 
 const SAVE_MS = 4000;
+/** Temps laissé à l'ancienne version pour se fermer, après une mise à jour. */
+const HANDOVER_MS = 30_000;
 
 let win: BrowserWindow | null = null;
+/** La fenêtre s'est ouverte au moins une fois. */
+let opened = false;
 let host: LanHost | null = null;
 /** Ouvertures et fermetures passent une par une : un double clic ne doit pas laisser deux serveurs ouverts. */
 let hosting: Promise<unknown> = Promise.resolve();
@@ -48,16 +55,46 @@ app.commandLine.appendSwitch('enable-unsafe-swiftshader');
 // session : la recherche de mise à jour ouvre la sienne.
 app.on('session-created', (s) => s.setSpellCheckerLanguages([]));
 
-if (app.requestSingleInstanceLock()) {
+process.on('uncaughtException', unforeseen);
+void launch().catch(unforeseen);
+
+async function launch(): Promise<void> {
+  if (!(await alone())) return app.quit();
   app.on('second-instance', focus);
-  void app.whenReady().then(start);
-} else app.quit();
+  await app.whenReady();
+  await start();
+}
+
+/**
+ * Sans cela, Electron répond à une erreur imprévue par une boîte en anglais qui fige ce processus, donc le relais : un incident
+ * de réseau sans gravité arrêterait la partie chez tout le monde.
+ */
+function unforeseen(error: unknown): void {
+  if (!app.isPackaged) console.error(error);
+  if (opened) return;
+  // Pas encore de fenêtre : mieux vaut une erreur visible qu'un jeu fantôme, qui empêcherait même de le relancer.
+  dialog.showErrorBox('TaperTou', error instanceof Error ? (error.stack ?? error.message) : String(error));
+  app.exit(1);
+}
+
+/**
+ * Un seul jeu à la fois : à deux sur le même profil, Chromium efface la progression du joueur. Après une mise à jour sous Linux,
+ * la nouvelle version démarre pendant que l'ancienne se ferme encore : elle attend son tour au lieu de renoncer.
+ */
+async function alone(): Promise<boolean> {
+  const until = performance.now() + (process.env.APPIMAGE_SILENT_INSTALL ? HANDOVER_MS : 0);
+  while (!app.requestSingleInstanceLock()) {
+    if (performance.now() >= until) return false;
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  return true;
+}
 
 /* ───────────────────────── Fenêtre ───────────────────────── */
 
 async function start(): Promise<void> {
   app.setAppUserModelId('fr.tapertou.game');
-  Menu.setApplicationMenu(null);
+  Menu.setApplicationMenu(process.platform === 'darwin' ? macMenu(app.getLocale()) : null);
   const ses = session.defaultSession;
   ses.protocol.handle('app', (request) => serveAsset(RENDERER, request));
   ses.setPermissionRequestHandler((_, permission, reply) => reply(PERMISSIONS.has(permission)));
@@ -74,7 +111,7 @@ function createWindow(): void {
   const file = path.join(app.getPath('userData'), 'window.json');
   const state = readState(file, screen.getAllDisplays().map((d) => d.workArea));
   const w = new BrowserWindow({
-    ...(state.bounds ?? { width: 1600, height: 900 }),
+    ...(state.bounds ?? defaultSize(screen.getPrimaryDisplay().workArea)),
     minWidth: MIN_WIDTH, minHeight: MIN_HEIGHT, show: false, title: 'TaperTou', backgroundColor: '#1A1126',
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
@@ -87,6 +124,7 @@ function createWindow(): void {
     },
   });
   win = w;
+  opened = true;
 
   w.once('ready-to-show', () => {
     if (state.maximized) w.maximize();
@@ -203,14 +241,9 @@ answer(CHANNEL.stop, () => inTurn(async () => host?.close()));
 answer(CHANNEL.secret, (port) => (host && host.port === port ? host.secret : null));
 answer(CHANNEL.check, () => updater.check());
 answer(CHANNEL.download, () => updater.download((p) => win?.webContents.send(CHANNEL.progress, p)));
+answer(CHANNEL.install, () => updater.install());
 answer(CHANNEL.isFullscreen, () => win?.isFullScreen() ?? false);
 obey(CHANNEL.discover, (on) => search(on === true));
-obey(CHANNEL.install, () => {
-  // Sous Linux, la nouvelle version démarre pendant que celle-ci se ferme encore : sans cela, elle croirait le jeu déjà ouvert
-  // et se refermerait aussitôt.
-  app.releaseSingleInstanceLock();
-  updater.install();
-});
 obey(CHANNEL.setFullscreen, (on) => win?.setFullScreen(on === true));
 obey(CHANNEL.quit, () => app.quit());
 obey(CHANNEL.open, openExternal);

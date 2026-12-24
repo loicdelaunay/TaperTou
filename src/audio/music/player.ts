@@ -65,7 +65,7 @@ export class MusicPlayer {
   }
 
   update(dtMs: number): void {
-    const want = this.scene.k === 'lobby' ? LOBBY_HEAT : this.scene.k === 'battle' ? this.target : 0;
+    const want = this.scene.k === 'lobby' ? LOBBY_HEAT : this.scene.k === 'battle' ? this.target : this.scene.k === 'boss' ? 1 : 0;
     // La tension monte vite et retombe lentement
     const tau = want > this.level ? 900 : 3200;
     this.level += (want - this.level) * (1 - Math.exp(-dtMs / tau));
@@ -173,4 +173,4 @@ export class MusicPlayer {
   }
 }
 
-const themeOf = (scene: MusicScene): ThemeId => (scene.k === 'battle' ? `age${scene.age}` : scene.k === 'victory' || scene.k === 'defeat' ? scene.k : 'menu');
+const themeOf = (scene: MusicScene): ThemeId => (scene.k === 'battle' || scene.k === 'boss' ? `age${scene.age}` : scene.k === 'victory' || scene.k === 'defeat' ? scene.k : 'menu');

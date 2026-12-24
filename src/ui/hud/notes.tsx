@@ -1,6 +1,7 @@
 import type { JSX } from 'preact';
 import { getUnit } from '../../sim/index';
 import { Case, type Tone } from '../kit/index';
+import { nameOf } from './foes';
 import { name } from './format';
 import { type Note, type NoteTone, useHud } from './model';
 import { Ico, Portrait } from './pictures';
@@ -48,7 +49,7 @@ export function Feats(): JSX.Element | null {
     <ol class="feats">
       {list.map((f) => (
         <li key={f.id}>
-          <b style={{ '--player': hud.color(f.killer) }}>{hud.state.players[f.killer]?.name}</b>
+          <b style={{ '--player': hud.color(f.killer) }}>{nameOf(hud.state.players[f.killer])}</b>
           <Ico name="skull" size={20} />
           <span style={{ '--player': hud.color(f.victim) }}>{name(getUnit(f.def).name)}</span>
           {f.stars > 1 && <Stars n={f.stars} />}

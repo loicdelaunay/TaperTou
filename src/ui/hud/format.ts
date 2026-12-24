@@ -1,5 +1,5 @@
 import { settings } from '../../app/store';
-import { type Key, L, t } from '../../i18n/index';
+import { type Key, L, t, typeset } from '../../i18n/index';
 import {
   AGES, POWERS, QUEUE_MAX, TECH_BY_ID, TICK_RATE, evolveInfo, incomePerSec, mineCost, roleUpgradeCost, techCost, techStatus, trapCost, turretCost,
   turretUpgradeCost, unitCost, wallCost,
@@ -35,13 +35,8 @@ export function clock(ticks: number): string {
 
 export const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI'] as const;
 
-/** Une ligne française ne commence jamais par « ! », « ? », « : » ou « % » : ces signes restent collés au mot. « (4 au maximum) » ne se coupe pas après le 4. */
-export function tidy(s: string): string {
-  const text = s.replace(/\((\d+) /g, '($1\u00a0');
-  return lang() === 'fr' ? text.replace(/ ([:;!?%»])/g, '\u00a0$1').replace(/« /g, '«\u00a0').replace(/(\d) (or|s|XP|PV|px)\b/g, '$1\u00a0$2') : text;
-}
-export const say = (key: Key, params?: Record<string, string | number>): string => tidy(t(key, params));
-export const name = (text: LText): string => tidy(L(text));
+export const say = (key: Key, params?: Record<string, string | number>): string => typeset(t(key, params));
+export const name = (text: LText): string => typeset(L(text));
 
 /* ───────────────────────── Prix et refus ───────────────────────── */
 
@@ -61,9 +56,15 @@ export function priceOf(p: PlayerState, cmd: PlayerCommand): number {
   }
 }
 
+/** Une recherche en cours cache les autres raisons. Or une pièce fermée le sera encore quand elle finira : autant le dire tout de suite. */
+function closed(p: PlayerState, tech: string): DenyReason | null {
+  const st = techStatus(p, TECH_BY_ID[tech]!);
+  return st === 'needAge' ? 'age' : st === 'available' || st === 'researching' ? null : 'locked';
+}
+
 /** Phrase claire qui dit pourquoi c'est impossible maintenant, et quand ce le sera si on peut le savoir. */
 export function whyNot(p: PlayerState, cmd: PlayerCommand, why: DenyReason): string {
-  switch (why) {
+  switch ((why === 'busy' && cmd.k === 'research' && closed(p, cmd.tech)) || why) {
     case 'gold': {
       const n = Math.max(1, Math.ceil(priceOf(p, cmd) - p.gold));
       const wait = Math.ceil(n / Math.max(0.1, incomePerSec(p)));

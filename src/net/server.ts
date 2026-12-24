@@ -802,6 +802,8 @@ function readAction(v: unknown): LobbyAction | null {
       return isRace(v.race) ? { k: 'race', race: v.race } : null;
     case 'color':
       return isColor(v.color) ? { k: 'color', color: v.color } : null;
+    case 'title':
+      return typeof v.title === 'string' ? { k: 'title', title: tidy(v.title, TITLE_MAX) } : null;
     case 'ready':
       return typeof v.ready === 'boolean' ? { k: 'ready', ready: v.ready } : null;
     case 'move':

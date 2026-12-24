@@ -66,7 +66,7 @@ const bridge: NativeBridge = {
         off();
       }
     },
-    install: () => ipcRenderer.send(CHANNEL.install),
+    install: () => ask(CHANNEL.install),
   },
   window: {
     setFullscreen: (on) => ipcRenderer.send(CHANNEL.setFullscreen, on),

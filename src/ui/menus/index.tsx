@@ -35,7 +35,7 @@ export function Menus(): JSX.Element | null {
     <div class="menus" style={textures()} inert={updateOpen.value}>
       <Keys />
       {k === 'menu' && <Home />}
-      {(k === 'skirmish' || k === 'survival') && <LocalLobby key={k} mode={k} />}
+      {(k === 'skirmish' || k === 'survival' || k === 'mission') && <LocalLobby key={k} kind={k} />}
       {k === 'browse' && <Browse />}
       {k === 'campaign' && <Campaign />}
       {k === 'profile' && <Career />}

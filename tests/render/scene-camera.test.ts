@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { Camera, MAX_ZOOM, minZoomFor } from '../../src/render/world/camera';
-import { DEPTH_SCALE, groundY } from '../../src/render/contracts';
+import { DEPTH_SCALE, doorstep, groundY } from '../../src/render/contracts';
 import { LANE_DEPTH } from '../../src/sim/constants';
+import { baseCenter, gateOf, worldWidth, type MatchConfig, type Team } from '../../src/sim/index';
 
 const FRAME = 1 / 60;
 const make = (world = 3860, w = 1920, h = 1080): Camera => {
@@ -42,6 +43,18 @@ describe('caméra : repères', () => {
         const back = c.toWorld(s.x, s.y);
         expect(back.x).toBeCloseTo(x, 6);
         expect(back.y).toBeCloseTo(y, 6);
+      }
+    }
+  });
+
+  it('montre toute la base d\'un joueur depuis sa porte, à toutes les places d\'une équipe', () => {
+    for (const size of [1, 2, 3]) {
+      const players = ([0, 1] as Team[]).flatMap((team) => Array.from({ length: size }, (_, slot) => ({ team, slot }))) as MatchConfig['players'];
+      const c = make(worldWidth({ players }));
+      for (const p of players) {
+        c.moveTo(doorstep(gateOf({ players }, p), p.team), true);
+        // Une façade fait un peu moins de 700 px-monde de large.
+        expect(Math.abs(baseCenter({ players }, p) - c.x) + 350, `${size} contre ${size}, camp ${p.team}, place ${p.slot}`).toBeLessThan(c.span / 2);
       }
     }
   });

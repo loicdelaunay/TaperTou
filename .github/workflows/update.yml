@@ -26,7 +26,7 @@ jobs:
       matrix:
         include:
           - { nom: Windows, machine: windows-latest, option: --win, ancien: TaperTou-Setup-0.0.1.exe }
-          - { nom: Linux, machine: ubuntu-latest, option: --linux AppImage, ancien: TaperTou-0.0.1-linux.AppImage }
+          - { nom: Linux, machine: ubuntu-latest, option: --linux AppImage, ancien: TaperTou-linux.AppImage }
     runs-on: ${{ matrix.machine }}
     timeout-minutes: 40
     steps:

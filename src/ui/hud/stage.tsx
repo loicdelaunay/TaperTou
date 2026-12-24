@@ -3,6 +3,7 @@ import { AGES, CHAMPIONS, getUnit } from '../../sim/index';
 import { Case } from '../kit/index';
 import { U } from './bits';
 import { Cut, Pin, TapeStrip } from './cut';
+import { nameOf } from './foes';
 import { name, say } from './format';
 import { type Show, useHud } from './model';
 import { Ico, Picture, Portrait } from './pictures';
@@ -49,7 +50,7 @@ function Poster({ s }: { s: Show }): JSX.Element {
           <span class="star-rays" />
           <Photo def={def.id} color={color} size={s.boss ? 246 : 206} seed={713} turn={-3} />
           <div class="star-text">
-            <small>{s.boss ? say('hud.show.boss') : say(foe ? 'hud.show.champFoe' : 'hud.show.champMine', { name: st.players[s.player]?.name ?? '' })}</small>
+            <small>{s.boss ? say('hud.show.boss') : say(foe ? 'hud.show.champFoe' : 'hud.show.champMine', { name: nameOf(st.players[s.player]) })}</small>
             <h2>{name(def.name)}</h2>
             <p>{name(s.line)}</p>
           </div>
@@ -71,7 +72,7 @@ function Poster({ s }: { s: Show }): JSX.Element {
         <div class="poster fallen">
           <Cut w={820} h={170} seed={727} fill={own ? '#5e1026' : 'var(--encre-2)'} worn={false} margin={5} shadow={7} skew={10} />
           <Ico name="skull" size={120} />
-          <div class="star-text"><h2>{own ? say('hud.show.fallenMe') : say('hud.show.fallen', { name: p.name })}</h2><p>{say(own ? 'hud.show.fallenMeText' : 'hud.show.fallenText')}</p></div>
+          <div class="star-text"><h2>{own ? say('hud.show.fallenMe') : say('hud.show.fallen', { name: nameOf(p) })}</h2><p>{say(!own ? 'hud.show.fallenText' : hud.allied ? 'hud.show.fallenMeText' : 'hud.show.fallenAlone')}</p></div>
         </div>
       );
     }
@@ -114,7 +115,7 @@ function Versus(): JSX.Element {
         <span class="versus-faces">
           {list.map((p, i) => <Photo key={p.id} def={CHAMPIONS[p.race].id} color={hud.color(p.id)} size={list.length > 2 ? 142 : 170} seed={761 + p.id * 7} turn={(i % 2 ? 4 : -4) * (team === 0 ? 1 : -1)} />)}
         </span>
-        {list.map((p) => <strong key={p.id} style={{ '--player': hud.color(p.id) }}>{p.name}</strong>)}
+        {list.map((p) => <strong key={p.id} style={{ '--player': hud.color(p.id) }}>{nameOf(p)}</strong>)}
       </div>
     );
   };

@@ -1,8 +1,8 @@
 import { Container, type Renderer, RenderTexture, WebGLRenderer } from 'pixi.js';
 import { loadManifests } from '../../app/assets';
 import type { Settings } from '../../app/contracts';
-import { PLAYER_COLORS, socketPos, worldWidth, type AgeId, type MatchConfig, type SimEvent, type SimState } from '../../sim/index';
-import { groundY, type BaseView, type BattleRenderer, type FxHost, type FxLayer, type OutpostView, type Pick, type UnitViewFactory } from '../contracts';
+import { gateOf, PLAYER_COLORS, socketPos, worldWidth, type AgeId, type MatchConfig, type SimEvent, type SimState } from '../../sim/index';
+import { doorstep, groundY, type BaseView, type BattleRenderer, type FxHost, type FxLayer, type OutpostView, type Pick, type UnitViewFactory } from '../contracts';
 import { Actors } from './actors';
 import { Backdrop } from './backdrop';
 import { Camera } from './camera';
@@ -213,8 +213,9 @@ export class Engine implements BattleRenderer {
       Promise.all([this.fx.ready, ...this.bases.map((b) => b.ready)]).then(() => step('houses')(1)),
     ]);
     if (this.destroyed) return;
+    // En équipe, la base du joueur est rarement au bord du monde : le rideau s'ouvre sur la sienne, pas sur celle d'un allié.
     const home = config.players[me];
-    this.cam.moveTo(home ? (home.team === 0 ? 0 : width) : width / 2, true);
+    this.cam.moveTo(home ? doorstep(gateOf(config, home), home.team) : width / 2, true);
     this.rehearse();
     this.staged = true;
     progress(1);
@@ -359,7 +360,7 @@ export class Engine implements BattleRenderer {
     this.marks.update(dt, cam.still, this.actors.list, this.aim, this.myTeam, focus, spot);
     this.target.update(dt, 1 / (cam.scale * this.renderer.resolution), cam.still);
     this.overhead.update(
-      dt, this.actors.list, this.settings.healthBars, this.fxHost.me, focus?.k === 'unit' ? focus.id : -1,
+      dt, this.actors.list, this.settings.healthBars, this.fxHost.me, this.myTeam === 1 ? 1 : 0, focus?.k === 'unit' ? focus.id : -1,
       spot && this.pointer(spot), cam.still ? 0.5 : 0.5 + 0.5 * Math.sin(this.time * 6), this.aim,
     );
     this.present();

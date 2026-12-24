@@ -98,6 +98,10 @@ abstract class Show {
 
   abstract update(dt: number): void;
   hit(_e: HitEvent): void {}
+  /** Écart entre cet impact et celui que le numéro attend : deux alliés jouent parfois le même au même moment. */
+  miss(e: HitEvent): number {
+    return Math.abs(e.x - this.x);
+  }
   close(): void {
     for (const b of this.props) if (b.owner === this) b.end(0.2);
   }
@@ -216,8 +220,27 @@ class Strike extends Show {
     const { now } = this.c;
     for (const d of this.drops) {
       if (d.done || now < d.at - this.look.fall || this.look.fall === 0) continue;
-      this.fall(d, clamp(1 - (d.at - now) / this.look.fall, 0, 1), dt);
+      // Impact jamais annoncé (images sautées, partie resynchronisée) : rien ne reste planté dans le décor.
+      if (now > d.at + 2) this.drop(d);
+      else this.fall(d, clamp(1 - (d.at - now) / this.look.fall, 0, 1), dt);
     }
+  }
+
+  /** L'objet a touché le sol : il quitte la scène. */
+  private drop(d: Drop): void {
+    d.done = true;
+    d.body?.end(0.01, 'cut');
+    d.shade?.end(0.05);
+    d.tail?.end(0.12);
+  }
+
+  /** Objet qui devait tomber ici, et maintenant. */
+  private due(e: HitEvent): Drop | undefined {
+    return this.drops.find((o) => !o.done && o.at <= this.c.state.tick && Math.abs(o.x - e.x) < 2);
+  }
+
+  override miss(e: HitEvent): number {
+    return this.due(e) ? 0 : Infinity;
   }
 
   private fall(d: Drop, u: number, dt: number): void {
@@ -289,15 +312,8 @@ class Strike extends Show {
   }
 
   override hit(e: HitEvent): void {
-    const { c } = this;
-    let d: Drop | undefined;
-    for (const o of this.drops) if (!o.done && o.at <= c.state.tick && Math.abs(o.x - e.x) < 2) d ??= o;
-    if (d) {
-      d.done = true;
-      d.body?.end(0.01, 'cut');
-      d.shade?.end(0.05);
-      d.tail?.end(0.12);
-    }
+    const d = this.due(e);
+    if (d) this.drop(d);
     this.land(e);
   }
 
@@ -313,7 +329,8 @@ function strikeLand({ c, shots, blasts }: Crew, e: HitEvent, age: AgeId, dir: 1 
   switch (age) {
     case 1: {
       shots.plant('arrow', e.x, floor, dir);
-      const f = c.bits.add('air', c.sheets.sheet.fx_flames[0]!, e.x + dir * 6, floor + 4, 1.5 * c.tier.stay).fit(34);
+      // Vingt flèches : dans la cohue, leurs petits feux s'éteignent vite, ceux des troupes suffisent.
+      const f = c.bits.add('air', c.sheets.sheet.fx_flames[0]!, e.x + dir * 6, floor + 4, lerp(1.5, 0.7, c.busy) * c.tier.stay).fit(lerp(34, 26, c.busy));
       f.run = [...c.sheets.sheet.fx_flames, ...c.sheets.sheet.fx_flames];
       f.fps = 10;
       f.pop = 0.12;
@@ -576,6 +593,9 @@ class Stampede extends Show {
   private at(): number {
     return this.first + this.speed * (this.c.now - this.start) - this.dir * 60;
   }
+  override miss(e: HitEvent): number {
+    return Math.abs(e.x - this.first - this.speed * (this.c.state.tick - this.start));
+  }
   update(dt: number): void {
     const { c } = this;
     const x = this.at();
@@ -771,9 +791,17 @@ export class Powers {
   }
 
   hit(e: HitEvent): void {
-    // Le plus ancien numéro du même nom encore en cours ; sans annonce (reprise en cours de partie), on montre au moins l'impact.
+    // Le numéro du même nom qui attend cet impact ; sans annonce (reprise en cours de partie), on montre au moins l'impact.
     const { players } = this.crew.c.state;
-    const show = this.shows.find((s) => actOf(s.power) === actOf(e.power) && (s.player < 0 || players[s.player]?.team === e.team));
+    let show: Show | null = null;
+    let least = Infinity;
+    for (const s of this.shows) {
+      if (actOf(s.power) !== actOf(e.power) || (s.player >= 0 && players[s.player]?.team !== e.team)) continue;
+      const miss = s.miss(e);
+      if (show && miss >= least) continue;
+      show = s;
+      least = miss;
+    }
     if (show) show.hit(e);
     else if (e.power === 'storm' || actOf(e.power) === 'strike') strikeLand(this.crew, e, e.power === 'storm' ? 0 : e.age, e.team === 0 ? 1 : -1);
     else ring(this.crew.c, e.x, at(e), e.r * 0.3, e.r, 0.4, TINT.cream, { flat: true });

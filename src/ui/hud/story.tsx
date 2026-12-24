@@ -1,11 +1,11 @@
 import type { JSX } from 'preact';
-import { useMemo } from 'preact/hooks';
-import { TICK_RATE, UNITS, currentWave, getMission, missionObjectives, upcomingWave, type RaceId, type Wave } from '../../sim/index';
+import { useEffect, useMemo } from 'preact/hooks';
+import { TICK_RATE, UNITS, currentWave, getMission, missionObjectives, upcomingWave, type ObjectiveView, type RaceId, type Wave } from '../../sim/index';
 import { Case } from '../kit/index';
 import { Pin } from './cut';
-import { clock, int, name, say } from './format';
+import { clock, int, name, pct, say } from './format';
 import { type HudModel, useHud, useLive } from './model';
-import { Ico, Portrait } from './pictures';
+import { Ico, Portrait, faceOf } from './pictures';
 
 /** Ce que racontent les modes de jeu : objectifs et répliques de campagne, programme des vagues de survie. */
 
@@ -16,7 +16,7 @@ export function Objectives(): JSX.Element | null {
   const hud = useHud();
   if (!list || !hud.state.campaign) return null;
   const all = missionObjectives(hud.state);
-  const { title } = getMission(hud.state.campaign.missionId);
+  const { title, objectives } = getMission(hud.state.campaign.missionId);
   // Les étapes déjà remplies s'effacent pour laisser la place aux suivantes ; les objectifs bonus restent visibles.
   const main = all.filter((o) => o.main);
   const shown = [...main.filter((o) => o.status !== 'done').slice(0, 3), ...all.filter((o) => !o.main)];
@@ -31,7 +31,7 @@ export function Objectives(): JSX.Element | null {
             <span class="box">{o.status === 'done' ? <Ico name="check" size={24} /> : o.status === 'failed' ? <Ico name="cross" size={24} /> : !o.main && <Ico name="star" size={20} />}</span>
             <span class="what">
               <span>{name(o.text)}</span>
-              {o.status === 'active' && progress(o.show, o.progress, o.target)}
+              {o.status === 'active' && o.show !== 'none' && <b>{progressText(o, objectives.find((d) => d.id === o.id)?.mode === 'final')}</b>}
               {o.status === 'active' && o.secondsLeft !== null && <em class={o.secondsLeft < 60 ? 'hot' : ''}><Ico name="clock" size={18} />{clock(o.secondsLeft * TICK_RATE)}</em>}
             </span>
           </li>
@@ -41,22 +41,45 @@ export function Objectives(): JSX.Element | null {
   );
 }
 
-function progress(show: 'count' | 'percent' | 'time' | 'none', now: number, target: number): JSX.Element | null {
-  if (show === 'none') return null;
-  const text = show === 'percent' ? `${Math.floor(now)}\u00a0%` : show === 'time' ? `${clock(now * TICK_RATE)} / ${clock(target * TICK_RATE)}` : `${now} / ${target}`;
-  return <b>{text}</b>;
+/**
+ * Où en est un objectif. `final` : un seuil vérifié à la victoire, dont la simulation arrête le compte dès qu'il est atteint.
+ * « 60 / 60 % » dit qu'on est au-dessus ; « 60 % » tout seul ferait croire à une mamie bien amochée.
+ */
+export function progressText({ show, progress: now, target }: ObjectiveView, final: boolean): string {
+  if (show === 'time') return `${clock(now * TICK_RATE)} / ${clock(target * TICK_RATE)}`;
+  if (show === 'percent') return final ? `${now} / ${pct(target / 100)}` : pct(Math.floor((100 * now) / target) / 100);
+  return `${int(now)} / ${int(target)}`;
 }
 
-/** Couleur de celui qui parle : celle du joueur de son peuple, l'adversaire d'abord. */
+/** Couleur de celui qui parle : le premier joueur mène le peuple de l'histoire, tous les autres sont d'en face. */
 function speakerColor(h: HudModel, race: RaceId | undefined): string {
-  const same = h.state.players.filter((p) => p.race === race);
-  const who = same.find((p) => p.team === h.side) ?? same[0];
-  return who ? h.color(who.id) : '#8d86a0';
+  const lead = h.state.players[0]!;
+  if (lead.race === race) return h.color(lead.id);
+  const foes = h.state.players.filter((p) => p.team !== lead.team);
+  return h.color((foes.find((p) => p.race === race) ?? foes[0] ?? lead).id);
 }
+
+/** Tous ceux qui ont une réplique dans cette mission. */
+function castOf(missionId: string): string[] {
+  const { triggers, outro } = getMission(missionId);
+  const lines = [...triggers.flatMap((t) => t.do.flatMap((a) => (a.a === 'say' ? a.lines : []))), ...outro.win, ...outro.lose];
+  return [...new Set(lines.map((l) => l.who))];
+}
+/** Les étiquettes d'abord, les visages des acteurs ensuite. */
+const MAKEUP_MS = 4000;
 
 export function Dialog(): JSX.Element | null {
   const hud = useHud();
   const s = hud.speech.value;
+  // Un portrait demandé au moment de parler arriverait après la réplique.
+  useEffect(() => {
+    const { campaign } = hud.state;
+    if (!campaign) return;
+    const t = setTimeout(() => {
+      for (const who of castOf(campaign.missionId)) void faceOf(hud.view, who, speakerColor(hud, UNITS[who]?.race));
+    }, MAKEUP_MS);
+    return () => clearTimeout(t);
+  }, [hud]);
   if (!s) return null;
   const color = speakerColor(hud, UNITS[s.portrait]?.race);
   return (

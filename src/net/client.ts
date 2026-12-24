@@ -247,8 +247,7 @@ class Connection implements LanConnection, SessionLink {
         if (s) {
           this.session = null;
           saveSeat(null);
-          s.notify({ k: 'backToLobby' });
-          s.stop();
+          s.conclude();
         }
         return this.lobbies.emit(m.lobby);
       case 'start':

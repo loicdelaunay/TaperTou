@@ -1,6 +1,6 @@
 import type { ComponentChildren, JSX } from 'preact';
 import { useState } from 'preact/hooks';
-import { lobby, profile, route } from '../../app/store';
+import { profile, route } from '../../app/store';
 import type { LobbyState } from '../../net/lobby';
 import { getMission, type GameMode } from '../../sim/index';
 import { tipFor } from '../kit/index';
@@ -8,22 +8,18 @@ import { Chat } from './chat';
 import { Corner } from './corner';
 import { useBack } from './keys';
 import { leaveRoom } from './lan';
-import { ME, inPlay, openLobby, seatOf, watch } from './local';
+import { ME, enterSalon, inPlay, seatOf, watch, type LocalSalon } from './local';
 import { missionOptions, nextMission } from './missions';
 import { Btn, Glyph, Paper, Stars } from './paper';
 import { Ring } from './ring';
 import { Rules } from './rules';
 import { blocker, busy, salon, type Salon } from './salon';
 import { say, tr } from './text';
-import { Choice, Header, Modal, Screen, Switch } from './widgets';
+import { Choice, Header, LeaveRoom, Screen, Switch } from './widgets';
 
 /** Salon sur ce PC : escarmouche, survie, ou mission avec des IA alliées. */
-export function LocalLobby({ mode }: { mode: 'skirmish' | 'survival' }): JSX.Element | null {
-  // L'écran peut être ouvert directement, par exemple en revenant d'une partie en réseau : le salon est alors recréé.
-  useState(() => {
-    const l = lobby.value;
-    if (l?.hostId !== ME || (l.mode !== mode && !(mode === 'skirmish' && l.mode === 'campaign'))) openLobby(mode);
-  });
+export function LocalLobby({ kind }: { kind: LocalSalon }): JSX.Element | null {
+  useState(() => enterSalon(kind));
   const s = salon();
   const back = (): void => {
     route.value = { k: s?.l.mode === 'campaign' ? 'campaign' : 'menu' };
@@ -62,15 +58,7 @@ export function LanLobby(): JSX.Element | null {
   return (
     <Table s={s} title={s.l.name} tools={<><Modes s={s} />{s.l.mode === 'skirmish' && <TeamSize s={s} />}</>} left={<Chat s={s} />}
       note={s.host && <Address list={s.room.addresses} />}
-      overlay={leaving && (
-        <Modal title={tr(s.host ? 'lan.leave.host' : 'lan.leave')} class="m-petite" onClose={() => setLeaving(false)}>
-          <p>{tr(s.host ? 'lan.leave.host.text' : 'lan.leave.text')}</p>
-          <div class="m-boutons">
-            <Btn sheet="baffe" autoFocus onClick={quit}>{tr(s.host ? 'lan.leave.host.yes' : 'lan.leave.yes')}</Btn>
-            <Btn sound="back" onClick={() => setLeaving(false)}>{tr('leave.stay')}</Btn>
-          </div>
-        </Modal>
-      )} />
+      overlay={leaving && <LeaveRoom host={s.host} onLeave={quit} onStay={() => setLeaving(false)} />} />
   );
 }
 
@@ -107,7 +95,7 @@ function Go({ s }: { s: Salon }): JSX.Element {
     return (
       <>
         <p class="m-raison" role="status">{tr(ready ? 'lobby.waitHost' : 'lobby.pressReady')}</p>
-        <Btn size="gros" sheet={ready ? 'bulle' : 'baffe'} onClick={() => s.act({ k: 'ready', ready: !ready })}>{tr(ready ? 'lobby.unready' : 'lobby.setReady')}</Btn>
+        <Btn size="gros" sheet={ready ? 'bulle' : 'baffe'} autoFocus onClick={() => s.act({ k: 'ready', ready: !ready })}>{tr(ready ? 'lobby.unready' : 'lobby.setReady')}</Btn>
       </>
     );
   }
@@ -123,7 +111,7 @@ function Go({ s }: { s: Salon }): JSX.Element {
           )}
         </p>
       )}
-      <Btn size="gros" sheet="baffe" disabled={stop !== null} onClick={s.start}>{tr(`lobby.start.${l.mode}`)}</Btn>
+      <Btn size="gros" sheet="baffe" autoFocus disabled={stop !== null} onClick={s.start}>{tr(`lobby.start.${l.mode}`)}</Btn>
     </>
   );
 }
@@ -147,8 +135,8 @@ function Modes({ s }: { s: Salon }): JSX.Element {
   const crowd = humans(s.l) > 3;
   const pick = (mode: GameMode): void => {
     if (mode !== 'campaign') {
-      // Les âges d'une mission ne la suivent pas dans les autres modes.
-      const ages = s.l.mode === 'campaign' ? { startAge: 0, maxAge: 5 } as const : {};
+      // Les âges et le décor d'une mission ne la suivent pas dans les autres modes.
+      const ages = s.l.mode === 'campaign' ? { startAge: 0, maxAge: 5, map: 'random' } as const : {};
       return s.act({ k: 'options', options: { mode, missionId: null, teamSize: mode === 'survival' ? 3 : humans(s.l) > 2 ? 2 : 1, ...ages } });
     }
     s.act({ k: 'options', options: missionOptions(nextMission().id) });

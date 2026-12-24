@@ -63,7 +63,7 @@ export class Camera {
   dolly = 0;
   /** Descente provisoire de toute la scène, en fraction de la hauteur : son rebord rejoint alors le plancher du théâtre. */
   sink = 0;
-  /** Réglage « secousses » du joueur, 0..1. */
+  /** Réglage « secousses » du joueur, 0..1,5. */
   shakeGain = 1;
 
   constructor(private worldWidth: number) {

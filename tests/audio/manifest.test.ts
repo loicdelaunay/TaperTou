@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { MusicScene } from '../../src/audio/contracts';
 import { type Fetcher, loadManifest, parseManifest, seamless, tracksFor } from '../../src/audio/music/manifest';
+import { battleScene } from '../../src/audio/music/scene';
+import { spawnUnit } from '../../src/sim/index';
+import { match } from '../../tools/audio/scenario';
 
 const reply = (ok: boolean, body: unknown): Fetcher => () =>
   Promise.resolve({ ok, json: () => (typeof body === 'string' ? Promise.reject(new SyntaxError('Unexpected token <')) : Promise.resolve(body)), arrayBuffer: () => Promise.resolve(new ArrayBuffer(0)) });
@@ -39,6 +42,26 @@ describe('manifeste des musiques', () => {
     // Sans musique de salon, celle du menu continue
     expect(ids({ k: 'lobby' }, m)).toEqual(['menu']);
     expect(ids({ k: 'lobby' }, parseManifest(['menu', 'lobby']))).toEqual(['lobby']);
+  });
+});
+
+describe('musique d’une partie', () => {
+  it('suit l’âge du joueur, et change dès qu’un boss entre en scène', () => {
+    const { state } = match(1, ['humans', 'undead'], 2);
+    expect(battleScene(state, 0)).toEqual({ k: 'battle', age: 2 });
+    state.players[1]!.age = 4;
+    expect(battleScene(state, 0)).toEqual({ k: 'battle', age: 2 });
+    expect(battleScene(state, -1)).toEqual({ k: 'battle', age: 4 });
+    const boss = spawnUnit(state, state.players[1]!, 'undead_2_giant', { boss: { hp: 2, dmg: 1, size: 1.4, age: 2 } });
+    expect(battleScene(state, 0)).toEqual({ k: 'boss', age: 2 });
+    state.units.splice(state.units.indexOf(boss), 1);
+    expect(battleScene(state, 0)).toEqual({ k: 'battle', age: 2 });
+  });
+
+  it('joue la piste du boss si elle existe, sinon garde celle de la bataille', () => {
+    const scene: MusicScene = { k: 'boss', age: 1 };
+    expect(ids(scene, parseManifest(['age1', 'age1b', 'boss']))).toEqual(['boss']);
+    expect(ids(scene, parseManifest(['age1', 'age1b']))).toEqual(['age1', 'age1b']);
   });
 });
 

@@ -1,7 +1,7 @@
-import { signal } from '@preact/signals';
+import { effect, signal } from '@preact/signals';
 import type { LanCloseReason, LanConnection } from '../../app/contracts';
 import { favouriteRace } from '../../app/profile';
-import { lobby, profile, route } from '../../app/store';
+import { lobby, profile, route, session } from '../../app/store';
 import { connectLan, LAN_PORT, LanError } from '../../net/index';
 import { actions } from './actions';
 import { identity } from './local';
@@ -39,6 +39,14 @@ export const reopened = signal(false);
 
 let line = 0;
 
+// Un titre mis à l'écran de fin suit le joueur : dès que l'hôte rouvre le salon, tout le monde le voit.
+effect(() => {
+  const conn = room.value?.conn;
+  const mine = conn && lobby.value?.slots.find((s) => s.clientId === conn.clientId);
+  const { title } = profile.value;
+  if (mine && mine.title !== title) conn.act({ k: 'title', title });
+});
+
 /** Affiche le salon d'une connexion ouverte et suit ce qui s'y passe. */
 export function enter(conn: LanConnection, addresses: string[] = []): void {
   room.value = { conn, addresses };
@@ -66,9 +74,15 @@ export function enter(conn: LanConnection, addresses: string[] = []): void {
   route.value = { k: 'lobby' };
   conn.onStart((s) => {
     reopened.value = false;
-    // Hôte disparu en pleine partie : il n'y aura plus de salon où revenir.
     s.onNotice((n) => {
-      if (n.k === 'hostLost' && room.value?.conn === conn) room.value = null;
+      if (room.value?.conn !== conn) return;
+      // Hôte disparu en pleine partie : il n'y aura plus de salon où revenir.
+      if (n.k === 'hostLost') room.value = null;
+      // Partie finie sans nous, pendant une coupure : sa fin n'arrivera jamais, et les autres sont déjà au salon.
+      if (n.k === 'backToLobby' && s.state.winner === null) {
+        session.value = null;
+        route.value = { k: 'lobby' };
+      }
     });
     actions.joinMatch(s);
   });
@@ -116,6 +130,10 @@ export async function joinGame(address: string): Promise<void> {
     dialing.value = null;
   }
 }
+
+// Fenêtre fermée en pleine partie : on dit au revoir, sinon les autres attendraient une minute quelqu'un qui est parti exprès.
+// Un plantage ne passe pas par ici : lui, on l'attend. Pas « pagehide » : le message ne partirait pas toujours à temps.
+globalThis.addEventListener?.('beforeunload', () => room.value?.conn.leave());
 
 /** Quitte la partie, s'il y en a une. Chez l'hôte, elle ferme pour tout le monde. */
 export function leaveRoom(): void {

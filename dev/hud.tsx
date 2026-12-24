@@ -34,7 +34,7 @@ const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms)
 
 /* ───────────────────────── Partie ───────────────────────── */
 
-const NAMES = [['Loïc', 'Mme Bourrin', 'Kevin 3000'], ['Gégé la Tatane', 'Prof. Ouille', 'Dédé Déluge']];
+const NAMES = [['Zoé', 'Mme Bourrin', 'Kevin 3000'], ['Gégé la Tatane', 'Prof. Ouille', 'Dédé Déluge']];
 
 function makeConfig(): MatchConfig {
   const size = num('team', 1);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { hintFor, nextAdvice, recommendedPath, type HintId } from '../../src/ui/hud/advice';
-import { RACE_IDS, TICK_RATE, check, createMatch, duel, techStatus, type AgeId } from './hud-harness';
+import { RACE_IDS, TICK_RATE, check, createMatch, duel, getMission, techStatus, type AgeId } from './hud-harness';
 
 describe('tracé conseillé', () => {
   it('donne à chaque peuple un parcours complet, faisable dans l\'ordre', () => {
@@ -21,15 +21,23 @@ describe('tracé conseillé', () => {
   });
 
   it('s\'adapte quand le joueur a préféré l\'autre voie', () => {
-    const p = createMatch(duel({ startAge: 2 })).players[0]!;
+    const s = createMatch(duel({ startAge: 2 }));
+    const p = s.players[0]!;
     const path = recommendedPath(p.race);
     const pick = path.find((t) => t.branch === 'war' && t.tier === 2)!;
     p.techs.push('war_1', pick.id === 'war_2A' ? 'war_2B' : 'war_2A');
-    const next = nextAdvice(p, 24).map((t) => t.id);
+    const next = nextAdvice(s, p, 24).map((t) => t.id);
     expect(next).not.toContain(pick.id);
     expect(next).toContain('war_3');
-    expect(nextAdvice(p, 3)).toHaveLength(3);
+    expect(nextAdvice(s, p, 3)).toHaveLength(3);
   });
+});
+
+it('ne conseille pas d\'améliorer des tourelles interdites par un défi', () => {
+  const s = createMatch(duel({ mutators: ['noTurrets'] }));
+  const path = nextAdvice(s, s.players[0]!, 24);
+  expect(path.filter((t) => t.branch === 'defense').map((t) => t.tier)).toEqual([1]);
+  expect(path).toHaveLength(19);
 });
 
 describe('bulles d\'aide', () => {
@@ -45,6 +53,37 @@ describe('bulles d\'aide', () => {
     s.tick = 15 * TICK_RATE;
     expect(hintFor(s, p, none)).toBe('mine');
     expect(hintFor(s, p, new Set<HintId>(['mine']))).toBeNull();
+  });
+
+  it('suivent pas à pas l\'initiation : rien d\'autre que le geste demandé', () => {
+    const s = createMatch({ ...duel(), mode: 'campaign', missionId: 'humans_1', players: duel().players.slice(0, 1) });
+    const p = s.players[0]!;
+    const steps = getMission('humans_1').objectives.filter((o) => o.main).map((o) => o.id);
+    const at = (id: string): void => {
+      s.campaign!.objectives = steps.slice(0, steps.indexOf(id) + 1).map((q) => ({ id: q, status: q === id ? 'active' : 'done', progress: 0, target: 1 }));
+    };
+    p.gold = 5000;
+    p.xp = 0;
+    s.tick = 2 * TICK_RATE;
+    at('troops');
+    expect(hintFor(s, p, none)).toBe('train');
+    p.stats.trained = 3;
+    at('mine');
+    expect(hintFor(s, p, none)).toBe('mine');
+    // Même vingt secondes plus tard, la bulle ne part pas montrer la carte pendant qu'on demande une tourelle.
+    s.tick = 30 * TICK_RATE;
+    at('turret');
+    expect(hintFor(s, p, none)).toBe('turret');
+    at('tech');
+    expect(hintFor(s, p, none)).toBe('tech');
+    at('age');
+    expect(hintFor(s, p, none)).toBeNull();
+    p.xp = 1e6;
+    expect(hintFor(s, p, none)).toBe('evolve');
+    // L'assaut n'est plus une leçon : les autres conseils reviennent.
+    at('camp');
+    p.xp = 0;
+    expect(hintFor(s, p, new Set<HintId>(['mine', 'evolve']))).toBe('camera');
   });
 
   it('ne proposent que ce qui est possible tout de suite', () => {

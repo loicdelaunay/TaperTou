@@ -44,6 +44,7 @@ export type LobbyAction =
   // Un joueur modifie sa propre place
   | { k: 'race'; race: RaceChoice }
   | { k: 'color'; color: number }
+  | { k: 'title'; title: string }
   | { k: 'ready'; ready: boolean }
   | { k: 'move'; slot: number }
   // Réservé à l'hôte
@@ -59,7 +60,13 @@ export interface Identity {
   color: number;
 }
 
-const AI_NAMES = ['Gégé la Tatane', 'Mme Bourrin', 'Kevin 3000', 'Tonton Mandale', 'Sœur Baffe', 'Le Stagiaire', 'Mamie Nova', 'Prof. Ouille', 'Dédé Déluge', 'Miss Torgnole'];
+/**
+ * Les mêmes dans toutes les langues : en réseau, un Français et un Anglais parlent du même adversaire. Chacun doit donc se
+ * comprendre, et faire sourire, dans les deux.
+ */
+const AI_NAMES = [
+  'Mamie Cyclone', 'Lord Carton', 'Kevin 3000', 'Marcel Missile', 'Miss Uppercut', 'Colonel Confetti', 'Gaston Baston', 'Josette Dynamite', 'Rico Ricochet', 'Prof. Punch',
+];
 
 const teamOf = (id: number): Team => (id < 3 ? 0 : 1);
 const inPlay = (l: Pick<LobbyState, 'teamSize'>, id: number): boolean => id % 3 < l.teamSize;
@@ -73,7 +80,7 @@ function freeColor(slots: readonly LobbySlot[], want: number, self: number): num
 
 export function createLobby(hostId: string, me: Identity, name = `Partie de ${me.name}`): LobbyState {
   const slots: LobbySlot[] = Array.from({ length: 6 }, (_, id) => ({
-    id, kind: id % 3 === 0 ? 'open' : 'open', clientId: null, name: '', title: '', race: 'random', color: id, difficulty: 'normal',
+    id, kind: 'open', clientId: null, name: '', title: '', race: 'random', color: id, difficulty: 'normal',
     personality: 'random', ready: false,
   }));
   const l: LobbyState = {
@@ -93,13 +100,21 @@ function seat(l: LobbyState, id: number, clientId: string, me: Identity): void {
   s.ready = clientId === l.hostId;
 }
 
-const clear = (s: LobbySlot, kind: 'open' | 'closed' | 'ai'): void => {
+/** Nom d'une IA, jamais celui d'une autre du même salon. */
+function aiName(slots: readonly LobbySlot[], s: LobbySlot): string {
+  const taken = new Set(slots.filter((q) => q !== s && q.kind === 'ai').map((q) => q.name));
+  const from = s.id * 3 + s.color;
+  const order = AI_NAMES.map((_, i) => AI_NAMES[(from + i) % AI_NAMES.length]!);
+  return order.find((name) => !taken.has(name)) ?? order[0]!;
+}
+
+function clear(slots: readonly LobbySlot[], s: LobbySlot, kind: 'open' | 'closed' | 'ai'): void {
   s.kind = kind;
   s.clientId = null;
   s.title = '';
   s.ready = kind === 'ai';
-  s.name = kind === 'ai' ? AI_NAMES[(s.id * 3 + s.color) % AI_NAMES.length]! : '';
-};
+  s.name = kind === 'ai' ? aiName(slots, s) : '';
+}
 
 /** Installe un nouvel arrivant à la première place libre, en équilibrant les équipes. null si c'est complet. */
 export function joinLobby(l: LobbyState, clientId: string, me: Identity): LobbyState | null {
@@ -116,7 +131,7 @@ export function joinLobby(l: LobbyState, clientId: string, me: Identity): LobbyS
 
 export function leaveLobby(l: LobbyState, clientId: string): LobbyState {
   const next = structuredClone(l);
-  for (const s of next.slots) if (s.clientId === clientId) clear(s, 'open');
+  for (const s of next.slots) if (s.clientId === clientId) clear(next.slots, s, 'open');
   return next;
 }
 
@@ -135,6 +150,10 @@ export function reduceLobby(l: LobbyState, clientId: string, a: LobbyAction): Lo
       if (!own) return l;
       own.color = freeColor(next.slots, a.color, own.id);
       return next;
+    case 'title':
+      if (!own || own.title === a.title) return l;
+      own.title = a.title;
+      return next;
     case 'ready':
       if (!own) return l;
       own.ready = a.ready || host;
@@ -152,7 +171,7 @@ export function reduceLobby(l: LobbyState, clientId: string, a: LobbyAction): Lo
     case 'slotKind': {
       const s = next.slots[a.slot];
       if (!host || !s || s.kind === 'human') return l;
-      clear(s, a.kind);
+      clear(next.slots, s, a.kind);
       if (a.kind === 'ai') s.color = freeColor(next.slots, s.color, s.id);
       return next;
     }
@@ -177,7 +196,7 @@ export function reduceLobby(l: LobbyState, clientId: string, a: LobbyAction): Lo
     case 'kick': {
       const s = next.slots[a.slot];
       if (!host || !s || s.kind !== 'human' || s.clientId === l.hostId) return l;
-      clear(s, 'open');
+      clear(next.slots, s, 'open');
       return next;
     }
     case 'options':

@@ -59,6 +59,25 @@ describe('annonces', () => {
     expect(hud.speech.value).toBeNull();
   });
 
+  it('annonce une seule fois la chute d\'un champ de force, et laisse aller voir la base entre-temps', () => {
+    const { hud, state, camera } = headless();
+    const foe = state.players[1]!;
+    foe.base.portal = { line: 1900, field: true };
+    hud.refresh();
+    expect(hud.notes.value).toHaveLength(0);
+    hud.watch(1);
+    expect(camera.x).toBe(hud.homeX(1));
+    delete foe.base.portal;
+    hud.refresh();
+    hud.refresh();
+    expect(hud.notes.value.map((n) => [n.key, n.tone, n.go])).toEqual([['field', 'good', hud.homeX(1)]]);
+    // Un vrai portail, lui, n'est pas une base : on ne peut pas le suivre.
+    foe.base.portal = { line: 1900 };
+    camera.x = 0;
+    hud.watch(1);
+    expect(camera.x).toBe(0);
+  });
+
   it('ne garde jamais plus de quatre avis', () => {
     const { hud } = headless();
     for (let i = 0; i < 9; i++) hud.note({ key: `n${i}`, tone: 'info', text: `${i}` });

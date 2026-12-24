@@ -1,4 +1,5 @@
-import { TECH_BY_ID, check, currentWave, getUnit, type AgeId, type SimEvent, type SimState } from '../../sim/index';
+import { TECH_BY_ID, check, currentWave, getUnit, missionObjectives, type AgeId, type SimEvent, type SimState } from '../../sim/index';
+import { nameOf } from './foes';
 import { int, name, say } from './format';
 import type { HudModel } from './model';
 import { warm } from './pictures';
@@ -11,7 +12,7 @@ const ALERT_EVERY = 15_000;
 export function react(hud: HudModel, s: SimState, events: readonly SimEvent[]): boolean {
   const { me } = hud;
   const mine = s.players[me];
-  const who = (id: number): string => s.players[id]?.name ?? '';
+  const who = (id: number): string => nameOf(s.players[id]);
   const friend = (id: number): boolean => s.players[id]?.team === hud.side;
   let wake = false;
   let hurt = 0;
@@ -93,13 +94,18 @@ export function react(hud: HudModel, s: SimState, events: readonly SimEvent[]): 
       case 'objective':
         wake = true;
         if (e.status !== 'active') {
-          hud.note({ key: `obj${e.id}`, tone: e.status === 'done' ? 'good' : 'bad', icon: e.status === 'done' ? 'check' : 'cross', text: say(e.status === 'done' ? 'hud.note.objectiveDone' : 'hud.note.objectiveFailed'), ttl: 3500 });
+          // Une étape remplie quitte aussitôt la liste : c'est ici qu'on lit laquelle.
+          const goal = missionObjectives(s).find((o) => o.id === e.id);
+          hud.note({
+            key: `obj${e.id}`, tone: e.status === 'done' ? 'good' : 'bad', icon: e.status === 'done' ? 'check' : 'cross',
+            text: say(e.status === 'done' ? 'hud.note.objectiveDone' : 'hud.note.objectiveFailed'), ...(goal ? { sub: name(goal.text) } : {}), ttl: 4500,
+          });
         }
         break;
       case 'dialog':
         // En survie, seul le boss parle : sa pique va sur son affiche.
         if (s.survival) hud.announce({ k: 'star', def: e.portrait, player: s.players.find((p) => p.base.portal)?.id ?? 0, boss: true, line: e.text }, 85, 'boss');
-        else hud.hear({ portrait: e.portrait, name: e.name, text: e.text });
+        else hud.hear({ portrait: e.portrait, name: e.name, text: e.text }, s.campaign?.vars.end !== undefined);
         break;
       case 'ping':
         hud.markers.value = [...hud.markers.value.filter((m) => m.player !== e.player), { id: hud.newId(), player: e.player, kind: e.kind, x: e.x, until: hud.now + 5000 }];

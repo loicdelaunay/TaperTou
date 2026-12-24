@@ -33,6 +33,24 @@ export function levelInfo(xp: number): LevelInfo {
 }
 export const levelOf = (xp: number): number => levelInfo(xp).level;
 
+/**
+ * Valeurs d'XP que la jauge affiche l'une après l'autre, de `from` à `to`. À chaque niveau franchi, elle se remplit puis repart
+ * de zéro : allée droit au but, elle reculerait sous les yeux d'un joueur qui vient de progresser.
+ */
+export function xpStops(from: number, to: number): number[] {
+  const stops = [from];
+  let at = from;
+  for (;;) {
+    const { into, need } = levelInfo(at);
+    const next = at + need - into;
+    if (next > to) break;
+    stops.push(next - 1, next);
+    at = next;
+  }
+  if (at !== to) stops.push(to);
+  return stops;
+}
+
 /* ───────────────────────── Couleurs ───────────────────────── */
 
 /** Même ordre que PLAYER_COLORS. `level` : niveau à partir duquel on peut choisir cette couleur. */
@@ -94,17 +112,21 @@ function weigh(p: PlayerState): number {
   return p.controller.kind === 'ai' ? CHALLENGE[p.controller.difficulty] : p.controller.kind === 'human' ? 1.3 : 1;
 }
 
+/** Durée de la partie, en secondes. Après le coup final, la simulation tourne encore le temps que le rideau tombe. */
+export const played = (s: SimState): number => (s.endTick >= 0 ? s.endTick : s.tick) / TICK_RATE;
+
 /** Bilan du joueur `me`, ou null s'il n'y a rien à compter : spectateur, ou partie quittée en route. */
 export function featOf(s: SimState, me: number): Feat | null {
   const p = s.players[me];
-  // Éliminé avant ses alliés, on a le droit de partir : la partie compte comme perdue.
-  if (!p || (s.winner === null && p.alive)) return null;
+  // Éliminé avant ses alliés, on a le droit de partir : la partie compte comme perdue. En survie, on finit toujours par
+  // tomber : les vagues repoussées restent acquises à qui s'arrête avant.
+  if (!p || (s.winner === null && p.alive && !s.survival?.cleared)) return null;
   const foes = s.players.filter((q) => q.team !== p.team);
   const mode = s.config.mode;
   return {
     mode, race: p.race,
     won: mode === 'survival' || s.winner === -1 ? null : s.winner === p.team,
-    minutes: s.tick / TICK_RATE / 60,
+    minutes: played(s) / 60,
     kills: p.stats.kills, losses: p.stats.losses, crits: p.stats.crits, ricochets: p.stats.ricochets, parries: p.stats.parries,
     powers: p.stats.powers, ages: p.stats.ageAt.filter((t) => t > 0).length,
     gold: p.gold, spent: p.stats.goldSpent,
@@ -178,7 +200,7 @@ export const TITLES: readonly TitleDef[] = [
   { id: 'confetti', name: { fr: 'Fournisseur de confettis', en: 'Confetti Supplier' }, how: { fr: 'Perds 1 000 troupes', en: 'Lose 1,000 troops' }, goal: { of: (p) => p.stats.losses, to: 1000 } },
   { id: 'critic', name: { fr: 'Critique de théâtre', en: 'Theater Critic' }, how: { fr: 'Place 1 000 coups critiques', en: 'Land 1,000 critical hits' }, goal: { of: (p) => p.stats.crits, to: 1000 } },
   { id: 'billiards', name: { fr: 'As du billard', en: 'Pool Shark' }, how: { fr: 'Fais rebondir 1 000 tirs sur tes troupes', en: 'Bounce 1,000 shots off your troops' }, goal: { of: (p) => p.stats.ricochets, to: 1000 } },
-  { id: 'ancient', name: { fr: 'Vieux de la vieille', en: 'Older Than Dirt' }, how: { fr: 'Change d\'âge 50 fois', en: 'Change age 50 times' }, goal: { of: (p) => p.stats.ages, to: 50 } },
+  { id: 'ancient', name: { fr: 'Vieux de la vieille', en: 'Older Than Dirt' }, how: { fr: 'Change d\'âge 50 fois', en: 'Move on to a new age 50 times' }, goal: { of: (p) => p.stats.ages, to: 50 } },
   // Peuples
   { id: 'penGeneral', name: { fr: 'Général de bureau', en: 'Desk General' }, how: { fr: 'Gagne 5 parties avec les Humains', en: 'Win 5 matches as the Humans' }, goal: { of: (p) => wins(p, 'humans'), to: 5 } },
   { id: 'coldBlood', name: { fr: 'Peau de vache en croco', en: 'Thick-Skinned' }, how: { fr: 'Gagne 5 parties avec les Reptiliens', en: 'Win 5 matches as the Reptilians' }, goal: { of: (p) => wins(p, 'reptiles'), to: 5 } },

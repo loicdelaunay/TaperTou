@@ -10,7 +10,7 @@ import { loadManifests } from './assets';
 import type { GameSession } from './contracts';
 import { LocalSession } from './local-session';
 import { MatchScreen } from './match';
-import { settleMatch } from './profile';
+import { featOf, settleMatch } from './profile';
 import { patchSettings, profile, result, route, session, settings, update } from './store';
 
 function enter(s: GameSession): void {
@@ -20,22 +20,27 @@ function enter(s: GameSession): void {
   route.value = { k: 'match' };
 }
 
-function finish(state: SimState): void {
+/** Range la partie dans le profil et quitte la bataille pour cet écran. */
+function close(state: SimState, next: 'end' | 'menu'): void {
   const s = session.peek();
   if (!s) return;
   const settled = settleMatch(profile.peek(), state, s.me);
   profile.value = settled.profile;
   result.value = settled.result;
-  // En réseau, on reste dans le salon : l'hôte y ramène tout le monde après l'écran de fin.
   s.leave();
   session.value = null;
-  route.value = { k: 'end' };
+  route.value = { k: next };
 }
 
+/** En réseau, on reste dans le salon : l'hôte y ramène tout le monde après l'écran de fin. */
+const finish = (state: SimState): void => close(state, 'end');
+
 function quit(): void {
-  session.peek()?.leave();
-  session.value = null;
-  route.value = { k: 'menu' };
+  const s = session.peek();
+  if (!s) return;
+  // Base tombée avant celles des alliés, ou vagues déjà repoussées : la partie compte, autant montrer ce qu'elle rapporte.
+  // En réseau, partir ferme aussi le salon : l'écran de fin n'aurait plus personne à qui parler.
+  close(s.state, s.kind === 'local' && featOf(s.state, s.me) ? 'end' : 'menu');
 }
 
 Object.assign(actions, {
@@ -55,7 +60,7 @@ function followSettings(): void {
   effect(() => {
     const r = route.value.k;
     if (r === 'menu' || r === 'profile' || r === 'options' || r === 'credits' || r === 'campaign') audio.music({ k: 'menu' });
-    else if (r === 'skirmish' || r === 'lobby' || r === 'browse' || r === 'survival') audio.music({ k: 'lobby' });
+    else if (r === 'skirmish' || r === 'mission' || r === 'lobby' || r === 'browse' || r === 'survival') audio.music({ k: 'lobby' });
     else if (r === 'end') audio.music({ k: result.value?.won === false ? 'defeat' : 'victory' });
   });
 

@@ -40,6 +40,8 @@ export interface GameSession {
   readonly paused: boolean;
   setSpeed(x: number): void;
   readonly speed: number;
+  /** Réseau : ce joueur héberge la partie. S'il la quitte, elle s'arrête pour tout le monde. */
+  readonly host?: boolean;
   /** Vote pour ne plus attendre un joueur déconnecté. */
   skipWait(): void;
   /** En réseau, quitte aussi le salon, sauf si la partie est finie : on y revient alors avec les autres. */
@@ -76,8 +78,8 @@ export interface NativeBridge {
     /** null = déjà à jour, hors ligne ou version de développement. */
     check(): Promise<UpdateInfo | null>;
     download(onProgress: (p: { percent: number; mbPerSec: number }) => void): Promise<void>;
-    /** Installe et relance le jeu. */
-    install(): void;
+    /** Installe et relance le jeu. Rejette avec une explication si l'installation n'a pas pu commencer. */
+    install(): Promise<void>;
   };
   window: {
     setFullscreen(on: boolean): void;

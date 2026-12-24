@@ -1,9 +1,11 @@
 import type { JSX } from 'preact';
 import { computed, signal } from '@preact/signals';
-import { appVersion, profile, route, update } from '../../app/store';
+import { appVersion, profile, route, update, type Route } from '../../app/store';
 import type { UpdateInfo } from '../../app/contracts';
+import { typeset } from '../../i18n/index';
 import { Gauge } from '../kit/index';
 import { Btn, Paper, textures } from './paper';
+import { noteBlocks } from './notes';
 import { num, tr } from './text';
 import { Modal } from './widgets';
 
@@ -14,8 +16,9 @@ export const RELEASES = 'https://github.com/loicdelaunay/TaperTou/releases';
 /** Annonce déjà écartée par le joueur (« offre 0.2.0 », « prête 0.2.0 »...). */
 const later = signal('');
 const key = (): string => (update.value.k === 'none' ? '' : `${update.value.k} ${update.value.info.version}`);
-/** On ne dérange jamais une partie, ni la toute première visite. */
-const quiet = computed(() => update.value.k === 'none' || route.value.k === 'match' || route.value.k === 'boot' || profile.value.name === '');
+/** On ne dérange jamais une partie, son verdict compris, ni la toute première visite. */
+const BUSY: ReadonlySet<Route['k']> = new Set(['boot', 'match', 'end']);
+const quiet = computed(() => update.value.k === 'none' || BUSY.has(route.value.k) || profile.value.name === '');
 /** Fenêtre de mise à jour ouverte : les menus deviennent inertes derrière elle. */
 export const updateOpen = computed(() => !quiet.value && update.value.k !== 'downloading' && later.value !== key());
 
@@ -51,6 +54,15 @@ async function download(info: UpdateInfo): Promise<void> {
   }
 }
 
+/** Si tout va bien, le jeu se ferme et cette fonction ne se termine jamais. */
+async function install(info: UpdateInfo): Promise<void> {
+  try {
+    await window.tapertou!.updater.install();
+  } catch (e) {
+    update.value = { k: 'failed', info, message: (e as Error).message };
+  }
+}
+
 export function openLink(url: string): void {
   if (window.tapertou) window.tapertou.openExternal(url);
   else open(url, '_blank', 'noopener');
@@ -69,7 +81,7 @@ export function UpdateBanner(): JSX.Element | null {
       {u.k === 'offer' && (
         <Modal key="offer" title={tr('update.offer', { v: version })} onClose={dismiss} class="m-maj">
           <p>{tr('update.current', { v: appVersion() })} {size > 0 && tr('update.size', { n: num(size, 1) })}</p>
-          {notes && <div class="m-notes" tabIndex={0} role="region" aria-label={tr('update.notes')}>{notes}</div>}
+          {notes && <Notes text={notes} />}
           {u.info.manual && <p>{tr('update.manual')}</p>}
           <div class="m-boutons">
             {u.info.manual
@@ -83,7 +95,7 @@ export function UpdateBanner(): JSX.Element | null {
         <Modal key="ready" title={tr('update.ready', { v: version })} onClose={dismiss} class="m-maj">
           <p>{tr('update.ready.text')}</p>
           <div class="m-boutons">
-            <Btn sheet="baffe" autoFocus onClick={() => window.tapertou?.updater.install()}>{tr('update.install')}</Btn>
+            <Btn sheet="baffe" autoFocus onClick={() => void install(u.info)}>{tr('update.install')}</Btn>
             {wait}
           </div>
         </Modal>
@@ -99,6 +111,18 @@ export function UpdateBanner(): JSX.Element | null {
         </Modal>
       )}
     </div>
+  );
+}
+
+/** Elles sont écrites en français, pour tout le monde : autant l'annoncer. */
+function Notes({ text }: { text: string }): JSX.Element {
+  return (
+    <>
+      <h3>{tr('update.notes')}</h3>
+      <div class="m-notes" tabIndex={0} role="region" aria-label={tr('update.notes')} lang="fr">
+        {noteBlocks(text).map((b, i) => (b.k === 'title' ? <h4 key={i}>{typeset(b.text)}</h4> : <p key={i} class={b.k === 'item' ? 'puce' : ''}>{typeset(b.text)}</p>))}
+      </div>
+    </>
   );
 }
 

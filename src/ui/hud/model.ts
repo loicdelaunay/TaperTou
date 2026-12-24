@@ -4,11 +4,12 @@ import { type ReadonlySignal, computed, effect, signal } from '@preact/signals';
 import type { GameSession, SessionNotice } from '../../app/contracts';
 import { session as currentSession, settings } from '../../app/store';
 import type { AudioEngine, UiSound } from '../../audio/contracts';
-import type { BattleRenderer, Pick } from '../../render/contracts';
+import { doorstep, type BattleRenderer, type Pick } from '../../render/contracts';
 import {
   CHAMPIONS, PLAYER_COLORS, POWERS, check, getMission,
   type AgeId, type DenyReason, type LText, type PingKind, type PlayerCommand, type PlayerState, type SimEvent, type SimState,
 } from '../../sim/index';
+import { isPortal, nameOf, underField } from './foes';
 import { say, whyNot } from './format';
 import { wobble } from '../kit/index';
 import { type HintId, forget, learn, learned } from './advice';
@@ -22,6 +23,8 @@ import { react } from './react';
 const PULSE_MS = 100;
 /** Le rideau s'ouvre : les étiquettes entrent en scène quand la vue se dégage. */
 export const CURTAIN_MS = 1500;
+/** Une bulle s'attarde un peu quand personne n'a rien à ajouter. */
+const LINGER_MS = 1500;
 /** Crans d'usure : assez pour voir l'interface s'abîmer, assez peu pour ne la redessiner que rarement. */
 const WEAR_STEPS = 8;
 
@@ -57,7 +60,8 @@ export interface Feat { id: number; killer: number; victim: number; def: string;
 export interface Marker { id: number; player: number; kind: PingKind; x: number; until: number }
 export interface Bubble { player: number; emote: number; until: number }
 export interface ChatLine { id: number; player: number; name: string; text: string; team: boolean; until: number }
-export interface Speech { id: number; portrait: string; name: LText; text: LText; until: number }
+/** `read` : fin de la lecture ; `until` : la bulle s'efface si personne n'enchaîne. En temps de parole (voir HudModel.talk). */
+export interface Speech { id: number; portrait: string; name: LText; text: LText; read: number; until: number }
 export type NoteInput = Omit<Note, 'id' | 'until'> & { ttl?: number };
 
 /** Ce qui suspend la partie : joueur attendu, liaison perdue, hôte disparu. */
@@ -82,8 +86,9 @@ export class HudModel {
   readonly panel = signal<Panel | null>(null);
   readonly scores = signal(false);
   readonly chatOpen = signal(false);
-  /** Pouvoir en cours de visée. */
+  /** Pouvoir en cours de visée, et abscisse visée. */
   readonly aim = signal<0 | 1 | 2 | null>(null);
+  readonly aimX = signal(0);
   /** Socle dont le menu est ouvert. */
   readonly socket = signal<number | null>(null);
   /** Joueur suivi par un spectateur. */
@@ -114,7 +119,7 @@ export class HudModel {
   /** Éléments secoués quand la base encaisse. */
   readonly shaken = new Set<HTMLElement>();
   /** Suivi des événements, rangé ici pour que react.ts reste sans mémoire. */
-  readonly memo = { hurt: 0, shookAt: -1e9, alertAt: -1e9, evolveReady: false, seenStars: new Set<number>(), speechQueue: [] as Speech[] };
+  readonly memo = { hurt: 0, shookAt: -1e9, alertAt: -1e9, evolveReady: false, seenStars: new Set<number>(), fields: new Set<number>(), speechQueue: [] as Speech[] };
 
   /** Panneau sous celui qui est ouvert, et pause déjà en place avant d'ouvrir un menu. */
   private above: Panel | null = null;
@@ -124,6 +129,10 @@ export class HudModel {
   /** Regarde à nouveau sous la souris : les troupes bougent même quand elle ne bouge pas. Branché par input.ts. */
   probe: () => void = () => {};
   private serial = 1;
+  /** Temps de parole, en ms : arrêté pendant la pause, et tant que le patron des technologies cache les bulles. */
+  private talk = 0;
+  /** Le titre de la mission passe d'abord : les acteurs attendent qu'il soit remonté dans les cintres. */
+  private overture = false;
   private lastTick = -1;
   private lastMs = 0;
   private dockUntil = 0;
@@ -146,6 +155,10 @@ export class HudModel {
   /** Le joueur local peut-il encore agir ? */
   get acting(): boolean {
     return this.me >= 0 && this.state.winner === null && !!this.state.players[this.me]?.alive;
+  }
+  /** Reste-t-il quelqu'un de debout dans mon camp, à part moi ? */
+  get allied(): boolean {
+    return this.state.players.some((p) => p.id !== this.me && p.team === this.side && p.alive);
   }
   /** Joueur dont on montre les affaires : soi-même, ou celui qu'on suit une fois éliminé ou spectateur. */
   get player(): PlayerState {
@@ -179,7 +192,10 @@ export class HudModel {
     ];
     this.lastMs = performance.now();
     const timer = setInterval(() => this.pulse(), PULSE_MS);
-    if (this.state.tick < 60 && this.state.winner === null) void this.opening();
+    if (this.state.tick < 60 && this.state.winner === null) {
+      this.overture = this.state.campaign !== null;
+      void this.opening();
+    }
     return () => {
       this.gone = true;
       for (const stop of stops) stop();
@@ -206,6 +222,7 @@ export class HudModel {
   refresh(): void {
     this.lastTick = this.state.tick;
     this.readWear();
+    this.watchFields();
     this.beat.value++;
   }
 
@@ -225,12 +242,18 @@ export class HudModel {
     this.expire(this.feats);
     this.expire(this.markers);
     this.expire(this.bubbles);
-    if (this.speech.value && now > this.speech.value.until) this.nextSpeech();
+    if (this.panel.value !== 'tech') this.talk += dt;
+    const line = this.speech.value;
+    if (line && this.talk > (this.memo.speechQueue.length > 0 ? line.read : line.until)) this.nextSpeech();
     const before = this.show.value;
     this.show.value = this.billboard.tick(now);
     if (before && this.show.value !== before) {
       this.docked.value = worthReading(before) ? before : null;
       this.dockUntil = now + 6000;
+      if (this.overture && before.k === 'mission') {
+        this.overture = false;
+        this.nextSpeech();
+      }
     } else if (this.docked.value && now > this.dockUntil) this.docked.value = null;
   }
 
@@ -243,6 +266,19 @@ export class HudModel {
     const p = this.state.players[this.me];
     const lost = p && p.alive ? 1 - p.base.hp / p.base.maxHp : 0;
     this.wear.value = Math.round(Math.min(1, Math.max(0, lost * 1.12 - 0.04)) * WEAR_STEPS) / WEAR_STEPS;
+  }
+
+  /** Un champ de force tombe quand l'histoire le veut, sans événement : on compare d'un battement à l'autre. */
+  private watchFields(): void {
+    const { fields } = this.memo;
+    const open = this.state.players.filter((p) => fields.has(p.id) && !underField(p) && p.alive);
+    fields.clear();
+    for (const p of this.state.players) if (underField(p)) fields.add(p.id);
+    if (open.length === 0) return;
+    this.note({
+      key: 'field', tone: 'good', icon: 'dome', text: say('hud.note.fieldDown'), go: this.homeX(open[0]!.id), ttl: 7000,
+      sub: open.length > 1 ? say('hud.note.fieldsDownSub') : say('hud.note.fieldDownSub', { name: nameOf(open[0]) }),
+    });
   }
 
   private onNotice(n: SessionNotice): void {
@@ -332,28 +368,33 @@ export class HudModel {
     this.billboard.push({ item, key, prio, patience: 5000 }, this.now);
   }
 
-  /** Une réplique à la fois ; les suivantes attendent leur tour. */
-  hear(line: Omit<Speech, 'id' | 'until'>): void {
-    const s: Speech = { ...line, id: this.newId(), until: 0 };
-    if (this.speech.value) this.memo.speechQueue.push(s);
-    else this.speak(s);
-  }
-  private speak(s: Speech): void {
-    const long = Math.max(s.text.fr.length, s.text.en.length);
-    this.speech.value = { ...s, until: this.now + Math.min(8000, 2600 + 52 * long) };
+  /**
+   * Une réplique à la fois ; les suivantes attendent leur tour. `finale` : la mission est jouée, on entend les mots de la
+   * fin. Ce qui attendait encore n'intéresse plus personne, et le patron des technologies se referme pour les laisser voir.
+   */
+  hear(line: Omit<Speech, 'id' | 'read' | 'until'>, finale = false): void {
+    const queue = this.memo.speechQueue;
+    if (finale) {
+      queue.length = 0;
+      this.overture = false;
+      if (this.panel.value === 'tech') this.close();
+    }
+    queue.push({ ...line, id: this.newId(), read: 0, until: 0 });
+    if (finale || !this.speech.value) this.nextSpeech();
   }
   nextSpeech(): void {
+    if (this.overture) return;
     const next = this.memo.speechQueue.shift();
-    if (next) this.speak(next);
-    else this.speech.value = null;
+    const read = next ? this.talk + readingMs(next.text) : 0;
+    this.speech.value = next ? { ...next, read, until: read + LINGER_MS } : null;
   }
 
   /* ───────────────────────── Caméra ───────────────────────── */
 
   /** Abscisse montrée quand on demande « ma base » : la porte, un peu tournée vers l'ennemi. */
   homeX(id = this.player.id): number {
-    const p = this.state.players[id]!;
-    return p.base.gate + (p.team === 0 ? 1 : -1) * 120;
+    const { base, team } = this.state.players[id]!;
+    return doorstep(base.gate, team);
   }
   goTo(x: number): void {
     this.view.camera.moveTo(x);
@@ -367,7 +408,7 @@ export class HudModel {
   /** Spectateur : suivre ce joueur, et aller voir sa base. */
   watch(id: number): void {
     const p = this.state.players[id];
-    if (!p || p.base.portal) return;
+    if (!p || isPortal(p)) return;
     this.follow.value = id;
     this.goTo(this.homeX(id));
   }
@@ -394,6 +435,7 @@ export class HudModel {
   aimAt(x: number): void {
     const slot = this.aim.value;
     if (slot === null) return;
+    this.aimX.value = x;
     this.view.setAim({ x, radius: POWERS[this.player.race][slot].radius, color: this.color(this.me) });
   }
   stopAim(): void {
@@ -513,6 +555,12 @@ export class HudModel {
 const LESSON: Partial<Record<PlayerCommand['k'], HintId>> = {
   train: 'train', upgradeMine: 'mine', buildTurret: 'turret', power: 'power', evolve: 'evolve', research: 'tech', upgradeRole: 'role',
 };
+
+/**
+ * Temps de lecture d'une réplique, en ms : celui que la simulation laisse avant la suivante (reading, dans modes/campaign.ts).
+ * À la faire durer plus longtemps, l'interface prendrait du retard, et les derniers mots tomberaient derrière le rideau.
+ */
+const readingMs = (t: LText): number => Math.min(6500, Math.max(2800, 1600 + 50 * Math.max(t.fr.length, t.en.length)));
 
 /** Une affiche qui se lit en un clin d'œil ne reste pas ensuite sur le côté. */
 const worthReading = (s: Show): boolean => s.k === 'star' || s.k === 'wave';

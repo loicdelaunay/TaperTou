@@ -28,7 +28,7 @@ export function useFocus<T extends HTMLElement>(on: boolean): RefObject<T | null
   const ref = useRef<T>(null);
   useEffect(() => {
     if (on) ref.current?.focus({ preventScroll: true });
-  }, []);
+  }, [on]);
   return ref;
 }
 
@@ -64,6 +64,8 @@ const gap = (a0: number, a1: number, b0: number, b1: number): number => Math.max
 function onKey(e: KeyboardEvent): void {
   if (e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey) return;
   const el = e.target as HTMLElement;
+  // Touche restée enfoncée : l'écran suivant a déjà la main sur son bouton principal, il partirait tout seul.
+  if (e.repeat && (e.key === 'Enter' || e.key === ' ') && el instanceof HTMLButtonElement) return e.preventDefault();
   if (e.key === 'Escape') {
     if (!layers.length) return;
     e.preventDefault();

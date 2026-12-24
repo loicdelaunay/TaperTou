@@ -21,8 +21,8 @@ export const CHANNEL = {
 /** Tout ce qui peut échouer et que le joueur doit pouvoir lire. */
 export const FAILURES = {
   hostPort: {
-    fr: 'Impossible d’ouvrir la partie : Windows refuse tous les ports réseau essayés. Redémarre le PC, puis réessaie.',
-    en: 'Could not open the game: Windows refused every network port we tried. Restart the PC, then try again.',
+    fr: 'Impossible d’ouvrir la partie : ton ordinateur refuse tous les ports réseau essayés. Redémarre-le, puis réessaie.',
+    en: 'Could not open the game: your computer refused every network port we tried. Restart it, then try again.',
   },
   updateNetwork: {
     fr: 'Le téléchargement s’est arrêté : la connexion à Internet a lâché. Réessaie dans un instant.',
@@ -39,6 +39,14 @@ export const FAILURES = {
   updateFailed: {
     fr: 'La mise à jour n’a pas pu être téléchargée. Réessaie plus tard, ou télécharge le jeu depuis sa page GitHub.',
     en: 'The update could not be downloaded. Try again later, or get the game from its GitHub page.',
+  },
+  updateGone: {
+    fr: 'Le fichier téléchargé a disparu, peut-être à cause d’un antivirus. Relance le téléchargement.',
+    en: 'The downloaded file is gone, perhaps because of an antivirus. Start the download again.',
+  },
+  updateInstall: {
+    fr: 'L’installation n’a pas pu commencer. Si tu as refusé le mot de passe, réessaie. Sinon, télécharge le jeu depuis sa page GitHub.',
+    en: 'The installation could not start. If you dismissed the password prompt, try again. Otherwise, get the game from its GitHub page.',
   },
 } as const satisfies Record<string, LText>;
 export type Failure = keyof typeof FAILURES;

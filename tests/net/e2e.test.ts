@@ -1,5 +1,5 @@
 import { createSocket } from 'node:dgram';
-import { createServer } from 'node:net';
+import { connect, createServer } from 'node:net';
 import { networkInterfaces } from 'node:os';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WebSocket as NodeSocket } from 'ws';
@@ -28,9 +28,11 @@ afterEach(async () => {
 });
 
 const pause = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+/** L'heure vraie, même quand un essai truque celle du jeu. */
+const now = performance.now.bind(performance);
 async function until(test: () => boolean, ms = 8000): Promise<void> {
-  const end = performance.now() + ms;
-  while (!test() && performance.now() < end) await pause(5);
+  const end = now() + ms;
+  while (!test() && now() < end) await pause(5);
   expect(test()).toBe(true);
 }
 
@@ -122,6 +124,30 @@ describe('serveur', () => {
     expect((await join(`127.0.0.1:${h.port}`, 'Léa')).conn.lobby.slots.filter((s) => s.kind === 'human')).toHaveLength(2);
   });
 
+  it('survit à une page étrangère qui raccroche pendant qu’on l’éconduit', async () => {
+    const h = await host();
+    const crashes: unknown[] = [];
+    const caught = (e: unknown): void => void crashes.push(e);
+    // Vitest écoute lui aussi : le temps de l'essai, c'est à nous de voir passer les erreurs que personne ne rattrape.
+    const others = process.listeners('uncaughtException');
+    process.removeAllListeners('uncaughtException').on('uncaughtException', caught);
+    const knock = 'GET / HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\nOrigin: https://exemple.fr\r\n\r\n';
+    for (let i = 0; i < 20; i++) {
+      await new Promise<void>((done) => {
+        const s = connect(h.port, '127.0.0.1', () => {
+          s.write(knock);
+          setImmediate(() => s.resetAndDestroy());
+        });
+        s.on('error', () => {}).on('close', () => done());
+      });
+    }
+    await pause(50);
+    process.removeAllListeners('uncaughtException');
+    for (const listener of others) process.on('uncaughtException', listener);
+    expect(crashes).toEqual([]);
+    expect((await join(`127.0.0.1:${h.port}`, 'Hôte', h.secret)).conn.isHost).toBe(true);
+  });
+
   it('s’arrête quand l’hôte quitte le salon, et libère le port', async () => {
     let closed = 0;
     const h = await host({ onClose: () => closed++ });
@@ -169,11 +195,15 @@ describe('découverte', () => {
     await until(() => late.games.length === 1, 900);
     b.stop();
     await h.close();
-    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 3000 });
-    cleanups.push(() => vi.useRealTimers());
+    // Deux secondes de silence ne suffisent pas, cinq oui. L'heure du PC, elle, peut bien reculer d'un an.
+    const closed = now();
+    let ahead = 2000;
+    vi.spyOn(performance, 'now').mockImplementation(() => closed + ahead);
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() - 365 * 86_400_000);
+    cleanups.push(() => vi.restoreAllMocks());
     await pause(1100);
     expect(a.games).toHaveLength(1);
-    vi.setSystemTime(Date.now() + 2000);
+    ahead = 5000;
     await until(() => a.games.length === 0, 1500);
     expect(b.games).toHaveLength(1);
   });

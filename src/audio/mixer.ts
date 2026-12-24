@@ -39,6 +39,8 @@ export interface PlayOptions {
   front?: boolean;
   /** Écart minimal entre deux départs de ce son, s'il doit être plus grand que celui de sa famille. */
   gap?: number;
+  /** Garde sa vitesse pendant un ralenti : le son est calé sur l'image, pas sur le temps du combat. */
+  steady?: boolean;
 }
 
 /** Tranche de console réutilisée d'un son à l'autre. */
@@ -50,6 +52,7 @@ interface Strip {
   source: AudioBufferSourceNode | null;
   voice: number;
   rate: number;
+  steady: boolean;
   until: number;
 }
 
@@ -169,7 +172,7 @@ export class Mixer {
     if (gain < 0.012) return false;
     const now = this.now;
     const slowed = now < this.slowUntil ? this.slowFactor : 1;
-    const rate = (o.rate ?? 1) * (o.cat === 'ui' ? 1 : slowed);
+    const rate = (o.rate ?? 1) * (o.cat === 'ui' || o.steady ? 1 : slowed);
     let when = now + (o.delay ?? 0);
     let offset = 0;
     if (o.onApex) {
@@ -194,6 +197,7 @@ export class Mixer {
     s.source = src;
     s.voice = slot.id;
     s.rate = rate;
+    s.steady = o.steady ?? false;
     s.until = when + dur + 0.03;
     s.gain.gain.cancelScheduledValues(0);
     s.gain.gain.setValueAtTime(offset > 0 ? 0 : gain, now);
@@ -255,7 +259,7 @@ export class Mixer {
     f.setTargetAtTime(380 + 1500 * k, t, 0.05);
     f.setTargetAtTime(SR / 2, t + seconds, 0.35);
     for (const s of this.strips) {
-      if (!s.source || s.until < t) continue;
+      if (!s.source || s.until < t || s.steady) continue;
       const p = s.source.playbackRate;
       p.setTargetAtTime(s.rate * k, t, 0.06);
       p.setTargetAtTime(s.rate, t + seconds, 0.2);
@@ -278,7 +282,7 @@ export class Mixer {
 
   private strip(now: number): Strip {
     for (const s of this.strips) if (s.until < now) return s;
-    const s: Strip = { gain: this.ctx.createGain(), pan: this.ctx.createStereoPanner(), send: this.ctx.createGain(), bus: null, source: null, voice: -1, rate: 1, until: 0 };
+    const s: Strip = { gain: this.ctx.createGain(), pan: this.ctx.createStereoPanner(), send: this.ctx.createGain(), bus: null, source: null, voice: -1, rate: 1, steady: false, until: 0 };
     s.gain.connect(s.pan);
     s.pan.connect(s.send).connect(this.echo);
     this.strips.push(s);

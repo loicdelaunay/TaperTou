@@ -71,9 +71,9 @@ export class Fx {
   private readonly motion = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)') ?? null;
 
   constructor(private readonly renderer: Renderer, public settings: Settings) {
-    this.words = new Words(this.bits, () => this.sheets, () => this.settings);
-    // Les chiffres passent devant les mots : un bruit peut cacher un décor, jamais une information.
+    // Les chiffres passent devant les mots, et les mots s'écartent d'eux : un bruit peut cacher un décor, jamais une information.
     this.numbers = new Numbers(this.bits.signs, () => this.sheets);
+    this.words = new Words(this.bits, () => this.sheets, () => this.settings, (x, y, half, tall) => this.numbers.clearance(x, y, half, tall));
     this.configure(settings);
   }
 

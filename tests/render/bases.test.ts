@@ -1,7 +1,10 @@
+import { Texture } from 'pixi.js';
 import { describe, expect, it } from 'vitest';
 import { AGES, createMatch, GATE_OFFSET, OUTPOST_RADIUS, RACE_IDS, spawnUnit, TURRET_TYPES, wallHpAt, type AgeId, type MatchConfig } from '../../src/sim/index';
 import { blobs, contentBounds, findCloth, floodDark, footprint, poleEdge, soften, thicken, type Raster } from '../../src/render/bases/analyse';
 import { barrelOf, plainSite, RIGHT_EDGE, SITES } from '../../src/render/bases/data';
+import { Bits } from '../../src/render/bases/bits';
+import { domeLevel } from '../../src/render/bases/dome';
 import { toScreen } from '../../src/render/bases/frame';
 import { Accordion, BANDS, foldAway, pop, Spring, springUp, toward, UNFOLD } from '../../src/render/bases/motion';
 import { eraOf, presence, teamColor } from '../../src/render/bases/outpost';
@@ -24,6 +27,20 @@ const raster = (w: number, h: number, rects: readonly (readonly [number, number,
   for (const [x, y, rw, rh, v] of rects) for (let j = y; j < y + rh; j++) for (let i = x; i < x + rw; i++) data.set([v, v, v, 255], (j * w + i) * 4);
   return { data, w, h };
 };
+
+describe('morceaux en vol', () => {
+  it('ne gardent jamais une image qu’on va détruire, même au repos dans la réserve', () => {
+    const bits = new Bits(8);
+    const [chip, other, scrap] = [new Texture(), new Texture(), new Texture()];
+    bits.add(chip, { x: 0, z: 100, life: 2 });
+    bits.add(other, { x: 0, z: 100, life: 2 });
+    bits.add(chip, { x: 0, z: 100, life: 0.1 });
+    // Le troisième a fini son vol, mais son image reste accrochée à lui jusqu'au prochain lancer.
+    bits.update(0.2);
+    bits.swap([chip], scrap, 0.7);
+    expect(bits.node.children.map((s) => (s as unknown as { texture: Texture }).texture)).toEqual([scrap, other, scrap]);
+  });
+});
 
 describe('relevés sur les images', () => {
   it('trouve le sol même si des poussières traînent en dessous', () => {
@@ -104,6 +121,19 @@ describe('relevés écrits à la main', () => {
       expect(tipZ).toBeGreaterThan(0);
       expect(tipZ).toBeLessThan(128);
     }
+  });
+});
+
+describe('dôme', () => {
+  it('couvre toute base sous un champ de force, puis suit son bouclier', () => {
+    const { base } = match().players[1]!;
+    expect(domeLevel(base)).toBe(0);
+    base.portal = { line: 0, field: true };
+    expect(domeLevel(base)).toBe(1);
+    delete base.portal;
+    base.maxShield = 400;
+    base.shield = 100;
+    expect(domeLevel(base)).toBe(0.25);
   });
 });
 

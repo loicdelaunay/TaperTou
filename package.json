@@ -39,7 +39,7 @@
     "dev": "vite",
     "typecheck": "tsc --noEmit -p .",
     "test": "vitest run",
-    "build": "vite build && node tools/build-main.mjs",
+    "build": "vite build && node tools/build-main.mjs && node tools/licences.mjs",
     "start": "npm run build && electron .",
     "dist": "npm run build && electron-builder --win --publish never",
     "dist:linux": "npm run build && electron-builder --linux dir --publish never",

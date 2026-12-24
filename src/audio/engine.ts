@@ -82,7 +82,7 @@ export class GameAudio implements AudioEngine {
   }
 
   music(scene: MusicScene): void {
-    if (scene.k !== 'battle') this.told = false;
+    if (scene.k !== 'battle' && scene.k !== 'boss') this.told = false;
     this.scene = scene;
     this.player?.play(scene);
   }

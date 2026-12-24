@@ -27,6 +27,9 @@ const SMOOTHING_MS = 200;
 /** Au-delà de ce retard, on rattrape au plus vite, par tranches assez courtes pour que l'image reste fluide. */
 const RUSH = 40;
 const RUSH_BUDGET_MS = 10;
+/** Quand l'image rame, ces dix millisecondes ne suffiraient pas : une machine lente prendrait du retard sans fin. */
+const RUSH_SHARE = 1 / 3;
+const RUSH_MAX_MS = 300;
 /** Sans appel à update() pendant ce temps, la session avance seule. */
 const IDLE_MS = 250;
 
@@ -72,6 +75,8 @@ export class LanSession implements GameSession {
   private starving = false;
   private loaded = false;
   private stopped = false;
+  /** Le salon a rouvert : plus rien n'arrivera, il reste à jouer les ticks déjà reçus. */
+  private closing = false;
   private last = -1;
   private calledAt = -1;
   /** Dernier avis encore valable, répété à qui s'abonne en retard. */
@@ -92,6 +97,10 @@ export class LanSession implements GameSession {
     return this.state.winner !== null;
   }
 
+  get host(): boolean {
+    return this.link.isHost;
+  }
+
   get active(): boolean {
     return !this.stopped;
   }
@@ -103,8 +112,9 @@ export class LanSession implements GameSession {
     this.last = Math.max(this.last, nowMs);
     this.calledAt = performance.now();
     if (this.stopped) return;
-    if (this.queue.length > RUSH) this.rush();
+    if (this.queue.length > RUSH) this.rush(dt);
     else this.play(dt);
+    if (this.closing) return this.conclude();
     if (!this.loaded && this.queue.length <= RUSH) {
       this.loaded = true;
       this.link.send({ t: 'loaded' });
@@ -120,7 +130,7 @@ export class LanSession implements GameSession {
 
   private play(dt: number): void {
     if (!this.primed) {
-      if (this.queue.length < DELAY) return;
+      if (this.queue.length < DELAY && !this.closing) return;
       this.primed = true;
       this.level = this.queue.length - this.acc;
     }
@@ -140,9 +150,9 @@ export class LanSession implements GameSession {
     this.alpha = this.acc;
   }
 
-  /** Gros retard : autant de ticks que possible en 10 ms, annoncés en une fois. */
-  private rush(): void {
-    const until = performance.now() + RUSH_BUDGET_MS;
+  /** Gros retard : autant de ticks que possible dans le temps accordé, annoncés en une fois. */
+  private rush(dt: number): void {
+    const until = performance.now() + Math.min(RUSH_MAX_MS, Math.max(RUSH_BUDGET_MS, dt * RUSH_SHARE));
     const lasting: SimEvent[] = [];
     let n = 0;
     do {
@@ -159,7 +169,7 @@ export class LanSession implements GameSession {
   private run(f: Frame): SimEvent[] {
     const events = step(this.state, f.cmds);
     const { tick } = this.state;
-    if (tick % HASH_EVERY === 0) {
+    if (tick % HASH_EVERY === 0 && !this.closing) {
       const hash = hashState(this.state);
       this.link.send(this.link.isHost ? { t: 'hash', tick, hash, out: this.idle() } : { t: 'hash', tick, hash });
     }
@@ -217,6 +227,17 @@ export class LanSession implements GameSession {
     for (const cb of [...this.notices]) cb(n);
   }
 
+  /**
+   * Le salon a rouvert : la partie est finie. Un joueur en retard (réseau qui tousse, PC figé) n'en a pas encore vu la fin,
+   * mais elle est dans les ticks déjà reçus : il les joue d'abord, sinon il resterait devant une scène immobile.
+   */
+  conclude(): void {
+    this.closing = true;
+    if (!this.over && this.queue.length > 0) return;
+    this.notify({ k: 'backToLobby' });
+    this.stop();
+  }
+
   /** Arrête de simuler, sans toucher à la connexion. L'état reste lisible, pour un instantané par exemple. */
   stop(): void {
     this.stopped = true;
@@ -238,7 +259,7 @@ export class LanSession implements GameSession {
   }
 
   send(cmd: PlayerCommand): void {
-    if (this.me >= 0) this.link.send({ t: 'cmd', cmd });
+    if (this.me >= 0 && !this.closing) this.link.send({ t: 'cmd', cmd });
   }
 
   chat(text: string, team: boolean): void {

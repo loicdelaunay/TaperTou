@@ -43,9 +43,13 @@ export function Modal({ title, children, onClose, class: cls = '', sheet = 'bull
   const [before] = useState(() => document.activeElement as HTMLElement | null);
   useBack(onClose);
   useEffect(() => {
-    if (!box.current?.contains(document.activeElement)) box.current?.focus();
+    // Ouverte d'elle-même pendant que le joueur écrit : l'Entrée ou l'espace de sa phrase ne doit pas presser un bouton.
+    if (before instanceof HTMLInputElement || !box.current?.contains(document.activeElement)) box.current?.focus();
     return () => {
-      if (before?.isConnected) before.focus({ preventScroll: true });
+      // Juste après le rendu : à cet instant, l'écran du dessous est peut-être encore inerte et refuserait la main.
+      setTimeout(() => {
+        if (before?.isConnected && document.activeElement === document.body) before.focus({ preventScroll: true });
+      });
     };
   }, []);
   return (
@@ -58,6 +62,19 @@ export function Modal({ title, children, onClose, class: cls = '', sheet = 'bull
         </Paper>
       </div>
     </div>
+  );
+}
+
+/** Quitter une partie en réseau se confirme, du salon comme de l'écran de fin : chez l'hôte, elle ferme pour tout le monde. */
+export function LeaveRoom({ host, onLeave, onStay }: { host: boolean; onLeave: () => void; onStay: () => void }): JSX.Element {
+  return (
+    <Modal title={tr(host ? 'lan.leave.host' : 'lan.leave')} class="m-petite" onClose={onStay}>
+      <p>{tr(host ? 'lan.leave.host.text' : 'lan.leave.text')}</p>
+      <div class="m-boutons">
+        <Btn sheet="baffe" autoFocus onClick={onLeave}>{tr(host ? 'lan.leave.host.yes' : 'lan.leave.yes')}</Btn>
+        <Btn sound="back" onClick={onStay}>{tr('leave.stay')}</Btn>
+      </div>
+    </Modal>
   );
 }
 
@@ -165,6 +182,10 @@ export function Field({ label, value, onType, onEnter, placeholder = '', max = 4
 }): JSX.Element {
   const id = useId();
   const ref = useFocus<HTMLInputElement>(autoFocus);
+  useEffect(() => {
+    // Le texte proposé d'office s'efface dès qu'on écrit le sien.
+    if (autoFocus) ref.current?.select();
+  }, []);
   return (
     <div class={`m-champ ${cls}`}>
       <label for={id} class={hideLabel ? 'm-cache' : ''}>{label}</label>

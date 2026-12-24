@@ -1,7 +1,7 @@
 import { effect } from '@preact/signals';
 import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { audio } from '../audio/index';
+import { audio, battleScene } from '../audio/index';
 import { createRenderer } from '../render/index';
 import type { BattleRenderer } from '../render/contracts';
 import { Hud } from '../ui/hud/index';
@@ -19,13 +19,6 @@ interface Props {
   onEnd(state: SimState): void;
   /** Le joueur quitte avant la fin. */
   onQuit(): void;
-}
-
-/** Musique : celle de l'âge du joueur local ; pour un spectateur, celle de l'âge le plus avancé. */
-function musicAge(s: SimState, me: number): SimState['players'][number]['age'] {
-  const mine = s.players[me];
-  if (mine?.alive) return mine.age;
-  return s.players.reduce<SimState['players'][number]['age']>((a, p) => (p.alive && p.controller.kind !== 'horde' && p.age > a ? p.age : a), 0);
 }
 
 /** Écran de bataille : assemble la partie, le rendu, le son et l'interface, puis fait tourner la boucle. */
@@ -53,15 +46,16 @@ export function MatchScreen({ session, onEnd, onQuit }: Props): JSX.Element {
       setView(r);
       undo.push(effect(() => r.setSettings(settings.value)));
 
-      let age = -1;
+      let playing = '';
       let over = false;
       const listen = (state: SimState, events: readonly SimEvent[]): void => {
         r.onTick(state, events);
         audio.onTick(state, events, session.me, r.camera.x, r.camera.span);
-        const now = musicAge(state, session.me);
-        if (now !== age && state.winner === null) {
-          age = now;
-          audio.music({ k: 'battle', age: now });
+        const scene = battleScene(state, session.me);
+        const tune = JSON.stringify(scene);
+        if (tune !== playing && state.winner === null) {
+          playing = tune;
+          audio.music(scene);
         }
         if (!over && state.winner !== null) {
           over = true;
