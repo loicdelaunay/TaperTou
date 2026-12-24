@@ -2,7 +2,7 @@ import type { ComponentChildren, JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { appVersion, profile, route } from '../../app/store';
 import type { LanGame } from '../../net/protocol';
-import { parseAddress } from '../../net/index';
+import { parseAddress, seatKept } from '../../net/index';
 import { RACE_IDS, type AgeId } from '../../sim/index';
 import { hash, uiSound } from '../kit/index';
 import { useBack } from './keys';
@@ -59,7 +59,10 @@ const Leftovers = (): JSX.Element => (
 
 /** Raison pour laquelle cette partie ne s'ouvre pas à nous, null si on peut entrer. */
 function joinable(g: LanGame): 'version' | 'started' | 'full' | null {
-  return g.version !== appVersion() ? 'version' : g.inGame ? 'started' : g.players >= g.max ? 'full' : null;
+  if (g.version !== appVersion()) return 'version';
+  // Commencée, mais avec nous : le jeu a planté ou s'est fermé, et notre place attend.
+  if (g.inGame) return seatKept(g.id) ? null : 'started';
+  return g.players >= g.max ? 'full' : null;
 }
 
 const MODES = { skirmish: 'home.skirmish', survival: 'home.survival', campaign: 'home.campaign' } as const;
@@ -69,7 +72,7 @@ function Poster({ g }: { g: LanGame }): JSX.Element {
   const address = `${g.address}:${g.port}`;
   const calling = dialing.value === address;
   const n = hash(g.id);
-  const why = no === 'version' ? tr('lan.poster.version', { v: g.version }) : no ? tr(`lan.poster.${no}`) : calling ? tr('lan.calling') : tr('lan.join');
+  const why = no === 'version' ? tr('lan.poster.version', { v: g.version }) : no ? tr(`lan.poster.${no}`) : tr(calling ? 'lan.calling' : g.inGame ? 'lan.poster.mine' : 'lan.join');
   return (
     <button
       type="button" class={`m-papier m-placard ${no ? 'perime' : ''}`} aria-disabled={no !== null || dialing.value !== null} style={{ rotate: `${(n % 5) - 2}deg` }}

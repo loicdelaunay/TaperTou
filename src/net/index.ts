@@ -11,7 +11,7 @@
  * Le serveur relais (server.ts) n'est pas exporté ici : il tourne dans le processus principal d'Electron, qui
  * l'importe directement (voir electron/lan.ts).
  */
-export { connectLan, LanError, parseAddress } from './client';
+export { connectLan, LanError, parseAddress, seatKept } from './client';
 export { LanSession } from './lan-session';
 export * from './lobby';
 export * from './protocol';

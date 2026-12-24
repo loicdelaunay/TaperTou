@@ -82,6 +82,8 @@ export interface RelayOptions {
   secret: string;
   /** Nom de la partie. */
   name: string;
+  /** Identifiant de la partie dans ses annonces : un joueur qui a planté y reconnaît la sienne. */
+  game?: string;
   clock?: Clock;
   /** Identifiants et jetons, impossibles à deviner. */
   newId?: () => string;
@@ -338,7 +340,7 @@ export class RelayServer {
   }
 
   private welcome(seat: Seat): void {
-    this.send(seat, { t: 'welcome', clientId: seat.id, token: seat.token, lobby: this.lobby! });
+    this.send(seat, { t: 'welcome', clientId: seat.id, token: seat.token, game: this.options.game ?? '', lobby: this.lobby! });
   }
 
   /** Retour d'un participant connu, que sa coupure ait été remarquée ou non. */

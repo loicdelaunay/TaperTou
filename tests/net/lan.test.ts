@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GameSession, LanConnection, SessionNotice } from '../../src/app/contracts';
 import { LocalSession } from '../../src/app/local-session';
-import { connectLan, parseAddress, type LanError } from '../../src/net/client';
+import { connectLan, parseAddress, seatKept, type LanError } from '../../src/net/client';
 import { LanSession, type Frame } from '../../src/net/lan-session';
 import { HASH_EVERY, type ClientMessage } from '../../src/net/protocol';
 import { RelayServer } from '../../src/net/server';
@@ -22,7 +22,7 @@ let net: VirtualNet;
 
 beforeEach(() => {
   vi.useFakeTimers();
-  relay = new RelayServer({ version: __APP_VERSION__, secret: SECRET, name: 'Test', newSeed: () => 7 });
+  relay = new RelayServer({ version: __APP_VERSION__, secret: SECRET, name: 'Test', game: 'partie-1', newSeed: () => 7 });
   net = new VirtualNet(() => relay);
 });
 afterEach(() => {
@@ -327,7 +327,7 @@ describe('survie à plusieurs', () => {
 });
 
 describe('reprise après un plantage', () => {
-  it('rend sa place au joueur qui rejoint la même adresse', async () => {
+  it('rend sa place au joueur, même si l’adresse de l’hôte a changé, et la liste des parties le sait', async () => {
     const store = new Map<string, string>();
     vi.stubGlobal('localStorage', {
       getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k),
@@ -339,7 +339,10 @@ describe('reprise après un plantage', () => {
     lea.hide();
     net.cut(lea.label);
     lea.conn.leave();
-    const again = await new Gamer('Lea').join();
+    // L'annonce de cette partie reste ouverte à Léa ; une autre partie commencée, non.
+    expect(seatKept('partie-1')).toBe(true);
+    expect(seatKept('partie-2')).toBe(false);
+    const again = await new Gamer('Lea-autre-reseau').join();
     await wait(2000);
     expect(again.session.me).toBe(me);
     expect(again.tick).toBeGreaterThan(90);
@@ -349,6 +352,7 @@ describe('reprise après un plantage', () => {
     host.conn.backToLobby!();
     await wait(100);
     expect(store.size).toBe(0);
+    expect(seatKept('partie-1')).toBe(false);
   });
 });
 

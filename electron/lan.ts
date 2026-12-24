@@ -240,7 +240,7 @@ export class LanHost {
 
   private constructor(private readonly options: HostOptions) {
     this.relay = new RelayServer({
-      version: options.version, secret: this.secret, name: options.name, onEnd: () => void this.close(), ...(options.clock && { clock: options.clock }),
+      version: options.version, secret: this.secret, name: options.name, game: this.id, onEnd: () => void this.close(), ...(options.clock && { clock: options.clock }),
     });
     this.http = createServer((_, res) => res.writeHead(426).end());
     // Une erreur de socket tardive ne doit pas fermer le jeu.

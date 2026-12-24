@@ -259,6 +259,7 @@ export const MENUS = {
   'lan.players.one': { fr: '{n} joueur sur {max}', en: '{n} player of {max}' },
   'lan.players.many': { fr: '{n} joueurs sur {max}', en: '{n} players of {max}' },
   'lan.poster.started': { fr: 'Déjà commencée', en: 'Already started' },
+  'lan.poster.mine': { fr: 'Reprendre ma place', en: 'Take my seat back' },
   'lan.poster.full': { fr: 'Complet', en: 'Full' },
   'lan.poster.version': { fr: 'Version {v}', en: 'Version {v}' },
   'lan.none': { fr: 'Aucune partie en vue', en: 'No game in sight' },

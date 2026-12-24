@@ -21,6 +21,8 @@ const HOME = DEV_URL ? new URL(DEV_URL).origin : ORIGIN;
  */
 const PERMISSIONS: ReadonlySet<string> = new Set(['local-network-access', 'local-network', 'loopback-network', 'clipboard-sanitized-write']);
 
+const SAVE_MS = 4000;
+
 let win: BrowserWindow | null = null;
 let host: LanHost | null = null;
 /** Ouvertures et fermetures passent une par une : un double clic ne doit pas laisser deux serveurs ouverts. */
@@ -63,6 +65,9 @@ async function start(): Promise<void> {
   // La page ne parle qu'au réseau local : un proxy d'entreprise ferait échouer ces connexions.
   await ses.setProxy({ mode: 'direct' });
   createWindow();
+  // Chromium peut garder une minute en mémoire ce que la page enregistre. Après un plantage, le joueur doit retrouver sa
+  // progression, ses réglages et sa place dans la partie en réseau.
+  setInterval(() => ses.flushStorageData(), SAVE_MS);
 }
 
 function createWindow(): void {

@@ -39,7 +39,8 @@ export const connectLan = (async (address: string, me: Identity, secret?: string
   const at = parseAddress(address);
   if (!at) throw new LanError('unreachable');
   const url = `ws://${at.host}:${at.port}`;
-  const c = new Connection(url, me, secret ?? (await hostSecret(at.host, at.port)) ?? recallSeat(url));
+  // Un hôte qui ne connaît pas notre ancien jeton l'ignore et nous reçoit comme un nouveau venu.
+  const c = new Connection(url, me, secret ?? (await hostSecret(at.host, at.port)) ?? recallSeat()?.token ?? null);
   await c.open();
   return c;
 }) satisfies ConnectLan;
@@ -51,22 +52,29 @@ async function hostSecret(host: string, port: number): Promise<string | null> {
 
 /* ───────────────────────── Place réservée ───────────────────────── */
 
-/** Gardée pendant une partie : si le jeu plante ou se ferme, rejoindre la même adresse rend sa place au joueur. */
+/**
+ * Gardée pendant une partie : si le jeu plante ou se ferme, rejoindre la même partie rend sa place au joueur. On retient
+ * la partie et non son adresse, qui change quand l'hôte est relié par plusieurs réseaux.
+ */
+interface SavedSeat { game: string; token: string; at: number }
 const SEAT_KEY = 'tapertou.lan';
 const SEAT_MS = 3 * 3600 * 1000;
 
-function recallSeat(url: string): string | null {
+function recallSeat(): SavedSeat | null {
   try {
-    const s = JSON.parse(globalThis.localStorage?.getItem(SEAT_KEY) ?? 'null') as { url: string; token: string; at: number } | null;
-    return s && s.url === url && Date.now() - s.at < SEAT_MS ? s.token : null;
+    const s = JSON.parse(globalThis.localStorage?.getItem(SEAT_KEY) ?? 'null') as SavedSeat | null;
+    return s && Date.now() - s.at < SEAT_MS ? s : null;
   } catch {
     return null;
   }
 }
 
-function saveSeat(seat: { url: string; token: string } | null): void {
+/** Cette partie commencée nous garde-t-elle une place ? */
+export const seatKept = (game: string): boolean => game !== '' && recallSeat()?.game === game;
+
+function saveSeat(seat: { game: string; token: string } | null): void {
   try {
-    if (seat) globalThis.localStorage?.setItem(SEAT_KEY, JSON.stringify({ ...seat, at: Date.now() }));
+    if (seat) globalThis.localStorage?.setItem(SEAT_KEY, JSON.stringify({ ...seat, at: Date.now() } satisfies SavedSeat));
     else globalThis.localStorage?.removeItem(SEAT_KEY);
   } catch {
     // Stockage indisponible ou plein : on perd seulement la reprise après un plantage.
@@ -90,6 +98,7 @@ class Connection implements LanConnection, SessionLink {
   clientId = '';
   lobby!: LobbyState;
   private ws: WebSocket | null = null;
+  private game = '';
   private session: LanSession | null = null;
   private ended = false;
   private verdict: [LanCloseReason, string?] | null = null;
@@ -143,6 +152,7 @@ class Connection implements LanConnection, SessionLink {
         clearTimeout(timer);
         this.clientId = m.clientId;
         this.token = m.token;
+        this.game = m.game;
         this.lobby = m.lobby;
         this.ws = ws;
         this.silence = 0;
@@ -280,7 +290,7 @@ class Connection implements LanConnection, SessionLink {
   private begin(s: LanSession): void {
     this.session?.stop();
     this.session = s;
-    if (!this.isHost) saveSeat({ url: this.url, token: this.token! });
+    if (!this.isHost) saveSeat({ game: this.game, token: this.token! });
     this.starts.emit(s);
   }
 

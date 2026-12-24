@@ -44,7 +44,7 @@ export type ClientMessage =
 export type RejectReason = 'version' | 'full' | 'started' | 'kicked' | 'closed' | 'protocol';
 
 export type ServerMessage =
-  | { t: 'welcome'; clientId: string; token: string; lobby: LobbyState }
+  | { t: 'welcome'; clientId: string; token: string; /** Celui de l'annonce (LanBeacon.id). */ game: string; lobby: LobbyState }
   | { t: 'reject'; reason: RejectReason; hostVersion: string }
   | { t: 'lobby'; lobby: LobbyState }
   | { t: 'start'; config: MatchConfig; me: number }
