@@ -1,5 +1,5 @@
 import { type Buf, SR, between, db, rngOf } from '../dsp/core';
-import { filt, loudness, reverb } from '../dsp/shaping';
+import { dcBlock, filt, loudness, reverb } from '../dsp/shaping';
 import { INSTRUMENTS } from './instruments';
 import { BAR, type Part, type Stem, type Theme } from './score';
 
@@ -99,6 +99,7 @@ export function* renderStem(theme: Theme, stem: Stem, seed: string): Generator<v
     }
   }
   yield;
+  for (const b of [l, r]) dcBlock(b, 12, Math.min(n, SR));
   level(l, r);
   return [l, r];
 }

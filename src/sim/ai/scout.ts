@@ -3,10 +3,11 @@ import { DAMAGE_TABLE, TICK_RATE } from '../constants';
 import { type Ctx, defOf, frontBase, touchable } from '../ctx';
 import { AGES } from '../data/ages';
 import { getUnit, unitFor } from '../data/index';
+import { TURRETS } from '../data/turrets';
 import { dirOf } from '../layout';
 import { buildWave, type Wave } from '../modes/waves';
 import { popCap } from '../queries';
-import { type Fighter, fighterOf, type Profile, profileOf, trade } from './value';
+import { type Fighter, fighterOf, type Profile, profileOf, trade, turretBite } from './value';
 
 export interface Foe {
   f: Fighter;
@@ -56,6 +57,8 @@ export interface Scout {
 /** Distance à la porte en dessous de laquelle un ennemi est une menace immédiate, et au-delà de laquelle on a le temps. */
 const NEAR = 500;
 const FAR = 1700;
+/** Durée d'un assaut sous le feu des tourelles, en secondes. */
+const ASSAULT = 16;
 /** L'IA oublie une composition en une minute environ. */
 const MEMORY = 60 * TICK_RATE;
 const SEEN = 'seen:';
@@ -138,7 +141,14 @@ export function scout(c: Ctx, p: PlayerState): Scout {
     ally += g.gold * k;
     guard += g.close * k;
   }
-  for (const t of home.base.sockets) if (t) guard += t.spent * 0.9;
+  for (const t of home.base.sockets) {
+    if (!t) continue;
+    // Une tourelle vaut ce qu'elle abattrait pendant l'assaut ; sans personne en vue, à peu près son prix.
+    let kills = 0;
+    const gun = TURRETS[t.type][t.age]!;
+    if (threat > 0) for (const g of theirs.values()) kills += (g.close / threat) * turretBite(gun, home.mods.turretDmg * home.mods.turretHaste, home.mods.turretPen, g.f.prof, crowd);
+    guard += threat > 0 ? Math.min(t.spent * 1.5, kills * ASSAULT + (t.type === 'control' ? t.spent * 0.4 : 0)) : t.spent * 0.7;
+  }
 
   const lane = target ? Math.max(1, Math.abs(target.base.gate - gate)) : s.width * 0.6;
   const contact = foeHead < 1e9 ? (allyHead > 0 ? (allyHead + foeHead) / 2 : foeHead) : allyHead;

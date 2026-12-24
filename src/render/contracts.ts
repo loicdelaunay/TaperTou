@@ -13,13 +13,21 @@ export const groundY = (y: number): number => GROUND_Y + y * DEPTH_SCALE;
 
 /** Vue d'une unité : possède sa propre animation, ne lit que l'état fourni. */
 export interface UnitView {
-  /** À placer dans le calque des unités ; l'origine est au sol, entre les pieds. */
+  /**
+   * À placer dans le calque des unités, en (x, groundY(y)) ; l'origine est au sol, entre les pieds.
+   * La vue ajoute elle-même la hauteur (u.z) et dessine l'ombre au sol : ne pas retrancher z.
+   */
   readonly root: Container;
+  /**
+   * Ombre au sol, si la vue la sépare de root : le moteur la place alors sous toutes les troupes, au même point que root.
+   * Sans elle, l'ombre d'une troupe assombrit les jambes de celle qui est derrière.
+   */
+  readonly shadow?: Container;
   /** Hauteur visible, pour placer barre de vie, étoiles et chiffres. */
   readonly height: number;
   /** Après chaque tick : l'unité a changé d'action, d'orientation, d'effets... */
   sync(u: Unit): void;
-  /** À chaque image. speed = vitesse réelle de déplacement à l'écran (px/s), pour caler la marche. */
+  /** À chaque image. dt en secondes ; speed = vitesse réelle de déplacement à l'écran (px-monde/s), pour caler la marche. */
   animate(dt: number, speed: number): void;
   /** Réaction visuelle à un coup reçu. force 0..1. */
   flinch(dir: 1 | -1, force: number, type: DamageType): void;
@@ -45,8 +53,14 @@ export interface FxLayer {
   /** Derrière les unités (décalcomanies, cercles au sol) et devant (étincelles, texte). */
   readonly back: Container;
   readonly front: Container;
+  /** Tenue quand les planches d'effets et les polices sont prêtes ; à attendre pendant le chargement. Avant, rien ne s'affiche. */
+  readonly ready?: Promise<void>;
   onEvents(state: SimState, events: readonly SimEvent[], view: FxHost): void;
-  update(dt: number): void;
+  /**
+   * À chaque image, après la mise en place des unités. dt en secondes ; alpha = avancement vers le prochain tick, 0..1
+   * (GameSession.alpha), pour que les projectiles touchent à l'image près. Sans lui, il est estimé.
+   */
+  update(dt: number, alpha?: number): void;
   setSettings(s: Settings): void;
   clear(): void;
 }
@@ -56,11 +70,20 @@ export interface FxHost {
   unitView(id: number): UnitView | null;
   /** Position monde lissée d'une unité, telle qu'affichée à cet instant. */
   unitPos(id: number): { x: number; y: number; z: number } | null;
+  /**
+   * Secousse de caméra, power 0..1 (0.15 gros coup, 0.4 explosion, 1 base détruite), atténuée si x est loin de l'image.
+   * Explosions, pouvoirs et bases : à demander par la couche d'effets. Le moteur s'occupe seul de flinch, hitstop, die
+   * et du petit à-coup de caméra des gros coups.
+   */
   shake(power: number, x: number): void;
   /** Ralenti général de l'image, 0..1, pendant ms (visuel seulement). */
   slowmo(factor: number, ms: number): void;
   flash(color: string, alpha: number, ms: number): void;
   playerColor(player: number): string;
+  /** Joueur local, -1 = spectateur : seules ses primes sont chiffrées. Absent, on montre celles de tout le monde. */
+  readonly me?: number;
+  /** Bouche d'une tourelle (BaseView.muzzle). Absent ou null : on part de la position du socle dans la simulation. */
+  turretMuzzle?(player: number, socket: number): { x: number; z: number } | null;
 }
 
 export type Pick =
@@ -77,8 +100,17 @@ export type Pick =
 export interface BaseView {
   readonly back: Container;
   readonly front: Container;
+  /**
+   * Pans du mur, un par rang de profondeur, déjà placés en (x, groundY(y)). Le moteur peut les glisser dans le calque des
+   * unités, triés par y comme elles : amis et ennemis passent alors vraiment devant et derrière. Sinon, ils restent dans
+   * back et front. La vue les anime et les détruit, où qu'ils soient.
+   */
+  readonly pieces?: readonly { readonly node: Container; readonly y: number }[];
+  /** Tenue quand les images sont prêtes ; à attendre pendant le chargement. Avant, la base n'est pas affichée. */
+  readonly ready?: Promise<void>;
   /** Après chaque tick. */
   sync(state: SimState, events: readonly SimEvent[]): void;
+  /** À chaque image. dt en secondes. */
   animate(dt: number): void;
   /** Bouche de la tourelle, en px-monde affichés (x, hauteur z). */
   muzzle(socket: number): { x: number; z: number };
@@ -89,7 +121,10 @@ export interface BaseView {
 
 export interface OutpostView {
   readonly root: Container;
+  /** Tenue quand les images sont prêtes ; à attendre pendant le chargement. */
+  readonly ready?: Promise<void>;
   sync(state: SimState, events: readonly SimEvent[]): void;
+  /** À chaque image. dt en secondes. */
   animate(dt: number): void;
   destroy(): void;
 }
@@ -112,14 +147,19 @@ export interface BattleRenderer {
   /** À chaque image affichée. */
   frame(dtMs: number, alpha: number): void;
   readonly camera: {
+    /** Abscisse monde au centre de l'image : on voit de x - span / 2 à x + span / 2. */
     x: number;
+    /** 1 = un px-monde par pixel sur un écran de 1080 px de haut. */
     zoom: number;
     /** Largeur visible en px-monde. */
     readonly span: number;
     moveTo(x: number, instant?: boolean): void;
+    /** Déplacement en px-monde (pour une souris : pixels * span / largeur de l'image). L'élan est géré ici. */
     pan(dx: number): void;
+    /** factor > 1 rapproche ; screenX = point fixe, en pixels CSS depuis le bord gauche de l'hôte. */
     zoomBy(factor: number, screenX: number): void;
   };
+  /** Coordonnées écran : pixels CSS depuis le coin haut gauche de l'hôte. */
   screenToWorld(sx: number, sy: number): { x: number; y: number };
   worldToScreen(x: number, y: number, z: number): { x: number; y: number };
   pick(sx: number, sy: number): Pick;
@@ -130,4 +170,9 @@ export interface BattleRenderer {
   resize(): void;
   destroy(): void;
   readonly units: UnitViewFactory;
+  /** Rideau : ouvert par défaut. Tenues quand le mouvement est fini. closeCurtain(true) le ferme d'un coup (avant le lever). */
+  openCurtain?(): Promise<void>;
+  closeCurtain?(instant?: boolean): Promise<void>;
+  /** Abscisse du combat principal, null quand tout est calme (touche « aller au combat »). */
+  readonly hotspot?: number | null;
 }

@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   AGES, OUTPOST_RADIUS, PACE, TRAP_OFFSET, TURRETS, WALL_OFFSET, socketPos, wallHpAt,
-  type AgeId, type PlayerState, type SimState, type TurretType, type Unit,
+  type AgeId, type PlayerState, type SimEvent, type SimState, type TurretType, type Unit,
 } from '../../src/sim/index';
 import { addEffect } from '../../src/sim/effects';
 import { strikeStruct, suddenDeathMul } from '../../src/sim/fight';
+import { finish } from '../../src/sim/step';
 import { BOW, arena, blow, ctx, def, dummy, learn, mean, mid, order, pick, place, run, until, waitFor } from './core-harness';
 
 const lost = (u: Unit): number => u.maxHp - u.hp;
@@ -204,6 +205,9 @@ describe('fin de partie', () => {
     expect(fall(s, 0)).toBe(0);
     expect(p.alive).toBe(true);
     expect(pick(run(s, 50), 'end')).toHaveLength(0);
+    const late: SimEvent[] = [];
+    finish(s, late, 1);
+    expect([s.winner, s.endTick, late.length]).toEqual([0, 1, 0]);
   });
 
   it('deux bases qui tombent au même tick : égalité', () => {

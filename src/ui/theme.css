@@ -227,3 +227,31 @@ h3 {
   color: var(--encre);
   font: 400 1rem/1 var(--titre);
 }
+
+/* ── Écran de bataille ── */
+.partie,
+.partie-scene {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+.partie-attente {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  gap: 1rem;
+  justify-items: center;
+  color: var(--bulle);
+  background: var(--encre);
+  font: 400 1.6rem/1.2 var(--titre);
+}
+.partie-attente .jauge {
+  width: 22rem;
+  --couleur: var(--recit);
+  border-color: var(--bulle);
+}
+.partie-attente p {
+  max-width: 40rem;
+  text-align: center;
+}

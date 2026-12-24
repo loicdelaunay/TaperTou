@@ -220,7 +220,7 @@ export class Mixer {
     p.setTargetAtTime(1, when + 0.11, 0.09);
   }
 
-  /** Densité de la mêlée, 0..1 : la foule perd ses graves et un peu de volume pour ne pas devenir un mur. */
+  /** Densité de la mêlée, 0..1 : la foule perd ses graves pour ne pas devenir un mur. */
   density(x: number): void {
     const f = 30 + 190 * x * x;
     if (Math.abs(f - this.cutAt) < 4) return;

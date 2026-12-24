@@ -1,6 +1,6 @@
-import { type Buf, type Pcm, type Rng, bell, between, clamp, drop, gain, glide, mix, points, reversed, scatter, silence, stack } from '../dsp/core';
+import { type Buf, type Pcm, type Rng, SR, bell, between, clamp, drop, gain, glide, mix, points, reversed, scatter, silence, stack } from '../dsp/core';
 import { crackle, fm, modes, noise, osc } from '../dsp/sources';
-import { drive, filt, perc, reverb, space, tremolo, unit } from '../dsp/shaping';
+import { drive, filt, perc, space, tremolo, unit, widen } from '../dsp/shaping';
 import { shout } from '../dsp/speech';
 import { INSTRUMENTS } from '../music/instruments';
 import { midiOf } from '../music/score';
@@ -26,20 +26,12 @@ function several(r: Rng, dur: number, n: number, make: () => Buf): Buf {
   const out = silence(dur);
   for (let i = 0; i < n; i++) {
     const b = make();
-    mix(out, b, dur - b.length / 44100 - (i ? between(r, 0, 0.22) : 0), 1 - 0.18 * i);
+    mix(out, b, dur - b.length / SR - (i ? between(r, 0, 0.22) : 0), 1 - 0.18 * i);
   }
   return out;
 }
 
-const wide = (b: Buf, tail: number, wet: number, t60: number): Pcm => {
-  const [l, r] = reverb(b, b.length / 44100 + tail, { t60, size: 1.9, damp: 3200, pre: 0.02 });
-  for (let i = 0; i < l.length; i++) {
-    const dry = b[i] ?? 0;
-    l[i] = dry + l[i]! * wet;
-    r[i] = dry + r[i]! * wet;
-  }
-  return [l, r];
-};
+const wide = (b: Buf, tail: number, wet: number, t60: number): Pcm => widen(b, tail, wet, { t60, size: 1.9, damp: 3200, pre: 0.02 });
 
 /* ───────────────────────── La frappe, âge par âge ───────────────────────── */
 

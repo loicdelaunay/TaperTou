@@ -43,8 +43,11 @@ export interface Talent {
   mason: number;
   /** Danger à partir duquel elle réagit (plus haut = plus tard). */
   alarm: number;
-  /** Pouvoirs : exigence sur la cible, erreur de visée en px, part de l'anticipation. */
-  power: { need: number; miss: number; lead: number; patience: number };
+  /**
+   * Pouvoirs : exigence sur la cible, erreur de visée en px, part de l'anticipation, secondes avant de se
+   * contenter d'une cible moyenne, et secondes avant de remarquer que le pouvoir est prêt.
+   */
+  power: { need: number; miss: number; lead: number; patience: number; nap: number };
   /** Aide ses alliés avec de l'or. */
   generous: boolean;
 }
@@ -53,22 +56,22 @@ export const TALENTS: Record<Difficulty, Talent> = {
   easy: {
     think: [60, 80], clicks: 1, counter: 0, cheap: 1, noise: 1, slip: 0.4, drawer: 0.35, horizon: 60, dawdle: 75, brawl: 3, wave: 0.4,
     saving: 30, feed: 1, mercy: 75, boredom: 25, composure: 0, caution: 0.35, mason: 120, alarm: 1.7,
-    power: { need: 1.1, miss: 150, lead: 0, patience: 45 }, generous: false,
+    power: { need: 0.6, miss: 190, lead: 0, patience: 30, nap: 45 }, generous: false,
   },
   normal: {
     think: [24, 34], clicks: 2, counter: 1.5, cheap: 0.2, noise: 0.4, slip: 0.12, drawer: 0.18, horizon: 150, dawdle: 12, brawl: 1.1, wave: 0.85,
     saving: 45, feed: 0.8, mercy: 20, boredom: 60, composure: 0.2, caution: 0.65, mason: 35, alarm: 1.15,
-    power: { need: 1, miss: 45, lead: 0.6, patience: 25 }, generous: true,
+    power: { need: 1, miss: 45, lead: 0.6, patience: 25, nap: 8 }, generous: true,
   },
   hard: {
-    think: [11, 16], clicks: 2, counter: 5, cheap: 0, noise: 0.06, slip: 0, drawer: 0, horizon: 260, dawdle: 0, brawl: 1, wave: 1,
-    saving: 75, feed: 0.55, mercy: 0, boredom: 70, composure: 0.85, caution: 1, mason: 18, alarm: 0.85,
-    power: { need: 1, miss: 8, lead: 1, patience: 30 }, generous: true,
+    think: [11, 16], clicks: 2, counter: 5, cheap: 0, noise: 0.06, slip: 0, drawer: 0, horizon: 340, dawdle: 0, brawl: 1, wave: 0.8,
+    saving: 75, feed: 1, mercy: 0, boredom: 70, composure: 0.85, caution: 1, mason: 18, alarm: 0.85,
+    power: { need: 1, miss: 8, lead: 1, patience: 30, nap: 0 }, generous: true,
   },
   brutal: {
-    think: [6, 9], clicks: 3, counter: 6, cheap: 0, noise: 0.03, slip: 0, drawer: 0, horizon: 270, dawdle: 0, brawl: 1, wave: 1.05,
-    saving: 80, feed: 0.55, mercy: 0, boredom: 70, composure: 0.85, caution: 1, mason: 15, alarm: 0.8,
-    power: { need: 0.95, miss: 0, lead: 1, patience: 30 }, generous: true,
+    think: [6, 9], clicks: 3, counter: 6, cheap: 0, noise: 0.03, slip: 0, drawer: 0, horizon: 350, dawdle: 0, brawl: 1, wave: 0.85,
+    saving: 80, feed: 1, mercy: 0, boredom: 70, composure: 0.85, caution: 1, mason: 15, alarm: 0.8,
+    power: { need: 0.95, miss: 0, lead: 1, patience: 30, nap: 0 }, generous: true,
   },
 };
 
@@ -93,19 +96,19 @@ export interface Temper {
 
 export const TEMPERS: Record<Personality, Temper> = {
   rusher: {
-    army: 1.4, grow: 0.8, def: 0.3, age: 0.9, wave: 5, nerve: 0.7, patience: 0.75, giant: 0.25,
-    taste: { melee: 1.15, fast: 1.35, special: 0.85, giant: 0.8 },
-    branch: { war: 1.5, defense: 0.4, economy: 0.7, race: 1.15 },
+    army: 1.35, grow: 0.95, def: 0.4, age: 1, wave: 6, nerve: 0.7, patience: 0.95, giant: 0.35,
+    taste: { melee: 1.1, fast: 1.3 },
+    branch: { war: 1.5, defense: 0.5, economy: 0.8, race: 1.15 },
   },
   turtle: {
-    army: 0.9, grow: 1, def: 1.5, age: 1, wave: 8.5, nerve: 1.15, patience: 1.05, giant: 0.7,
+    army: 0.95, grow: 1.05, def: 1.2, age: 1, wave: 7.5, nerve: 1.1, patience: 1.1, giant: 0.7,
     taste: { heavy: 1.2, ranged: 1.15, fast: 0.7, giant: 1.3 },
-    branch: { war: 0.9, defense: 1.7, economy: 1, race: 1 },
+    branch: { war: 0.9, defense: 1.5, economy: 1, race: 1 },
   },
   economist: {
-    army: 0.85, grow: 1.5, def: 0.6, age: 1.25, wave: 7, nerve: 1.05, patience: 1.3, giant: 0.45,
+    army: 0.9, grow: 1.4, def: 0.6, age: 1.2, wave: 7, nerve: 1.05, patience: 1.2, giant: 0.45,
     taste: { special: 1.15, heavy: 1.1 },
-    branch: { war: 0.85, defense: 0.7, economy: 1.8, race: 1 },
+    branch: { war: 0.9, defense: 0.7, economy: 1.6, race: 1 },
   },
   balanced: {
     army: 1, grow: 1.1, def: 0.65, age: 1, wave: 7, nerve: 0.9, patience: 1, giant: 0.45,

@@ -126,7 +126,7 @@ export const HUMANS: UnitDef[] = [
   unit({
     race: 'humans', age: 1, role: 'heavy',
     name: L('Médaillé de bronze', 'Bronze Medalist'),
-    flavor: L('Troisième aux jeux. Premier sur ton nez.', 'Third place at the games. First place on your nose.'),
+    flavor: L('Troisième aux jeux. Premier sur ton nez.', 'Lost the gold, lost the silver, found your jaw.'),
     weapon: { fx: 'fist', dmg: 0.7, range: 26, cooldown: 1, windup: 0.3, splash: 28 },
     crit: 0.12,
     skills: [{ id: 'bash', name: L('Crochet du podium', 'Podium Finish'), cd: 8, dmg: 1.7, stun: 0.9 }],
@@ -139,7 +139,7 @@ export const HUMANS: UnitDef[] = [
   unit({
     race: 'humans', age: 1, role: 'fast',
     name: L('Charivari', 'Cart Attack'),
-    flavor: L('Deux chevaux, douze casseroles, aucun permis.', 'Two horses, twelve saucepans, zero brakes.'),
+    flavor: L('Deux chevaux, douze casseroles, aucun permis.', 'Early symptoms include hoofbeats and saucepans.'),
     weapon: { fx: 'sword', dmg: 1, cooldown: 1, windup: 0.28 },
     tune: { hp: 1.16, speed: 1.05, radius: 1.2 },
     tags: ['mounted'],
@@ -190,7 +190,7 @@ export const HUMANS: UnitDef[] = [
   unit({
     race: 'humans', age: 2, role: 'melee',
     name: L('Deux-mains-gauches', 'All-Thumbs Swordsman'),
-    flavor: L('Manie l\'épée à deux mains. Dommage, ce sont deux mains gauches.', 'It takes two hands to swing it. He brought two left ones.'),
+    flavor: L('Manie l\'épée à deux mains. Dommage, ce sont deux mains gauches.', 'Owns a two-handed sword and very few fingers.'),
     armorType: 'mail',
     weapon: { fx: 'sword', dmg: 1.32, range: 32, cooldown: 1.3, windup: 0.42, knock: 55 },
     skills: [{ id: 'bleed', name: L('Coupe approximative', 'Uneven Cut'), dps: 0.12, dur: 4 }],
@@ -249,7 +249,7 @@ export const HUMANS: UnitDef[] = [
   unit({
     race: 'humans', age: 2, role: 'special',
     name: L('Docteur Sangsue', 'Doctor Leech'),
-    flavor: L('La saignée guérit tout, sauf l\'anémie.', 'Bloodletting cures everything except blood loss.'),
+    flavor: L('La saignée guérit tout, sauf l\'anémie.', 'Relax. The doctor gets very attached to his patients.'),
     weapon: { type: 'pierce', fx: 'dart', dmg: 0.92, cooldown: 1.5, windup: 0.42, projSpeed: 520 },
     tags: ['support'],
     skills: [
@@ -268,7 +268,7 @@ export const HUMANS: UnitDef[] = [
   unit({
     race: 'humans', age: 2, role: 'giant',
     name: L('Trébuchet express', 'Airmail Trebuchet'),
-    flavor: L('Livraison à domicile. Ne sonne jamais.', 'Same-day delivery. Never rings the bell.'),
+    flavor: L('Livraison à domicile. Ne sonne jamais.', 'Same-day delivery. Please stand clear of the doorstep.'),
     armorType: 'leather',
     weapon: {
       kind: 'lob', fx: 'boulder', dmg: 1.12, range: 580, minRange: 170, cooldown: 3.4, windup: 1, projSpeed: 430, splash: 82, knock: 260, structMul: 2.1,
@@ -303,7 +303,7 @@ export const HUMANS: UnitDef[] = [
   unit({
     race: 'humans', age: 3, role: 'ranged',
     name: L('Moustaquetaire', 'Mustacheteer'),
-    flavor: L('C\'est la moustache qui vise. Le mousquet ne fait que suivre.', 'The mustache does the aiming. The musket just follows.'),
+    flavor: L('C\'est la moustache qui vise. Le mousquet ne fait que suivre.', 'Two feet of mustache, two ounces of lead.'),
     weapon: { fx: 'musket', dmg: 1.6, pen: 1.3, range: 395, cooldown: 2.4, windup: 0.5, projSpeed: 950, knock: 32 },
     melee: { type: 'slash', fx: 'sword', dmg: 1.2 },
     skills: [{ id: 'smoke', name: L('Nuage de poudre', 'Powder Cloud'), cd: 15, radius: 115, dodge: 0.22, dur: 3 }],
@@ -316,7 +316,7 @@ export const HUMANS: UnitDef[] = [
   unit({
     race: 'humans', age: 3, role: 'heavy',
     name: L('Sapeur bien sapé', 'Dapper Sapper'),
-    flavor: L('Barbe taillée, gants blancs, mur par terre.', 'Trimmed beard, white gloves, no more wall.'),
+    flavor: L('Barbe taillée, gants blancs, mur par terre.', 'Brings down walls. Never brings down the dress code.'),
     weapon: { cooldown: 1.65, windup: 0.52, splash: 32, structMul: 1.8 },
     tune: { hp: 0.98, dmg: 0.97 },
     tags: ['siege'],
@@ -333,7 +333,7 @@ export const HUMANS: UnitDef[] = [
   unit({
     race: 'humans', age: 3, role: 'fast',
     name: L('Hussard débraillé', 'Half-Dressed Hussar'),
-    flavor: L('N\'a jamais retrouvé la deuxième manche de sa veste.', 'Still looking for the other sleeve of his jacket.'),
+    flavor: L('N\'a jamais retrouvé la deuxième manche de sa veste.', 'Left in a hurry. The other sleeve will catch up.'),
     weapon: { fx: 'sword', dmg: 0.96, range: 30, cooldown: 0.85, windup: 0.24 },
     tune: { hp: 1.2, speed: 1.1 },
     crit: 0.16, dodge: 0.14,
@@ -418,8 +418,8 @@ export const HUMANS: UnitDef[] = [
     race: 'humans', age: 4, role: 'heavy',
     name: L('Sergent Barbecue', 'Grill Sergeant'),
     flavor: L('Saignant, à point ou charbon ?', 'Rare, medium, or evacuated?'),
-    weapon: { kind: 'cone', type: 'energy', fx: 'flame', dmg: 0.34, range: 70, cooldown: 1, windup: 0.25, splash: 0, knock: 0 },
-    tune: { hp: 1.12 },
+    weapon: { kind: 'cone', type: 'energy', fx: 'flame', dmg: 0.42, range: 80, cooldown: 1, windup: 0.25, splash: 0, knock: 0 },
+    tune: { hp: 1.15 },
     skills: [{ id: 'cloud', name: L('Braises de saison', 'Hot Coals'), cd: 14, range: 160, radius: 72, dps: 0.4, dur: 4, effect: 'burn' }],
     technique: { id: 'deathblast', name: L('Bouteille de gaz', 'Propane Surprise'), radius: 110, dmg: 0.14, type: 'explosive' },
     look: {
@@ -493,7 +493,7 @@ export const HUMANS: UnitDef[] = [
     race: 'humans', age: 5, role: 'ranged',
     name: L('Railleur', 'Raillery Gunner'),
     flavor: L('Un trait d\'esprit, deux blessés.', 'One sharp remark, two casualties.'),
-        weapon: { fx: 'rail', dmg: 1.2, pen: 1.6, range: 480, cooldown: 2.6, windup: 0.55, projSpeed: 1700, pierce: 1, knock: 28 },
+    weapon: { type: 'energy', fx: 'rail', dmg: 1.05, pen: 1.5, range: 480, cooldown: 2.6, windup: 0.55, projSpeed: 1700, pierce: 1, knock: 28 },
     tune: { hp: 0.96, cost: 1.1 },
     crit: 0.06,
     skills: [{ id: 'mark', name: L('Moquerie ciblée', 'Targeted Mockery'), cd: 14, range: 480, amp: 0.15, dur: 4 }],
@@ -522,9 +522,9 @@ export const HUMANS: UnitDef[] = [
   unit({
     race: 'humans', age: 5, role: 'fast',
     name: L('Trottinerveux', 'Hoverkill'),
-    flavor: L('Interdit sur les trottoirs depuis trois siècles.', 'Banned from sidewalks for three centuries running.'),
+    flavor: L('Interdit sur les trottoirs depuis trois siècles.', 'Banned from every sidewalk in the solar system.'),
     armorType: 'shield',
-    weapon: { type: 'energy', fx: 'lightning', dmg: 0.95, range: 34, cooldown: 0.9, windup: 0.24 },
+    weapon: { type: 'pierce', fx: 'lightning', dmg: 0.95, range: 34, cooldown: 0.9, windup: 0.24 },
     tune: { hp: 0.98, speed: 1.12 },
     dodge: 0.18,
     tags: ['mounted'],
@@ -561,7 +561,7 @@ export const HUMANS: UnitDef[] = [
     weapon: { kind: 'beam', type: 'energy', fx: 'laser', dmg: 0.95, range: 360, cooldown: 2.3, windup: 0.7, splash: 75, knock: 160 },
     melee: { fx: 'stomp', dmg: 1.2, range: 44, cooldown: 1.9, windup: 0.6, splash: 76, knock: 200 },
     tune: { hp: 1.1, dmg: 1.08 },
-        skills: [
+    skills: [
       { id: 'barrage', name: L('Feu d\'artifice', 'Fireworks'), cd: 13, range: 430, count: 9, dmg: 0.26, radius: 70, fx: 'rocket' },
       { id: 'stomp', name: L('Pas feutré', 'Light Tread'), cd: 10, radius: 165, dmg: 0.7, stun: 0.9, knock: 260 },
     ],
@@ -580,12 +580,12 @@ export const HUMANS: UnitDef[] = [
     armorType: 'plate',
     weapon: { fx: 'sword', dmg: 1.05, range: 38, cooldown: 1.15, windup: 0.34, splash: 46, knock: 150 },
     skills: [
-      { id: 'warcry', name: L('Debout là-dedans !', 'Rise and Shine!'), cd: 14, radius: 240, dmg: 0.22, haste: 0.18, dur: 6 },
+      { id: 'warcry', name: L('Debout là-dedans !', 'Rise and Shine!'), cd: 15, radius: 240, dmg: 0.18, haste: 0.12, dur: 5.5 },
       {
         id: 'grenade', name: L('Et en plus, elle tire', 'It Also Shoots'),
-        cd: 8, range: 300, dmg: 1.5, radius: 90, type: 'explosive', fx: 'shell', effect: 'stun', dur: 0.6,
+        cd: 9, range: 300, dmg: 1.1, radius: 85, type: 'explosive', fx: 'shell', effect: 'stun', dur: 0.5,
       },
-      { id: 'summon', name: L('Qui m\'aime me suive !', 'Who\'s With Me?!'), cd: 18, unit: 'humans_militia', count: 3, max: 3, life: 20 },
+      { id: 'summon', name: L('Qui m\'aime me suive !', 'Who\'s With Me?!'), cd: 20, unit: 'humans_militia', count: 3, max: 3, life: 18 },
     ],
     technique: { id: 'laststand', name: L('Même pas mal !', 'Didn\'t Even Hurt!'), hp: 0.4 },
     look: {
@@ -602,6 +602,7 @@ export const HUMANS_SUMMONS: UnitDef[] = [
     name: L('Volontaire d\'office', 'Voluntold'),
     flavor: L('Il s\'est porté volontaire. Enfin, on l\'a porté.', 'He volunteered the moment we told him to.'),
     weapon: { type: 'pierce', fx: 'spear', range: 32 },
+    tune: { hp: 1.25 },
     look: {
       rig: 'biped', scale: 0.92,
       prompt: 'Reluctant skinny villager pushed into battle, cooking pot worn as a helmet, oversized patched shirt with a team-colored rag tied around the arm, wooden pitchfork held in both hands, shaking knees, wide nervous eyes, one shoe missing.',

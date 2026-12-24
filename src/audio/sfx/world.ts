@@ -1,6 +1,6 @@
 import { type Buf, type Pcm, type Rng, bell, between, clamp, drop, gain, glide, mix, points, reversed, scatter, silence, stack } from '../dsp/core';
 import { crackle, fm, modes, noise, osc } from '../dsp/sources';
-import { drive, filt, perc, reverb, space, tremolo, unit } from '../dsp/shaping';
+import { drive, filt, perc, space, tremolo, unit, widen } from '../dsp/shaping';
 import { shout } from '../dsp/speech';
 import { INSTRUMENTS, type InstrumentId } from '../music/instruments';
 import { midiOf } from '../music/score';
@@ -16,17 +16,8 @@ export function phrase(r: Rng, ins: InstrumentId, dur: number, notes: readonly (
   return out;
 }
 
-/** Élargit un son mono : le même son devant, sa salle sur les côtés. */
-function hall(b: Buf, tail: number, wet: number, t60: number, size = 1.7): Pcm {
-  const dur = b.length / 44100 + tail;
-  const [l, r] = reverb(b, dur, { t60, size, damp: 4200, pre: 0.02 });
-  for (let i = 0; i < l.length; i++) {
-    const dry = b[i] ?? 0;
-    l[i] = dry + l[i]! * wet;
-    r[i] = dry + r[i]! * wet;
-  }
-  return [l, r];
-}
+/** Grande salle, pour les annonces. */
+const hall = (b: Buf, tail: number, wet: number, t60: number, size = 1.7): Pcm => widen(b, tail, wet, { t60, size, damp: 4200, pre: 0.02 });
 
 /* ───────────────────────── Renforts ───────────────────────── */
 

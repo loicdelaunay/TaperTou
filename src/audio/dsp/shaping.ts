@@ -61,12 +61,20 @@ export function eq(b: Buf, freq: number, amount: number, q = 0.9): Buf {
   return b;
 }
 
-/** Passe-haut du premier ordre : retire la composante continue sans toucher au reste. */
-function dcBlock(b: Buf, freq = 16): Buf {
+/**
+ * Passe-haut du premier ordre : retire la composante continue sans toucher au reste. Pour une boucle,
+ * `lead` échantillons de sa fin servent d'élan au filtre, et la couture reste invisible.
+ */
+export function dcBlock(b: Buf, freq = 16, lead = 0): Buf {
   const k = Math.exp((-2 * Math.PI * freq) / SR);
+  const n = b.length;
   let x1 = 0;
   let y1 = 0;
-  for (let i = 0; i < b.length; i++) {
+  for (let i = n - lead; i < n; i++) {
+    y1 = b[i]! - x1 + k * y1;
+    x1 = b[i]!;
+  }
+  for (let i = 0; i < n; i++) {
     const x = b[i]!;
     y1 = x - x1 + k * y1;
     x1 = x;
@@ -147,14 +155,22 @@ export function echo(b: Buf, time: number, feedback: number, damp: number, repea
   return out;
 }
 
+export interface Room {
+  t60: number;
+  /** 0.3 = plaque, 1 = salle, 2 = canyon. */
+  size?: number;
+  damp?: number;
+  pre?: number;
+}
+
 const LINES = [1031, 1327, 1523, 1801, 2053, 2311, 2543, 2903];
 
 /**
  * Réverbération à huit lignes à retard bouclées par une matrice de Householder.
- * Rend le son MOUILLÉ seul, en stéréo, sur `dur` secondes. `size` 0.3 = plaque, 1 = salle, 2 = canyon.
+ * Rend le son MOUILLÉ seul, en stéréo, sur `dur` secondes.
  * Calcul par blocs plus courts que la plus courte des lignes : chaque ligne se lit alors d'une traite.
  */
-export function reverb(b: Buf, dur: number, o: { t60: number; size?: number; damp?: number; pre?: number }): [Buf, Buf] {
+export function reverb(b: Buf, dur: number, o: Room): [Buf, Buf] {
   const n = len(dur);
   const l = new Float32Array(n);
   const r = new Float32Array(n);
@@ -212,8 +228,19 @@ export function reverb(b: Buf, dur: number, o: { t60: number; size?: number; dam
   return [l, r];
 }
 
+/** Élargit un son mono : le son sec au centre, sa salle sur les côtés. `tail` = secondes ajoutées à la fin. */
+export function widen(b: Buf, tail: number, wet: number, o: Room): [Buf, Buf] {
+  const [l, r] = reverb(b, b.length / SR + tail, o);
+  for (let i = 0; i < l.length; i++) {
+    const dry = i < b.length ? b[i]! : 0;
+    l[i] = dry + l[i]! * wet;
+    r[i] = dry + r[i]! * wet;
+  }
+  return [l, r];
+}
+
 /** Queue de réverbération mono ajoutée au son ; rend un tampon allongé de `tail` secondes. */
-export function space(b: Buf, tail: number, wet: number, o: { t60: number; size?: number; damp?: number; pre?: number }): Buf {
+export function space(b: Buf, tail: number, wet: number, o: Room): Buf {
   const dur = b.length / SR + tail;
   const [l, r] = reverb(b, dur, o);
   for (let i = 0; i < l.length; i++) l[i] = (l[i]! + r[i]!) * wet * 0.7 + (i < b.length ? b[i]! : 0);

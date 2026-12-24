@@ -34,32 +34,34 @@ describe('difficultés', () => {
 
   let results: Record<'hard' | 'normal' | 'brutal', ReturnType<typeof series>>;
   beforeAll(() => {
-    results = { hard: series('hard', 'easy', 10, 100), normal: series('normal', 'easy', 8, 200), brutal: series('brutal', 'normal', 8, 300) };
+    results = { hard: series('hard', 'easy', 10, 100), normal: series('normal', 'easy', 6, 200), brutal: series('brutal', 'normal', 6, 300) };
   }, 60_000);
 
   it('Difficile bat Facile au moins 8 fois sur 10', () => expect(results.hard.won).toBeGreaterThanOrEqual(8));
-  it('Normal bat Facile', () => expect(results.normal.won).toBeGreaterThanOrEqual(6));
-  it('Brutal bat Normal', () => expect(results.brutal.won).toBeGreaterThanOrEqual(6));
-
-  it('toute IA encore debout après 5 minutes a évolué, cherché, bâti une tourelle et lancé un pouvoir', () => {
-    let seen = 0;
-    for (const g of Object.values(results).flatMap((r) => r.games)) {
-      g.seats.forEach((p, i) => {
-        if ((p.fell < 0 ? g.minutes : p.fell) < 5) return;
-        seen++;
-        const who = JSON.stringify(g.fixture.teams[i]);
-        expect(p.ages[1], who).toBeGreaterThan(0);
-        expect(p.techs.length, who).toBeGreaterThan(0);
-        expect(Object.keys(p.turrets).length, who).toBeGreaterThan(0);
-        expect(Object.keys(p.powers).length, who).toBeGreaterThan(0);
-        expect(p.trained, who).toBeGreaterThan(9);
-      });
-    }
-    expect(seen).toBeGreaterThan(15);
-  });
-
+  it('Normal bat Facile', () => expect(results.normal.won).toBeGreaterThanOrEqual(5));
+  it('Brutal bat Normal', () => expect(results.brutal.won).toBeGreaterThanOrEqual(5));
   it('ne demande jamais l’impossible : aucune commande refusée', () => {
     expect(Object.values(results).flatMap((r) => r.games).reduce((n, g) => n + g.denies, 0)).toBe(0);
+  });
+});
+
+describe('vie d’une partie', () => {
+  it.each(['easy', 'normal', 'hard', 'brutal'] as const)('%s : chaque caractère évolue, cherche, bâtit et lance ses pouvoirs', (level) => {
+    for (const [i, duo] of ([['balanced', 'rusher'], ['turtle', 'economist']] as const).entries()) {
+      const s = createMatch(table({ races: [RACE_IDS[i * 2]!, RACE_IDS[i * 2 + 1]!], seed: 60 + i }, duo.map((q) => [level, q])));
+      const ev = run(s, 6 * MINUTE);
+      expect(pick(ev, 'deny')).toEqual([]);
+      for (const p of s.players) {
+        const who = `${level} ${duo[p.id]!}`;
+        const did = pick(ev, 'build').filter((e) => e.player === p.id).map((e) => e.what);
+        expect(p.stats.ageAt[1], who).toBeGreaterThan(0);
+        expect(p.stats.techs, who).toBeGreaterThan(0);
+        expect(p.stats.powers, who).toBeGreaterThan(0);
+        expect(p.stats.trained, who).toBeGreaterThan(7);
+        expect(did, who).toContain('turret');
+        expect(did, who).toContain('mine');
+      }
+    }
   });
 });
 

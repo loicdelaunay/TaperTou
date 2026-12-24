@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "description": "Guerre d'escarmouche 2D en cell shading, de la préhistoire au futur. 1v1, 2v2, 3v3 en réseau local.",
   "author": "loicdelaunay",
-  "license": "MIT",
+  "license": "UNLICENSED",
   "private": true,
   "type": "module",
   "main": "dist/main/main.cjs",

@@ -1,6 +1,6 @@
 import { type Buf, type Pcm, type Rng, bell, between, clamp, drop, gain, glide, lerp, mix, pickOf, points, scatter, silence, stack } from '../dsp/core';
 import { crackle, fm, noise, osc } from '../dsp/sources';
-import { crush, drive, filt, perc, reverb, space, tremolo, unit } from '../dsp/shaping';
+import { crush, drive, filt, perc, space, tremolo, unit, widen } from '../dsp/shaping';
 import { shout } from '../dsp/speech';
 import { arc, bonelet, boom, bubble, clang, knock, pebble, rain, scrap, slap, sparkle, splinter, thump, tick, ting, whoosh } from './bricks';
 import { rubble } from './materials';
@@ -194,6 +194,8 @@ const fade = (r: Rng): Buf => {
 
 /* ───────────────────────── Effondrements ───────────────────────── */
 
+const CANYON = { size: 2, damp: 2600, pre: 0.03 };
+
 /** Descente de matériaux de plus en plus dense, choc final, poussière. */
 function collapse(r: Rng, dur: number, blows: number, metal: boolean): Buf {
   const out = silence(dur);
@@ -209,22 +211,11 @@ function collapse(r: Rng, dur: number, blows: number, metal: boolean): Buf {
   return mix(out, unit(gain(dust, points([0, 0], [0.1, 0.5], [dur * 0.45, 1], [dur, 0]))), 0, 0.4);
 }
 
-const wide = (b: Buf, tail: number, wet: number, t60: number): Pcm => {
-  const dur = b.length / 44100 + tail;
-  const [l, r] = reverb(b, dur, { t60, size: 2, damp: 2600, pre: 0.03 });
-  for (let i = 0; i < l.length; i++) {
-    const dry = b[i] ?? 0;
-    l[i] = dry + l[i]! * wet;
-    r[i] = dry + r[i]! * wet;
-  }
-  return [l, r];
-};
-
 const wallDown = (r: Rng): Pcm => {
   const out = silence(1.9);
   mix(out, boom(r, { size: 1.2, debris: pebble, tail: 0.3 }), 0, 0.75);
   mix(out, collapse(r, 1.8, 4, false), 0.05, 1);
-  return wide(drive(out, 1.5), 0.6, 0.35, 1.3);
+  return widen(drive(out, 1.5), 0.6, 0.35, { ...CANYON, t60: 1.3 });
 };
 
 /** Une base qui tombe : le plus gros son du jeu, en trois actes sur quatre secondes. */
@@ -234,13 +225,14 @@ const baseDown = (r: Rng): Pcm => {
   mix(out, boom(r, { size: 1.5, debris: splinter }), 0.34, 0.6);
   mix(out, boom(r, { size: 1.7, debris: pebble }), 0.62, 0.65);
   mix(out, collapse(r, 3.4, 8, true), 0.5, 1);
-  mix(out, boom(r, { size: 3, debris: rubbleMix, fire: 0.3 }), 1.55, 1);
+  mix(out, boom(r, { size: 3, debris: wreck, fire: 0.3 }), 1.55, 1);
   mix(out, perc(osc(2.4, drop(72, 27, 0.9)), 0.004, 2.2), 1.55, 0.9);
-  mix(out, toll3(r), 1.6, 0.18);
-  return wide(drive(out, 1.7), 1.2, 0.4, 2.4);
+  mix(out, girder(r), 1.6, 0.18);
+  return widen(drive(out, 1.7), 1.2, 0.4, { ...CANYON, t60: 2.4 });
 };
-const rubbleMix = (r: Rng): Buf => rubble(r, r() < 0.4);
-const toll3 = (r: Rng): Buf => mix(clang(r, 118, 1.8), clang(r, 176, 1.2), 0.02, 0.6);
+const wreck = (r: Rng): Buf => rubble(r, r() < 0.4);
+/** La dernière poutre qui touche le sol. */
+const girder = (r: Rng): Buf => mix(clang(r, 118, 1.8), clang(r, 176, 1.2), 0.02, 0.6);
 
 export type MomentId =
   | 'boom.small' | 'boom.medium' | 'boom.large' | 'slam.small' | 'slam.large'

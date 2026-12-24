@@ -1,0 +1,106 @@
+{
+ "tracks": [
+  {
+   "id": "age0",
+   "file": "age0.ogg",
+   "gain": 0.9,
+   "fade": 2
+  },
+  {
+   "id": "age0b",
+   "file": "age0b.ogg",
+   "gain": 0.9,
+   "fade": 2
+  },
+  {
+   "id": "age1",
+   "file": "age1.ogg",
+   "gain": 0.9,
+   "fade": 2
+  },
+  {
+   "id": "age1b",
+   "file": "age1b.ogg",
+   "gain": 0.9,
+   "fade": 2
+  },
+  {
+   "id": "age2",
+   "file": "age2.ogg",
+   "gain": 0.9,
+   "fade": 2
+  },
+  {
+   "id": "age2b",
+   "file": "age2b.ogg",
+   "gain": 0.9,
+   "fade": 2
+  },
+  {
+   "id": "age3",
+   "file": "age3.ogg",
+   "gain": 0.9,
+   "fade": 2
+  },
+  {
+   "id": "age3b",
+   "file": "age3b.ogg",
+   "gain": 0.9,
+   "fade": 2
+  },
+  {
+   "id": "age4",
+   "file": "age4.ogg",
+   "gain": 0.9,
+   "fade": 2
+  },
+  {
+   "id": "age4b",
+   "file": "age4b.ogg",
+   "gain": 0.9,
+   "fade": 2
+  },
+  {
+   "id": "age5",
+   "file": "age5.ogg",
+   "gain": 0.9,
+   "fade": 2
+  },
+  {
+   "id": "age5b",
+   "file": "age5b.ogg",
+   "gain": 0.9,
+   "fade": 2
+  },
+  {
+   "id": "boss",
+   "file": "boss.ogg",
+   "gain": 1.0,
+   "fade": 2
+  },
+  {
+   "id": "defeat",
+   "file": "defeat.ogg",
+   "gain": 0.9,
+   "fade": 1.5
+  },
+  {
+   "id": "lobby",
+   "file": "lobby.ogg",
+   "gain": 0.8,
+   "fade": 2
+  },
+  {
+   "id": "menu",
+   "file": "menu.ogg",
+   "gain": 0.95,
+   "fade": 2
+  },
+  {
+   "id": "victory",
+   "file": "victory.ogg",
+   "gain": 1.0,
+   "fade": 1.5
+  }
+ ]
+}

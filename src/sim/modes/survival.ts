@@ -5,7 +5,7 @@ import { getUnit } from '../data/index';
 import { addEffect } from '../effects';
 import { refreshPlayer } from '../state';
 import { finish } from '../step';
-import { MAX_ALIVE, emerge, stagger } from './portal';
+import { MAX_ALIVE, emerge, fallBack, stagger } from './portal';
 import { windfall } from './rules';
 import { BOSS_EVERY, type Wave, buildWave } from './waves';
 
@@ -19,9 +19,9 @@ import { BOSS_EVERY, type Wave, buildWave } from './waves';
  */
 
 /** Secondes de préparation avant la première vague, entre deux vagues, et après un boss. */
-export const FIRST_PREP = 30;
-const PREP = 16;
-const PREP_AFTER_BOSS = 24;
+export const FIRST_PREP = 35;
+const PREP = 20;
+const PREP_AFTER_BOSS = 28;
 /** Au-delà de ce délai sans nouvelle sortie, les traînards s'énervent : une vague finit toujours. */
 const RAGE_AFTER = 90 * TICK_RATE;
 
@@ -46,6 +46,7 @@ export function tickSurvival(c: Ctx): void {
     finish(s, c.ev, -1);
     return;
   }
+  fallBack(c);
   if (v.phase === 'prep') {
     if (--v.t <= 0) begin(c, v, horde);
     return;

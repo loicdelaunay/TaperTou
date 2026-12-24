@@ -12,7 +12,7 @@ export const REPTILES: UnitDef[] = [
   unit({
     race: 'reptiles', age: 0, role: 'melee',
     name: L('Croc-Mitaine', 'Boogeygator'),
-    flavor: L('Se cache sous ton lit. On n\'a pas encore inventé le lit.', 'Hides under your bed. Nobody has invented beds yet.'),
+    flavor: L('Se cache sous ton lit. On n\'a pas encore inventé le lit.', 'Check under your bed. Step one: invent the bed.'),
     weapon: { fx: 'claw', dmg: 0.96, cooldown: 0.95, windup: 0.28 },
     skills: [{ id: 'dread', name: L('Bouh !', 'Boo!'), radius: 85, weak: 0.12 }],
     technique: { id: 'bash', name: L('Mitaine dans la figure', 'Mitten to the Face'), cd: 9, dmg: 1.5, stun: 0.9 },
@@ -98,10 +98,10 @@ export const REPTILES: UnitDef[] = [
   unit({
     race: 'reptiles', age: 1, role: 'melee',
     name: L('Lézard martial', 'Tail-Kwon-Do Master'),
-    flavor: L('Ceinture noire. Tout le reste est vert.', 'Black belt. Green everything else.'),
+    flavor: L('Ceinture noire. Tout le reste est vert.', 'Two kicks, then the tail. Nobody expects the tail.'),
     weapon: { type: 'blunt', fx: 'whip', dmg: 0.88, range: 30, cooldown: 0.85, windup: 0.24, knock: 20 },
     dodge: 0.1,
-    skills: [{ id: 'cleave', name: L('Coup de queue retourné', 'Roundhouse Tail'), cd: 10, dmg: 0.8, radius: 60 }],
+    skills: [{ id: 'cleave', name: L('Coup de fouet retourné', 'Roundhouse Tail'), cd: 10, dmg: 0.8, radius: 60 }],
     technique: { id: 'leap', name: L('Coup de pied sauté', 'Flying Kick'), cd: 11, min: 60, max: 210, dmg: 1, radius: 34, stun: 0.4 },
     look: {
       rig: 'biped', scale: 1,
@@ -127,7 +127,7 @@ export const REPTILES: UnitDef[] = [
   unit({
     race: 'reptiles', age: 1, role: 'heavy',
     name: L('Croc-Mort', 'Underbiter'),
-    flavor: L('Il prend tes mesures avant. Question de politesse.', 'Takes your measurements first. Very professional.'),
+    flavor: L('Il prend tes mesures avant. Question de politesse.', 'Nine feet tall. He\'ll put you six feet under.'),
     weapon: { dmg: 1.02, cooldown: 1.7, windup: 0.55, splash: 36 },
     tune: { hp: 1.08 },
     skills: [{ id: 'execute', name: L('Mise en bière', 'Final Measurements'), cd: 9, threshold: 0.28 }],
@@ -140,9 +140,9 @@ export const REPTILES: UnitDef[] = [
   unit({
     race: 'reptiles', age: 1, role: 'fast',
     name: L('Basilic frais', 'Basil Risk'),
-    flavor: L('Court sur l\'eau. Se marie très bien avec la tomate.', 'Runs on water. Pairs well with tomatoes.'),
+    flavor: L('Court sur l\'eau. Se marie très bien avec la tomate.', 'Runs on water. High risk, great with mozzarella.'),
     weapon: { fx: 'claw', dmg: 1.04, cooldown: 0.9, windup: 0.24 },
-    tune: { hp: 1.06, speed: 1.18 },
+    tune: { hp: 1.12, speed: 1.18 },
     dodge: 0.12,
     tags: ['mounted'],
     skills: [{ id: 'net', name: L('Regard qui fige', 'Staring Contest'), cd: 10, range: 240, dur: 1.5 }],
@@ -190,7 +190,7 @@ export const REPTILES: UnitDef[] = [
   unit({
     race: 'reptiles', age: 2, role: 'melee',
     name: L('Lézard ménager', 'Panhandler'),
-    flavor: L('Batterie de cuisine complète : casque, plastron, baffe.', 'Full cookware set: helmet, chestplate, headache.'),
+    flavor: L('Batterie de cuisine complète : casque, plastron, baffe.', 'Doesn\'t want your change. Wants to change your face.'),
     armorType: 'mail',
     weapon: { type: 'blunt', fx: 'hammer', dmg: 1.05, cooldown: 1.1, windup: 0.32, knock: 55 },
     tune: { hp: 1.05 },
@@ -204,7 +204,7 @@ export const REPTILES: UnitDef[] = [
   unit({
     race: 'reptiles', age: 2, role: 'ranged',
     name: L('Arbalézard', 'Cross-Eyed Crossbow'),
-    flavor: L('Un œil sur toi, l\'autre sur ton voisin. Un carreau chacun.', 'One eye on you, one on your friend. A bolt for each.'),
+    flavor: L('Un œil sur toi, l\'autre sur ton voisin. Un carreau chacun.', 'He\'s aiming at you. Or behind you. Duck anyway.'),
     armorType: 'leather',
     weapon: { fx: 'bolt', dmg: 0.96, pen: 1.3, range: 355, cooldown: 1.7, windup: 0.45, projSpeed: 800 },
     melee: { type: 'pierce', fx: 'bite' },
@@ -223,7 +223,7 @@ export const REPTILES: UnitDef[] = [
     tune: { dmg: 0.96, armor: 1.1, speed: 0.88 },
     skills: [
       { id: 'thorns', name: L('Qui s\'y frotte…', 'Do Not Hug'), ratio: 0.15 },
-      { id: 'cleave', name: L('Balayette', 'Ankle Breaker'), cd: 10, dmg: 1.1, radius: 82 },
+      { id: 'cleave', name: L('Fauche-chevilles', 'Ankle Breaker'), cd: 10, dmg: 1.1, radius: 82 },
     ],
     technique: { id: 'laststand', name: L('Trop raide pour tomber', 'Too Stiff to Fall'), hp: 0.18 },
     look: {
@@ -248,7 +248,7 @@ export const REPTILES: UnitDef[] = [
   unit({
     race: 'reptiles', age: 2, role: 'special',
     name: L('Apothicobra', 'Apothecobra'),
-    flavor: L('Un flacon guérit, l\'autre non. Les étiquettes sont tombées.', 'One vial heals, one doesn\'t. The labels fell off.'),
+    flavor: L('Un flacon guérit, l\'autre non. Les étiquettes sont tombées.', 'Take two of these. Don\'t bother calling in the morning.'),
     weapon: { fx: 'acid', dmg: 0.95, range: 280, cooldown: 1.65, windup: 0.42, projSpeed: 500 },
     melee: { type: 'pierce', fx: 'bite' },
     tags: ['support'],
@@ -287,7 +287,7 @@ export const REPTILES: UnitDef[] = [
   unit({
     race: 'reptiles', age: 3, role: 'melee',
     name: L('Marin d\'eau douce', 'Freshwater Pirate'),
-    flavor: L('N\'a jamais vu la mer. Il la menace quand même.', 'Has never seen the sea. Threatens it anyway.'),
+    flavor: L('N\'a jamais vu la mer. Il la menace quand même.', 'The terror of all seven ponds.'),
     weapon: { fx: 'sword', dmg: 1, cooldown: 0.95, windup: 0.27, knock: 18 },
     tune: { hp: 1.08 },
     crit: 0.12,
@@ -301,7 +301,7 @@ export const REPTILES: UnitDef[] = [
   unit({
     race: 'reptiles', age: 3, role: 'ranged',
     name: L('Gavial au long cours', 'Sharpsnouter'),
-    flavor: L('Son mousquet tient sur son nez. Il reste même de la place.', 'Rests the musket on his nose. There\'s plenty of it.'),
+    flavor: L('Son mousquet tient sur son nez. Il reste même de la place.', 'His nose arrives first. The bullet comes right after.'),
     armorType: 'leather',
     weapon: { fx: 'musket', dmg: 1.16, pen: 1.5, range: 415, cooldown: 2.5, windup: 0.55, projSpeed: 1000, knock: 32 },
     melee: { type: 'pierce', fx: 'bite', dmg: 1.2 },
@@ -330,7 +330,7 @@ export const REPTILES: UnitDef[] = [
   unit({
     race: 'reptiles', age: 3, role: 'fast',
     name: L('Passager clandestin', 'Stowaway Chameleon'),
-    flavor: L('Personne ne l\'a vu monter à bord. Ni frapper.', 'Nobody saw him board. Or stab. Or leave.'),
+    flavor: L('Personne ne l\'a vu monter à bord. Ni frapper.', 'Not on the passenger list. Not on deck. Behind you.'),
     weapon: { fx: 'sword', dmg: 0.9, range: 24, cooldown: 0.8, windup: 0.2, knock: 20 },
     tune: { hp: 0.94, radius: 0.74 },
     crit: 0.22, dodge: 0.18,
@@ -344,7 +344,7 @@ export const REPTILES: UnitDef[] = [
   unit({
     race: 'reptiles', age: 3, role: 'special',
     name: L('Tord-boyaux', 'Bog Brewer'),
-    flavor: L('Son jus de marais décape les ponts et les moustaches.', 'His swamp juice strips paint, decks and mustaches.'),
+    flavor: L('Son jus de marais décape les ponts et les moustaches.', 'Notes of peat, frog and imminent regret.'),
     weapon: { kind: 'lob', fx: 'flame', dmg: 0.88, range: 290, cooldown: 1.9, windup: 0.5, projSpeed: 420, splash: 36, knock: 20 },
     skills: [{ id: 'cloud', name: L('Cocktail de marais', 'Swamp Cocktail'), cd: 11, range: 290, radius: 82, dps: 0.45, dur: 5, effect: 'burn' }],
     technique: { id: 'warcry', name: L('Tournée générale', 'Next Round\'s on Me'), cd: 14, radius: 180, dmg: 0.2, haste: 0.12, dur: 5 },
@@ -379,9 +379,10 @@ export const REPTILES: UnitDef[] = [
   unit({
     race: 'reptiles', age: 4, role: 'melee',
     name: L('Caïman discret', 'Caiman Get It'),
-    flavor: L('Camouflage, cagoule, et bottes qui couinent.', 'Camo, face paint, and very squeaky boots.'),
+    flavor: L('Camouflage, cagoule, et bottes qui couinent.', 'Nobody ever hears him coming, except everybody.'),
     armorType: 'mail',
     weapon: { fx: 'sword', dmg: 0.95, cooldown: 0.95, windup: 0.27 },
+    tune: { hp: 1.06 },
     crit: 0.14,
     skills: [{ id: 'smoke', name: L('Vous n\'avez rien vu', 'You Saw Nothing'), cd: 15, radius: 115, dodge: 0.22, dur: 3 }],
     technique: { id: 'execute', name: L('Travail discret', 'Quiet Work'), cd: 9, threshold: 0.25 },
@@ -402,7 +403,7 @@ export const REPTILES: UnitDef[] = [
       id: 'grenade', name: L('Installation éphémère', 'Pop-Up Exhibition'),
       cd: 16, range: 385, dmg: 0.75, radius: 62, type: 'explosive', fx: 'rocket', effect: 'stun', dur: 0.5,
     }],
-    technique: { id: 'barrage', name: L('Vernissage', 'Opening Night'), cd: 17, range: 400, count: 5, dmg: 0.4, radius: 48, fx: 'grenade' },
+    technique: { id: 'barrage', name: L('Vernissage', 'Opening Night'), cd: 17, range: 385, count: 5, dmg: 0.4, radius: 48, fx: 'grenade' },
     look: {
       rig: 'biped', scale: 0.98,
       prompt: 'Eccentric lizard demolition artist in a dramatic inspired pose, floppy team-colored beret and matching scarf, round sunglasses, camouflage jacket splattered with paint, grenade launcher shaped like a fat paint tube in both hands, belt of explosive bricks decorated with colorful brush strokes and blinking wires, paintbrush behind the ear, ringed tail.',
@@ -411,14 +412,14 @@ export const REPTILES: UnitDef[] = [
   unit({
     race: 'reptiles', age: 4, role: 'heavy',
     name: L('Alligatling', 'Alligatling'),
-    flavor: L('Six canons, quatre-vingts dents, zéro patience.', 'Six barrels, eighty teeth, no patience.'),
+    flavor: L('Six canons, quatre-vingts dents, zéro patience.', 'See you later? No. See you now, six hundred times a minute.'),
     weapon: {
-      kind: 'projectile', type: 'pierce', fx: 'bullet', dmg: 0.19, pen: 1.7, range: 190, cooldown: 1.5, windup: 0.4, projSpeed: 1100, burst: 6, burstDelay: 0.08,
+      kind: 'projectile', type: 'pierce', fx: 'bullet', dmg: 0.17, pen: 1.6, range: 190, cooldown: 1.5, windup: 0.4, projSpeed: 1100, burst: 6, burstDelay: 0.08,
       splash: 0, knock: 12,
     },
     melee: { type: 'pierce', fx: 'bite', dmg: 1.2, knock: 120 },
     tune: { hp: 1.08 },
-    skills: [{ id: 'volley', name: L('Arrosage automatique', 'Sprinkler System'), cd: 10, count: 12, dmg: 1 }],
+    skills: [{ id: 'volley', name: L('Arrosage automatique', 'Sprinkler System'), cd: 11, count: 10, dmg: 0.9 }],
     technique: { id: 'overcharge', name: L('Canons rougis', 'Red-Hot Barrels'), cd: 14, haste: 0.5, dmg: 0.1, dur: 4.5, self: 0.05 },
     look: {
       rig: 'brute', scale: 1.36,
@@ -428,12 +429,13 @@ export const REPTILES: UnitDef[] = [
   unit({
     race: 'reptiles', age: 4, role: 'fast',
     name: L('Vélo-Ciraptor', 'Pedalociraptor'),
-    flavor: L('Des mollets d\'acier et une sonnette. Crains la sonnette.', 'Calves of steel and a bell. Fear the bell.'),
+    flavor: L('Des mollets d\'acier et une sonnette. Crains la sonnette.', 'No engine, no brakes, no mercy at red lights.'),
     weapon: { fx: 'claw', dmg: 0.9, cooldown: 0.85, windup: 0.22 },
     tune: { hp: 0.92, speed: 1.15 },
     dodge: 0.15,
+    tags: ['mounted'],
     skills: [{ id: 'charge', name: L('Dérapage contrôlé', 'Power Slide'), cd: 7, min: 80, max: 255, speed: 560, dmg: 1.7, knock: 140 }],
-    technique: { id: 'frenzy', name: L('Meilleur mordeur', 'Final Sprint'), haste: 0.5, dur: 5 },
+    technique: { id: 'frenzy', name: L('Maillot du meilleur mordeur', 'Final Sprint'), haste: 0.5, dur: 5 },
     look: {
       rig: 'vehicle', scale: 1.3,
       prompt: 'Athletic feathered raptor pedaling furiously on a muddy military mountain bike, bulging calves, aerodynamic helmet with vents, team-colored cycling jersey with a number bib, big shiny bell on the handlebar, front claws reaching forward over the bars, tongue hanging out, tail stretched back for balance, determined racing eyes.',
@@ -478,8 +480,8 @@ export const REPTILES: UnitDef[] = [
     name: L('Lézard numérique', 'Megabyter'),
     flavor: L('Mis à jour chaque nuit. La mue est comprise.', 'His byte is much worse than his bark.'),
     armorType: 'shield',
-    weapon: { type: 'energy', fx: 'plasma', dmg: 0.88, cooldown: 0.9, windup: 0.26 },
-    tune: { hp: 0.94 },
+    weapon: { type: 'energy', fx: 'plasma', dmg: 0.94, cooldown: 0.9, windup: 0.26 },
+    tune: { hp: 1 },
     skills: [{ id: 'summon', name: L('Copier-coller', 'Copy-Paste'), cd: 12, unit: 'reptiles_hologram', count: 1, max: 4, life: 6 }],
     technique: { id: 'laststand', name: L('Sauvegarde automatique', 'Autosave'), hp: 0.35 },
     look: {
@@ -491,7 +493,7 @@ export const REPTILES: UnitDef[] = [
     race: 'reptiles', age: 5, role: 'ranged',
     name: L('Chef de rayon', 'Beam Counter'),
     flavor: L('Rayon plasma, au fond de l\'allée. Impossible de le rater.', 'One beam, two beams. Nobody stays for the third.'),
-        weapon: { kind: 'beam', type: 'energy', fx: 'laser', dmg: 0.54, range: 455, cooldown: 1.35, windup: 0.35 },
+    weapon: { kind: 'beam', type: 'energy', fx: 'laser', dmg: 0.54, range: 455, cooldown: 1.35, windup: 0.35 },
     tune: { cost: 1.1 },
     skills: [{ id: 'mark', name: L('Promo du jour', 'Clearance Sale'), cd: 13, range: 455, amp: 0.12, dur: 4 }],
     technique: { id: 'aimed', name: L('Liquidation totale', 'Everything Must Go'), cd: 15, dmg: 1, pen: 0.8 },
@@ -518,8 +520,8 @@ export const REPTILES: UnitDef[] = [
     name: L('Raptor à réaction', 'Jetrassic'),
     flavor: L('Réaction immédiate. Réflexion en option.', 'Sixty-six million years late, and in a hurry.'),
     armorType: 'shield',
-    weapon: { fx: 'claw', dmg: 0.92, cooldown: 0.85, windup: 0.22 },
-    tune: { hp: 1.06, speed: 1.1 },
+    weapon: { fx: 'claw', dmg: 0.96, cooldown: 0.85, windup: 0.22 },
+    tune: { hp: 1.12, speed: 1.1 },
     dodge: 0.14,
     skills: [{ id: 'leap', name: L('Frappe en piqué', 'Dive Bomb'), cd: 7, min: 80, max: 255, dmg: 1.5, radius: 72, stun: 0.35 }],
     technique: { id: 'cloud', name: L('Postcombustion', 'Afterburner'), cd: 9, range: 150, radius: 75, dps: 0.5, dur: 4, effect: 'burn' },
@@ -531,7 +533,7 @@ export const REPTILES: UnitDef[] = [
   unit({
     race: 'reptiles', age: 5, role: 'special',
     name: L('Caméléon quantique', 'Quantum Chameleon'),
-    flavor: L('Il est là et pas là. Surtout derrière toi.', 'Here and not here. Mostly behind you.'),
+    flavor: L('Il est là et pas là. Surtout derrière toi.', 'Look at it and it\'s gone. Look away and so are you.'),
     weapon: { fx: 'plasma', dmg: 0.95, range: 320, windup: 0.42, projSpeed: 640 },
     dodge: 0.12,
     skills: [
@@ -601,7 +603,7 @@ export const REPTILES_SUMMONS: UnitDef[] = [
   unit({
     id: 'reptiles_hologram', race: 'reptiles', age: 0, role: 'summon',
     name: L('Copie non conforme', 'Pirated Copy'),
-    flavor: L('L\'original tape plus fort. Celle-ci brille plus.', 'The original hits harder. This one glows.'),
+    flavor: L('L\'original tape plus fort. Celle-ci brille plus.', 'No refunds, no warranty, no bones.'),
     armorType: 'shield',
     weapon: { type: 'energy', fx: 'plasma' },
     tune: { hp: 0.75, dmg: 0.8 },

@@ -3,7 +3,7 @@ import { POP_CAP } from '../constants';
 import { type MissionFoe, getMission } from '../data/missions';
 
 /** Ce que pèse l'opposition face à 1, 2 ou 3 joueurs, dans les scénarios. */
-export const CROWD = [1, 1, 1.6, 2.2] as const;
+export const CROWD = [1, 1, 1.7, 2.4] as const;
 
 /**
  * En survie, la horde meurt par paquets : à plein tarif, ses primes doubleraient l'économie et l'évolution, et

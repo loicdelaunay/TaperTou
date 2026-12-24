@@ -9,7 +9,7 @@ import { castPower } from '../powers';
 import { unitCost } from '../queries';
 import { bringIn, refreshPlayer } from '../state';
 import { finish } from '../step';
-import { MAX_ALIVE, emerge, stagger } from './portal';
+import { MAX_ALIVE, emerge, fallBack, stagger } from './portal';
 import { CROWD, windfall } from './rules';
 
 /**
@@ -88,6 +88,7 @@ export function tickCampaign(c: Ctx): void {
     return;
   }
   tally(c, k);
+  fallBack(c);
   release(c, k);
   if (s.tick % EVERY !== 0) return;
   gauge(s, k, m);

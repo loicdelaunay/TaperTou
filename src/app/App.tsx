@@ -1,0 +1,110 @@
+import { effect } from '@preact/signals';
+import type { JSX } from 'preact';
+import { useEffect } from 'preact/hooks';
+import { audio } from '../audio/index';
+import { type MatchConfig, type SimState } from '../sim/index';
+import { hideTip, TipLayer, uiSound } from '../ui/kit/index';
+import { actions } from '../ui/menus/actions';
+import { Menus, UpdateBanner } from '../ui/menus/index';
+import { loadManifests } from './assets';
+import type { GameSession } from './contracts';
+import { LocalSession } from './local-session';
+import { MatchScreen } from './match';
+import { settleMatch } from './profile';
+import { patchSettings, profile, result, route, session, settings, update } from './store';
+
+function enter(s: GameSession): void {
+  hideTip();
+  result.value = null;
+  session.value = s;
+  route.value = { k: 'match' };
+}
+
+function finish(state: SimState): void {
+  const s = session.peek();
+  if (!s) return;
+  const settled = settleMatch(profile.peek(), state, s.me);
+  profile.value = settled.profile;
+  result.value = settled.result;
+  // En réseau, on reste dans le salon : l'hôte y ramène tout le monde après l'écran de fin.
+  s.leave();
+  session.value = null;
+  route.value = { k: 'end' };
+}
+
+function quit(): void {
+  session.peek()?.leave();
+  session.value = null;
+  route.value = { k: 'menu' };
+}
+
+Object.assign(actions, {
+  startMatch: (config: MatchConfig, me: number) => enter(new LocalSession(config, me)),
+  joinMatch: enter,
+});
+
+/** Réglages appliqués en continu à la page, au son et à la fenêtre. */
+function followSettings(): void {
+  uiSound.play = (id) => audio.ui(id);
+  effect(() => {
+    const s = settings.value;
+    audio.setSettings(s);
+    document.documentElement.lang = s.lang;
+    document.documentElement.style.setProperty('--ui', String(s.uiScale));
+  });
+  effect(() => {
+    const r = route.value.k;
+    if (r === 'menu' || r === 'profile' || r === 'options' || r === 'credits' || r === 'campaign') audio.music({ k: 'menu' });
+    else if (r === 'skirmish' || r === 'lobby' || r === 'browse' || r === 'survival') audio.music({ k: 'lobby' });
+    else if (r === 'end') audio.music({ k: result.value?.won === false ? 'defeat' : 'victory' });
+  });
+
+  const native = window.tapertou;
+  if (native) {
+    let asked: boolean | null = null;
+    effect(() => {
+      const on = settings.value.fullscreen;
+      if (on !== asked) native.window.setFullscreen(on);
+      asked = on;
+    });
+    // F11 et Alt+Entrée passent par Electron : la case des options doit suivre.
+    native.window.onFullscreen?.((on) => {
+      asked = on;
+      if (settings.peek().fullscreen !== on) patchSettings({ fullscreen: on });
+    });
+  }
+
+  // Les navigateurs exigent un geste avant le premier son ; Electron l'autorise dès le lancement.
+  const unlock = (): void => void audio.unlock();
+  if (native) unlock();
+  for (const e of ['pointerdown', 'keydown'] as const) window.addEventListener(e, unlock, { once: true });
+
+  // Hors bataille, personne d'autre ne fait avancer le mixeur.
+  window.setInterval(() => route.peek().k !== 'match' && audio.update(100), 100);
+}
+
+async function boot(): Promise<void> {
+  followSettings();
+  await Promise.all([loadManifests(), document.fonts?.ready]);
+  route.value = { k: 'menu' };
+  const info = await window.tapertou?.updater.check().catch(() => null);
+  if (info) update.value = { k: 'offer', info };
+}
+
+let booted = false;
+
+export function App(): JSX.Element {
+  useEffect(() => {
+    if (booted) return;
+    booted = true;
+    void boot();
+  }, []);
+  const s = session.value;
+  return (
+    <>
+      {route.value.k === 'match' && s ? <MatchScreen key={s.config.seed} session={s} onEnd={finish} onQuit={quit} /> : <Menus />}
+      <UpdateBanner />
+      <TipLayer />
+    </>
+  );
+}

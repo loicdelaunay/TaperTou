@@ -10,7 +10,15 @@
  */
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { list } from './catalog.mjs';
+import { list as others } from './catalog.mjs';
+import { ROSTER } from './roster.mjs';
+import { unitPrompt } from './unit-prompt.mjs';
+
+/** Tout ce qui peut passer en lot. Le dossier brut contient deux sous-dossiers : units et assets. */
+const list = [
+  ...others.map((x) => ({ ...x, dir: 'assets' })),
+  ...ROSTER.map((u) => ({ id: u.id, prompt: unitPrompt(u), aspect: '16:9', transparent: true, refs: [], dir: 'units' })),
+];
 
 const { GCP_PROJECT: project, GCP_BUCKET: bucket, GCP_TOKEN_FILE: tokenFile } = process.env;
 const MODEL = 'publishers/google/models/gemini-nano-banana-3';
@@ -42,10 +50,10 @@ const [action, a, b, c] = process.argv.slice(2);
 
 if (action === 'envoyer') {
   const re = new RegExp(b);
-  const todo = list.filter((x) => re.test(x.id) && !existsSync(`${a}/${x.id}.png`) && x.refs.every((r) => existsSync(`${a}/${r}.png`)));
+  const todo = list.filter((x) => re.test(x.id) && !existsSync(`${a}/${x.dir}/${x.id}.png`) && x.refs.every((r) => existsSync(`${a}/assets/${r}.png`)));
   if (!todo.length) throw new Error('Rien à envoyer');
   const lines = todo.map((x) => {
-    const parts = x.refs.map((r) => ({ inlineData: { mimeType: 'image/jpeg', data: small(`${a}/${r}.png`) } }));
+    const parts = x.refs.map((r) => ({ inlineData: { mimeType: 'image/jpeg', data: small(`${a}/assets/${r}.png`) } }));
     parts.push({ text: x.transparent ? greenPrompt(x.prompt) : x.prompt });
     return JSON.stringify({
       request: {
@@ -74,11 +82,14 @@ if (action === 'envoyer') {
     console.log(j.displayName, j.state, `ok ${s.successfulCount ?? 0}`, `ko ${s.failedCount ?? 0}`, `reste ${s.incompleteCount ?? '?'}`, j.createTime, j.endTime ?? '', j.error ? JSON.stringify(j.error) : '');
   }
 } else if (action === 'recuperer') {
-  mkdirSync(a, { recursive: true });
+  for (const d of ['units', 'assets']) mkdirSync(`${a}/${d}`, { recursive: true });
   const objs = (await (await call(`https://storage.googleapis.com/storage/v1/b/${bucket}/o?prefix=${encodeURIComponent(`${b}/sortie`)}&maxResults=1000`)).json()).items ?? [];
   // L'ordre des réponses n'est pas garanti : on retrouve chaque image grâce au texte de sa demande.
   const byPrompt = new Map(list.map((x) => [x.transparent ? greenPrompt(x.prompt) : x.prompt, x]));
   let n = 0;
+  // Demandes au texte identique, distinguées par leur image jointe : rangées à part par match_refs.py.
+  const twins = [];
+  const green = list.filter((x) => x.transparent).map((x) => `${a}/${x.dir}/${x.id}.png`).filter(existsSync);
   for (const o of objs.filter((x) => x.name.endsWith('.jsonl'))) {
     const text = await (await call(`https://storage.googleapis.com/storage/v1/b/${bucket}/o/${encodeURIComponent(o.name)}?alt=media`)).text();
     for (const line of text.split('\n').filter(Boolean)) {
@@ -90,15 +101,31 @@ if (action === 'envoyer') {
         console.log('SANS IMAGE', item?.id ?? '?', JSON.stringify(d.status ?? d.response?.candidates?.[0]?.finishReason ?? '').slice(0, 200));
         continue;
       }
-      const file = `${a}/${item.id}.png`;
+      if (item.refs.length) {
+        twins.push(line);
+        continue;
+      }
+      const file = `${a}/${item.dir}/${item.id}.png`;
       if (existsSync(file)) continue;
       writeFileSync(file, Buffer.from(img.inlineData.data, 'base64'));
-      if (item.transparent) execFileSync('python3', [new URL('./key.py', import.meta.url).pathname, file]);
+      if (item.transparent) green.push(file);
       appendFileSync(LEDGER, `${JSON.stringify({ at: new Date().toISOString(), kind: 'image-lot', id: item.id, model: 'gemini-nano-banana-3', usd: PRICE })}\n`);
       n += 1;
     }
   }
+  if (twins.length) {
+    const tmp = `${a}/jumelles.jsonl`;
+    writeFileSync(tmp, `${twins.join('\n')}\n`);
+    const made = execFileSync('python3', [new URL('./match_refs.py', import.meta.url).pathname, a, tmp, 'base_', 'ruin_']).toString().split('\n').filter(Boolean);
+    for (const f of made) {
+      green.push(f);
+      appendFileSync(LEDGER, `${JSON.stringify({ at: new Date().toISOString(), kind: 'image-lot', id: f.split('/').at(-1).slice(0, -4), model: 'gemini-nano-banana-3', usd: PRICE })}\n`);
+    }
+    n += made.length;
+  }
   console.log(`${n} images récupérées`);
+  // key.py ignore les images déjà détourées : une récupération interrompue se rattrape toute seule.
+  if (green.length) console.log(execFileSync('python3', [new URL('./key.py', import.meta.url).pathname, ...green]).toString().trim());
 } else {
   console.log('Actions : envoyer, etat, recuperer');
 }

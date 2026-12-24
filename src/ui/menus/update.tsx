@@ -1,0 +1,113 @@
+import type { JSX } from 'preact';
+import { computed, signal } from '@preact/signals';
+import { appVersion, profile, route, update } from '../../app/store';
+import type { UpdateInfo } from '../../app/contracts';
+import { Gauge } from '../kit/index';
+import { Btn, Paper } from './paper';
+import { num, tr } from './text';
+import { Modal } from './widgets';
+
+/** Mise à jour : rien ne se télécharge ni ne s'installe sans un oui du joueur, et « Plus tard » est toujours respecté. */
+
+export const RELEASES = 'https://github.com/loicdelaunay/TaperTou/releases';
+
+/** Annonce déjà écartée par le joueur (« offre 0.2.0 », « prête 0.2.0 »...). */
+const later = signal('');
+const key = (): string => (update.value.k === 'none' ? '' : `${update.value.k} ${update.value.info.version}`);
+/** On ne dérange jamais une partie, ni la toute première visite. */
+const quiet = computed(() => update.value.k === 'none' || route.value.k === 'match' || route.value.k === 'boot' || profile.value.name === '');
+/** Fenêtre de mise à jour ouverte : les menus deviennent inertes derrière elle. */
+export const updateOpen = computed(() => !quiet.value && update.value.k !== 'downloading' && later.value !== key());
+
+/** Rouvre l'annonce écartée, depuis la mention discrète du menu. */
+export const openUpdate = (): void => {
+  later.value = '';
+};
+const dismiss = (): void => {
+  later.value = key();
+};
+
+/** Demande s'il existe une version plus récente. false : non, hors ligne, ou jeu ouvert dans un navigateur. */
+export async function checkForUpdate(): Promise<boolean> {
+  if (update.value.k !== 'none') {
+    openUpdate();
+    return true;
+  }
+  const info = await window.tapertou?.updater.check().catch(() => null);
+  if (!info) return false;
+  update.value = { k: 'offer', info };
+  return true;
+}
+
+async function download(info: UpdateInfo): Promise<void> {
+  update.value = { k: 'downloading', info, percent: 0, mbPerSec: 0 };
+  try {
+    await window.tapertou!.updater.download(({ percent, mbPerSec }) => {
+      if (update.value.k === 'downloading') update.value = { k: 'downloading', info, percent, mbPerSec };
+    });
+    update.value = { k: 'ready', info };
+  } catch (e) {
+    update.value = { k: 'failed', info, message: (e as Error).message };
+  }
+}
+
+export function openLink(url: string): void {
+  if (window.tapertou) window.tapertou.openExternal(url);
+  else open(url, '_blank', 'noopener');
+}
+
+/** À monter une fois à la racine, après <Menus />. */
+export function UpdateBanner(): JSX.Element | null {
+  const u = update.value;
+  if (u.k === 'none' || quiet.value) return null;
+  if (u.k === 'downloading') return <Download info={u.info} percent={u.percent} speed={u.mbPerSec} />;
+  if (!updateOpen.value) return null;
+  const { version, notes, size } = u.info;
+  const wait = <Btn sound="back" onClick={dismiss}>{tr('update.later')}</Btn>;
+  return (
+    <div class="menus m-calque">
+      {u.k === 'offer' && (
+        <Modal key="offer" title={tr('update.offer', { v: version })} onClose={dismiss} class="m-maj">
+          <p>{tr('update.current', { v: appVersion() })} {size > 0 && tr('update.size', { n: num(size, 1) })}</p>
+          {notes && <div class="m-notes" tabIndex={0} role="region" aria-label={tr('update.notes')}>{notes}</div>}
+          <div class="m-boutons">
+            <Btn sheet="baffe" autoFocus onClick={() => void download(u.info)}>{tr('update.download')}</Btn>
+            {wait}
+          </div>
+        </Modal>
+      )}
+      {u.k === 'ready' && (
+        <Modal key="ready" title={tr('update.ready', { v: version })} onClose={dismiss} class="m-maj">
+          <p>{tr('update.ready.text')}</p>
+          <div class="m-boutons">
+            <Btn sheet="baffe" autoFocus onClick={() => window.tapertou?.updater.install()}>{tr('update.install')}</Btn>
+            {wait}
+          </div>
+        </Modal>
+      )}
+      {u.k === 'failed' && (
+        <Modal key="failed" title={tr('update.failed')} onClose={dismiss} class="m-maj">
+          <p>{u.message}</p>
+          <div class="m-boutons">
+            <Btn sheet="baffe" autoFocus onClick={() => void download(u.info)}>{tr('update.retry')}</Btn>
+            <Btn sheet="recit" onClick={() => openLink(RELEASES)}>{tr('update.github')}</Btn>
+            {wait}
+          </div>
+        </Modal>
+      )}
+    </div>
+  );
+}
+
+/** Bande discrète au bas de l'écran : on continue à préparer sa partie pendant le téléchargement. */
+function Download({ info, percent, speed }: { info: UpdateInfo; percent: number; speed: number }): JSX.Element {
+  return (
+    <div class="menus m-calque passe">
+      <Paper sheet="encre" seed={52} skew={4} class="m-telechargement">
+        <p role="status">{tr('update.downloading', { v: info.version })}</p>
+        <Gauge value={percent} max={100} color="var(--recit)" label={tr('update.downloading', { v: info.version })} />
+        <p class="m-chiffres">{num(percent)}{' '}%{speed > 0 && <span>{tr('update.speed', { n: num(speed, 1) })}</span>}</p>
+      </Paper>
+    </div>
+  );
+}

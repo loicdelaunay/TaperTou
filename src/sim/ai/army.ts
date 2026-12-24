@@ -120,6 +120,8 @@ function compose(m: Mind, options: Option[], budget: number, room: number, count
     let top = -1e9;
     for (const o of options) {
       if (o.cost > gold || o.pop > pop) continue;
+      // Un lourd tout seul n'est pas une vague.
+      if (wave.length === 0 && !isBig(o.role) && o.cost > budget * 0.7 && budget > m.gold * 2) continue;
       if (o.role === 'champion' && wave.includes(o)) continue;
       // Un géant à la fois, deux sur le tard ; davantage quand c'est la place qui manque et non l'or.
       if (o.role === 'giant' && have.giant > o.cost * (budget > m.gold * 40 ? 2.6 : m.p.age < 3 ? 0.6 : 1.4)) continue;
@@ -152,7 +154,7 @@ const marchOrder = (o: Option): number => o.f.prof.def.speed + (isBack(o.role) ?
 export function nextGoal(m: Mind): void {
   const { p, v, talent, temper } = m;
   const first = !v.waves;
-  let units = temper.wave * talent.wave * (first ? 0.6 : 1 + 0.06 * p.age) * (v.mood ?? 1) * randRange(m.s, 0.85, 1.2);
+  let units = temper.wave * talent.wave * (first ? 0.75 : 1 + 0.06 * p.age) * (v.mood ?? 1) * randRange(m.s, 0.85, 1.2);
   const options = appraise(m, false);
   let usual = 0.05;
   for (const o of options) if (!isBig(o.role)) usual = Math.max(usual, o.worth);

@@ -100,7 +100,7 @@ const MAPS = {
   },
   scrapyard: {
     sky: 'a rusty industrial sunset sky in mustard and brick paper, thick cardboard smoke, a broken moon, tiny satellites hanging from threads',
-    far: 'mountains of scrap, cranes, broken rockets and factory chimneys in faded brown and grey-blue paper',
+    far: 'mountains of scrap, cranes, broken rockets and factory chimneys in faded brown and grey-blue paper, only full round gears, no emblem and no symbol of any kind',
     mid: 'piles of car wrecks, washing machines, pipes, a crooked crane magnet, barrels, old robots half buried',
     ground: 'grey-brown metal and dirt ground with bolts, plates, tire tracks and oil stains',
     front: 'dark silhouettes of gears, pipes and tires',

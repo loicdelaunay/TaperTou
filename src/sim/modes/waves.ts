@@ -161,7 +161,7 @@ function ageCurve(config: MatchConfig, n: number): number {
  */
 function strength(n: number): number {
   let q = 3;
-  for (let k = 1; k < n; k++) q *= k < 5 ? 1.27 : k < 10 ? 1.36 : k < 15 ? 1.24 : k < 20 ? 1.14 : 1.09;
+  for (let k = 1; k < n; k++) q *= k < 5 ? 1.27 : k < 10 ? 1.36 : k < 15 ? 1.28 : k < 20 ? 1.15 : 1.075;
   return q;
 }
 
@@ -267,7 +267,7 @@ export function buildWave(config: MatchConfig, n: number, allies: number): Wave 
     const price = champion ? def.cost * AGES[age]!.costMul : def.cost;
     // Ses PV suivent la force de la vague, donc le nombre de joueurs.
     boss = {
-      def: def.id, level: Math.floor(level), hp: Math.max(0.8, Math.min(8, (0.65 * total) / price)), dmg: Math.min(1.5, 0.15 + 0.06 * n),
+      def: def.id, level: Math.floor(level), hp: Math.max(0.8, Math.min(8, (0.55 * total) / price)), dmg: Math.min(1.5, 0.15 + 0.06 * n),
       size: champion ? 1.45 : 1.25, taunt: champion ? BOSS[chief].champion : BOSS[chief].giant,
     };
   }

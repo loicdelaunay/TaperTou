@@ -1,51 +1,52 @@
 """Retire un fond vert uni (images générées par lots, sans transparence). Usage : key.py <image.png> [...]
 
-Le fond est trouvé par propagation depuis les bords, puis les trous fermés (entre deux jambes, dans une
-roue) sont retirés seulement s'ils sont d'un vert vraiment pur : les écailles vertes sont épargnées.
+Le fond est l'ensemble des zones vertes reliées au bord, plus les petits trous fermés (entre deux jambes, dans une
+roue) du même vert d'incrustation. Les écailles, la mousse et l'acide, d'un vert plus terne ou plus jaune, sont
+épargnés. La commande peut être relancée sans risque : une image déjà détourée ne perd que d'éventuels trous oubliés.
 """
+import os
 import sys
-from collections import deque
+from multiprocessing import Pool
 
 import numpy as np
-from PIL import Image, ImageFilter
+from PIL import Image
+from scipy import ndimage
 
 
-def key(path: str) -> None:
-    im = Image.open(path).convert("RGB")
-    a = np.asarray(im).astype(np.int16)
+def key(path: str) -> int:
+    if not os.path.exists(path):
+        return 0
+    im = Image.open(path)
+    old = np.asarray(im)[..., 3] if im.mode == "RGBA" else None
+    a = np.asarray(im.convert("RGB")).astype(np.int16)
     r, g, b = a[..., 0], a[..., 1], a[..., 2]
-    greenness = g - np.maximum(r, b)
-    loose = greenness > 70
-    h, w = loose.shape
-    seen = np.zeros((h, w), bool)
-    q = deque()
-    for x in range(w):
-        for y in (0, h - 1):
-            if loose[y, x] and not seen[y, x]:
-                seen[y, x] = True
-                q.append((y, x))
-    for y in range(h):
-        for x in (0, w - 1):
-            if loose[y, x] and not seen[y, x]:
-                seen[y, x] = True
-                q.append((y, x))
-    while q:
-        y, x = q.popleft()
-        for ny, nx in ((y + 1, x), (y - 1, x), (y, x + 1), (y, x - 1)):
-            if 0 <= ny < h and 0 <= nx < w and loose[ny, nx] and not seen[ny, nx]:
-                seen[ny, nx] = True
-                q.append((ny, nx))
-    pure = (greenness > 150) & (g > 200) & (r < 90) & (b < 90)
-    mask = seen | pure
-    alpha = Image.fromarray(np.where(mask, 0, 255).astype(np.uint8)).filter(ImageFilter.MinFilter(3)).filter(ImageFilter.GaussianBlur(0.8))
-    out = a.copy()
+    other = np.maximum(r, b)
+    green = g - other
+    seen = green > 70 if old is None else (green > 70) & (old > 60)
+    lab, n = ndimage.label(seen)
+    bg = np.zeros(lab.shape, bool)
+    if old is None:
+        edge = np.unique(np.concatenate([lab[0], lab[-1], lab[:, 0], lab[:, -1]]))
+        bg = np.isin(lab, edge[edge > 0])
+    if n:
+        idx = np.arange(1, n + 1)
+        mean = [ndimage.mean(c, lab, idx) for c in (green, r, b)]
+        size = ndimage.sum_labels(np.ones_like(lab), lab, idx)
+        small = a.shape[0] * a.shape[1] * 0.0016
+        bg |= np.isin(lab, idx[(mean[0] > 105) & (mean[1] < 82) & (mean[2] < 115) & (size > 5) & (size < small)])
+    if old is not None and not bg.any():
+        return 0
+    alpha = 1 - ndimage.gaussian_filter(ndimage.binary_dilation(bg, iterations=1).astype(np.float32), 0.7)
     # Le reflet vert sur les bords est ramené au niveau des autres couleurs.
-    near = np.asarray(Image.fromarray(np.where(mask, 255, 0).astype(np.uint8)).filter(ImageFilter.MaxFilter(7))) > 0
-    spill = near & (g > np.maximum(r, b))
-    out[..., 1] = np.where(spill, np.maximum(r, b), g)
-    rgba = np.dstack([np.clip(out, 0, 255).astype(np.uint8), np.asarray(alpha)])
-    Image.fromarray(rgba, "RGBA").save(path)
+    near = ndimage.binary_dilation(bg, iterations=4)
+    out = a.copy()
+    out[..., 1] = np.where(near & (g > other), other, g)
+    al = (alpha.clip(0, 1) * 255).astype(np.uint8)
+    rgba = np.dstack([out.clip(0, 255).astype(np.uint8), al if old is None else np.minimum(al, old)])
+    Image.fromarray(rgba, "RGBA").save(path, compress_level=1)
+    return 1
 
 
-for f in sys.argv[1:]:
-    key(f)
+if __name__ == "__main__":
+    with Pool(2) as pool:
+        print(sum(pool.imap_unordered(key, sys.argv[1:])), "images détourées")

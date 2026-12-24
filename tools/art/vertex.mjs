@@ -38,7 +38,7 @@ const headers = () => {
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function interact(version, body, tries = 5) {
+async function interact(version, body, tries = 16) {
   const project = process.env.GCP_PROJECT;
   if (!project) throw new Error('GCP_PROJECT manquant');
   const url = `${HOST}/${version}/projects/${project}/locations/global/interactions`;
@@ -57,7 +57,8 @@ async function interact(version, body, tries = 5) {
     last = `HTTP ${res.status} ${text.slice(0, 400)}`;
     if (res.status === 401) throw new Error('JETON_EXPIRE');
     if (![408, 429, 500, 502, 503, 504].includes(res.status)) break;
-    await sleep((res.status === 429 ? 9000 : 3000) * (i + 1) * (0.7 + Math.random() * 0.6));
+    // Le quota se recharge à la minute : on patiente entre 8 et 25 s, sans abandonner trop vite.
+    await sleep((res.status === 429 ? 8000 + Math.min(i, 5) * 2500 : 3000 * (i + 1)) * (0.7 + Math.random() * 0.6));
   }
   throw new Error(last);
 }

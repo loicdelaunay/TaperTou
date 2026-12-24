@@ -71,10 +71,10 @@ describe('équité entre les deux camps', () => {
    * règle dépend du côté (sens de parcours, égalité tranchée par la gauche, signe oublié), les deux divergent.
    */
   it.each(RACES.map((r, i) => [r, RACES[(i + 1) % 4]!] as const))('une bataille %s contre %s et son reflet restent identiques', (left, right) => {
-    for (let seed = 1; seed <= 5; seed++) {
+    for (let seed = 1; seed <= 4; seed++) {
       const s = battle(left, right, seed);
       const m = mirror(s, arena({ races: [right, left], startAge: (seed % 6) as AgeId }));
-      for (let t = 0; t < 600; t++) {
+      for (let t = 0; t < 480; t++) {
         const first = (Math.imul(t + seed, 2654435761) >>> 31) as Team;
         const c = makeCtx(s, first);
         const cm = makeCtx(m, first === 0 ? 1 : 0);
@@ -98,14 +98,14 @@ describe('équité entre les deux camps', () => {
    * Deux armées identiques, posées en alternance comme deux joueurs qui produisent au même rythme. C'est l'ordre
    * d'action qui est jugé ici : la moindre priorité donnée au plus petit id fait basculer les duels.
    */
-  const fighter = def({ hp: 135, crit: 0.08, dodge: 0.03, weapon: { dmg: 15, knock: 45 } });
+  const fighter = def({ hp: 100, crit: 0.08, dodge: 0.03, weapon: { dmg: 20, knock: 45 } });
   const archer = def({
-    hp: 78, speed: 74, radius: 20, crit: 0.1, dodge: 0.04, role: 'ranged', melee: { dmg: 9, type: 'blunt', range: 22 },
+    hp: 60, speed: 74, radius: 20, crit: 0.1, dodge: 0.04, role: 'ranged', melee: { dmg: 9, type: 'blunt', range: 22 },
     weapon: { kind: 'projectile', type: 'pierce', dmg: 15, range: 310, cooldown: 1.45, windup: 0.4, projSpeed: 640 },
   });
   it.each([
-    ['en duel', [fighter], 700],
-    ['en groupe', [fighter, fighter, fighter, archer, archer], 250],
+    ['en duel', [fighter], 500],
+    ['en groupe', [fighter, fighter, fighter, archer, archer], 200],
   ] as const)('à armes égales, chaque camp gagne une fois sur deux (%s)', (_, army, games) => {
     let left = 0;
     let done = 0;

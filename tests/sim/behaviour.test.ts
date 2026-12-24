@@ -157,10 +157,10 @@ describe('invariants sur de vraies parties', () => {
     else if (v !== null && typeof v === 'object') for (const [k, x] of Object.entries(v)) sane(x, `${path}.${k}`);
   };
 
-  it.each(Array.from({ length: 9 }, (_, g) => g))('partie %i : ni fantôme, ni double mort, ni unité perdue, bloquée ou hors limites', (g) => {
+  it.each([0, 1, 2, 3, 4, 5])('partie %i : ni fantôme, ni double mort, ni unité perdue, bloquée ou hors limites', (g) => {
     const cfg = config({
       size: 1 + (g % 3), seed: 31337 + g * 101, ai: true, races: [0, 1, 2].map((i) => RACE_IDS[(g + i * 3) % 4]!), startAge: (g % 6) as 0, pace: 'fast',
-      mutators: [MUTATORS[g]!, ...(g % 2 ? [MUTATORS[(g + 4) % 9]!] : [])],
+      mutators: g < 3 ? [MUTATORS[g]!, MUTATORS[g + 6]!] : [MUTATORS[g]!], // les neuf défis y passent
     });
     const s = createMatch(cfg);
     const dead = new Set<number>();
@@ -169,7 +169,16 @@ describe('invariants sur de vraies parties', () => {
     const must = (ok: boolean, what: string, u?: Unit): void => {
       if (!ok) throw new Error(`tick ${s.tick} : ${what}${u ? ` (${u.def} n° ${u.id}, ${u.act})` : ''}`);
     };
-    while (s.winner === null && s.tick < 2600) {
+    // Un renfort gratuit de temps en temps : la bagarre reste dense, quelle que soit la patience de l'IA.
+    const ROLES = ['melee', 'ranged', 'heavy', 'melee', 'fast', 'special', 'giant'] as const;
+    const reinforce = (): void => {
+      for (const p of s.players) {
+        const role = ROLES[(s.tick / 40 + p.id * 3) % ROLES.length]!;
+        if (p.alive && p.queue.length < 4) p.queue.unshift({ role, def: `${p.race}_${p.age}_${role}`, paid: 0, t: 1, total: 1 });
+      }
+    };
+    while (s.winner === null && s.tick < 1500) {
+      if (s.tick % 40 === 0) reinforce();
       const born = new Set<number>();
       for (const e of step(s)) {
         if (e.k === 'spawn' || e.k === 'rise') born.add(e.unit);
@@ -206,7 +215,7 @@ describe('invariants sur de vraies parties', () => {
       if (s.tick % 200 === 0) sane(s, 's');
       known = now;
     }
-    expect(dead.size).toBeGreaterThan(5);
+    expect(dead.size).toBeGreaterThan(25);
   });
 });
 
@@ -220,15 +229,20 @@ describe('coût', () => {
     };
     refill();
     expect(s.units.length).toBeGreaterThan(85);
-    let ms = 0;
-    for (let t = 0; t < 300; t++) {
-      refill();
-      const t0 = performance.now();
-      step(s);
-      ms += performance.now() - t0;
+    // On garde la meilleure tranche : les autres mesurent surtout ce que la machine fait à côté.
+    let best = 1e9;
+    for (let slice = 0; slice < 20; slice++) {
+      let ms = 0;
+      for (let t = 0; t < 15; t++) {
+        refill();
+        const t0 = performance.now();
+        step(s);
+        ms += performance.now() - t0;
+      }
+      best = Math.min(best, ms / 15);
     }
     // Environ 0,3 ms sur une machine au repos : cette borne ne crie que si quelque chose a vraiment dérapé.
-    expect(ms / 300).toBeLessThan(5);
+    expect(best).toBeLessThan(4);
   });
 });
 

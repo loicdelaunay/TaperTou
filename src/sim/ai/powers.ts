@@ -45,7 +45,8 @@ export function usePowers(m: Mind): void {
     }
     const since = (v[`idle${slot}`] ??= s.tick);
     // L'exigence baisse avec l'attente : mieux vaut un coup correct maintenant qu'un coup parfait jamais.
-    const waited = (s.tick - since) / TICK_RATE;
+    const waited = (s.tick - since) / TICK_RATE - talent.power.nap;
+    if (waited < 0) continue;
     const calm = 1.35 - 0.7 * Math.min(1, waited / talent.power.patience);
     const need = WORTHY * talent.power.need * calm * (m.sc.danger > 1 ? 0.65 : 1);
     const def = POWERS[p.race][slot];

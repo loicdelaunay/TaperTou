@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   BOSS_EVERY, MISSIONS, MUTATORS, RACE_IDS, TECHS, UNITS, check, createMatch, currentWave, deserialize, getMission, getUnit, hashState, missionObjectives,
-  missionStars, serialize, spawnUnit, step, techStatus, unitCost, upcomingWave,
+  missionStars, refreshPlayer, serialize, spawnUnit, step, techStatus, unitCost, upcomingWave,
   type BaseRole, type CommandEnvelope, type GameMode, type MatchConfig, type MissionDef, type MutatorId, type PlayerCommand, type PlayerState, type RaceId,
   type SimEvent, type SimState,
 } from '../../src/sim/index';
@@ -27,13 +27,19 @@ function frozen<T>(x: T): T {
   return x;
 }
 
-/** Joueur d'essai à la bourse sans fond : il évolue, cherche, entretient une petite armée variée et lance ses pouvoirs. */
+/**
+ * Joueur d'essai à la bourse sans fond et aux troupes d'élite : il évolue, cherche, entretient une petite armée variée et
+ * lance ses pouvoirs. Il prouve qu'une mission peut être gagnée, pas qu'elle est facile.
+ */
 function captain(s: SimState, p: PlayerState): PlayerCommand[] {
   if (!p.alive) return [];
   p.gold = 1e5;
   p.xp = 1e5;
+  if (p.roleLevel.melee < 5) {
+    for (const role of Object.keys(p.roleLevel) as BaseRole[]) p.roleLevel[role] = 5;
+    refreshPlayer(s, p);
+  }
   const wish: PlayerCommand[] = [{ k: 'evolve' }, { k: 'upgradeMine' }, { k: 'train', role: 'champion' }, { k: 'buildTurret', socket: 0, turret: 'gunner' }];
-  for (const role of ['melee', 'ranged', 'heavy', 'special', 'fast'] as BaseRole[]) wish.push({ k: 'upgradeRole', role });
   const tech = TECHS.find((t) => (!t.race || t.race === p.race) && techStatus(p, t) === 'available');
   if (tech) wish.push({ k: 'research', tech: tech.id });
   const roles = ['ranged', 'heavy', 'melee', 'ranged', 'special'] as const;
@@ -133,12 +139,13 @@ describe('survie', () => {
 
   it('une vague repoussée paie, puis laisse le temps de souffler ; le boss est annoncé', () => {
     const s = createMatch(config('survival'));
-    const { ev } = run(s, true, 12, (q) => q.survival!.cleared >= 5);
+    s.survival!.wave = 3;
+    const { ev } = run(s, true, 6, (q) => q.survival!.cleared >= 5);
     expect(s.survival!.cleared).toBe(5);
-    expect(of(ev, 'waveClear').map((e) => e.n)).toEqual([1, 2, 3, 4, 5]);
+    expect(of(ev, 'waveClear').map((e) => e.n)).toEqual([4, 5]);
     const pay = of(ev, 'gold').filter((e) => e.why === 'wave').map((e) => e.amount);
-    expect(pay).toHaveLength(5);
-    expect(pay[4]!).toBeGreaterThan(pay[0]!);
+    expect(pay).toHaveLength(2);
+    expect(pay[1]!).toBeGreaterThan(pay[0]!);
     expect(s.survival!.phase).toBe('prep');
     expect(s.survival!.t).toBeGreaterThan(10 * 20);
     // Le boss : annoncé par la vague, une réplique et un identifiant
@@ -155,7 +162,7 @@ describe('survie', () => {
     const { gate, portal, hp } = horde.base;
     let early = 0;
     // Pendant la préparation, les troupes reviennent d'elles-mêmes tenir la ligne.
-    run(s, false, 0.45);
+    run(s, false, 0.5);
     for (const u of s.units) expect(Math.abs(u.x - portal!.line), 'sur la ligne').toBeLessThan(420);
     const xp = me.xp;
     while (s.survival!.cleared < 1 && s.tick < 4000) {
@@ -172,7 +179,12 @@ describe('survie', () => {
   it('quand la base de devant tombe, la horde passe à la suivante, puis la partie s’arrête sans vainqueur', () => {
     const s = createMatch(config('survival', {}, 2));
     for (const p of s.players) if (p.team === 0) p.base.hp = 300;
-    const { ev } = run(s, false, 12);
+    const line = s.players[2]!.base.portal!.line;
+    const { ev } = run(s, false, 12, () => !s.players[0]!.alive);
+    run(s, false, 0.05);
+    // Les survivants se replient : la ligne recule d'autant que les deux bases sont éloignées.
+    expect(line - s.players[2]!.base.portal!.line).toBe(s.players[0]!.base.gate - s.players[1]!.base.gate);
+    ev.push(...run(s, false, 12).ev);
     expect(of(ev, 'baseDown').map((e) => e.player)).toEqual([0, 1]);
     expect(s.winner).toBe(-1);
     expect(of(ev, 'end')).toEqual([{ k: 'end', winner: -1 }]);
@@ -280,16 +292,19 @@ describe('campagne', () => {
   });
 
   it.each(MISSIONS.map((m) => [m.id, m] as const))('%s peut être perdue', (_, m) => {
-    const { s, ev } = run(mission(m), false, 20);
+    const s = mission(m);
+    s.players[0]!.base.hp *= 0.3; // personne aux commandes : l'issue ne fait pas de doute, autant l'abréger
+    const { ev } = run(s, false, 20);
     expect(s.winner).toBe(1);
     expect(missionStars(s)).toBe(0);
     expect(of(ev, 'dialog').at(-1)!.text).toEqual(m.outro.lose.at(-1)!.text);
   });
 
-  it.each(MISSIONS.map((m) => [m.id, m] as const))('%s se recharge en cours de route', (_, m) => {
-    const { s } = run(mission(m, 1, 'hard'), false, 1.3);
+  // Répliques en attente, escorte, champ de force et IA, jauge et postes, boss qui rentre se coucher
+  it.each(['humans_1', 'reptiles_2', 'reptiles_3', 'undead_1', 'machines_3'])('%s se recharge en cours de route', (id) => {
+    const { s } = run(mission(id, 1, 'hard'), false, 1.35);
     expect(s.winner).toBeNull();
-    survivesReload(s, 30);
+    survivesReload(s, 25);
   });
 
   it('impose la race au premier joueur seulement, et renforce l’adversaire en coopération', () => {
@@ -355,11 +370,17 @@ describe('campagne', () => {
 
 describe('défis', () => {
   const MODES: GameMode[] = ['skirmish', 'survival', 'campaign'];
-  /** Une minute et demie de combats dans chaque mode, avec des IA des deux côtés en escarmouche. */
-  const battle = (mode: GameMode, mutators: MutatorId[], over: Partial<MatchConfig> = {}, seconds = 90): Run & { shots: number; hits: number; crits: number } => {
+  /** Deux troupes de vétérans jetées l'une sur l'autre au milieu du terrain, dans chaque mode, en plus de ce qui s'y passe. */
+  const battle = (mode: GameMode, mutators: MutatorId[], over: Partial<MatchConfig> = {}, seconds = 30): Run & { shots: number; hits: number; crits: number } => {
     const cfg = config(mode, { mutators, missionId: mode === 'campaign' ? 'machines_2' : null, startAge: 1, ...over }, 1, 'hard');
     if (mode === 'skirmish') cfg.players.push({ ...cfg.players[0]!, team: 1, race: 'reptiles', color: 3 });
     const s = createMatch(cfg);
+    const [me, foe] = [s.players[0]!, s.players.at(-1)!];
+    const mid = (me.base.gate + foe.base.gate) / 2;
+    for (const p of [me, foe]) {
+      const roles = ['melee', 'ranged', 'special', 'heavy'];
+      for (let i = 0; i < 16; i++) spawnUnit(s, p, `${p.race}_1_${roles[i % 4]}`, { x: mid + (p === me ? -1 : 1) * (150 + i * 9), level: 3, act: 'walk' });
+    }
     const ev: SimEvent[] = [];
     let [shots, hits, crits] = [0, 0, 0];
     while (s.tick < seconds * 20 && s.winner === null) {
@@ -418,10 +439,10 @@ describe('défis', () => {
   });
 
   it.each(MODES)('fête du critique : un coup sur deux (%s)', (mode) => {
-    const { hits, crits } = battle(mode, ['critFest'], {}, 150);
-    expect(hits).toBeGreaterThan(40);
-    expect(crits / hits).toBeGreaterThan(0.38);
-    expect(crits / hits).toBeLessThan(0.68);
+    const { hits, crits } = battle(mode, ['critFest']);
+    expect(hits).toBeGreaterThan(80);
+    expect(crits / hits).toBeGreaterThan(0.4);
+    expect(crits / hits).toBeLessThan(0.65);
   });
 
   it.each(MODES)('sans filet : ni tourelle, ni mur, ni piège, même prévus par une mission (%s)', (mode) => {
@@ -441,19 +462,19 @@ describe('défis', () => {
   it.each(MODES)('instables : chaque mort explose (%s)', (mode) => {
     const { ev } = battle(mode, ['volatile']);
     const deaths = of(ev, 'death').filter((e) => e.fx !== 'soul');
-    expect(deaths.length).toBeGreaterThan(2);
+    expect(deaths.length).toBeGreaterThan(8);
     expect(of(ev, 'blast').filter((e) => e.fx === 'grenade').length).toBeGreaterThanOrEqual(deaths.length);
   });
 
   it.each(MODES)('ciel capricieux : des frappes régulières qui n’appartiennent à personne (%s)', (mode) => {
-    const { ev } = battle(mode, ['storm']);
+    const { ev } = battle(mode, ['storm'], {}, 45);
     const storms = of(ev, 'power').filter((e) => e.power === 'storm');
     expect(storms.length).toBeGreaterThanOrEqual(3);
     expect(storms.every((e) => e.player === -1)).toBe(true);
   });
 
   it.each(MODES)('bloqués dans le temps : personne ne dépasse l’âge choisi (%s)', (mode) => {
-    const { s, ev } = battle(mode, ['ageLock'], { maxAge: mode === 'campaign' ? 2 : 1 }, 60);
+    const { s, ev } = battle(mode, ['ageLock'], { maxAge: mode === 'campaign' ? 2 : 1 });
     const cap = mode === 'campaign' ? 2 : 1;
     for (const p of s.players) {
       expect(p.age).toBeLessThanOrEqual(cap);

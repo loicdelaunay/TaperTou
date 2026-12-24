@@ -146,9 +146,9 @@ export interface SkillParams {
   flame: { cd: number; range: number; dmg: number; dur: number };
   /** Immobilise une cible. */
   net: { cd: number; range: number; dur: number };
-  /** Invoque des unités (id de SUMMONS). max = nombre vivant simultané. life = secondes. */
+  /** Invoque des unités (id de SUMMONS). max = nombre vivant simultané, pour tout le joueur. life = secondes. */
   summon: { cd: number; unit: string; count: number; max: number; life: number };
-  /** Bouclier temporaire aux alliés proches ; amount = fraction des PV max. */
+  /** Bouclier temporaire aux alliés proches ; amount = fraction des PV max. Il s'effiloche et disparaît au bout de dur. */
   barrier: { cd: number; radius: number; amount: number; dur: number };
   /** Impulsion : étourdit les machines (x0.4 sur les autres), détruit les boucliers. */
   emp: { cd: number; range: number; radius: number; stun: number; dmg: number };

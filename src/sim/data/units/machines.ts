@@ -36,13 +36,13 @@ const STONE_AGE: UnitDef[] = [
     technique: { id: 'aimed', name: L('Petite phrase', 'Sound Bite'), cd: 10, dmg: 1.7, pen: 0.6 },
     look: {
       rig: 'biped', scale: 1.05,
-      prompt: 'Tall skinny golem made of knotted logs and rough planks tied with rope, round knothole eyes under a mossy brow, huge wide-open hinged mouth with a long springy wooden plank for a tongue flinging sharp splinters, left hand on the hip like a public speaker, right hand raised in a solemn gesture, team-colored cloth scarf around the neck.',
+      prompt: 'Tall skinny ventriloquist-dummy golem assembled from flat sawn planks, crates and barrel staves held with nails and rope, wide flat plank head like a wooden sign with two mismatched button eyes, painted politician side-parting and rosy cheeks, huge hinged box jaw with a long springy plank for a tongue flinging sharp splinters, left hand on the hip like a public speaker, right hand raised in a solemn gesture, team-colored cloth scarf around the neck.',
     },
   }),
   machine({
     age: 0, role: 'heavy', name: L('Mur porteur', 'Load-Bearing Golem'),
     flavor: L('Ne pas abattre. Le plafond y tient beaucoup.', 'Please do not knock down. The sky is resting on it.'),
-    armorType: 'plate', tune: { hp: 1.28, dmg: 1.15, speed: 0.95 },
+    armorType: 'plate', tune: { hp: 1.22, dmg: 1.08, speed: 0.95 },
     weapon: { type: 'blunt', fx: 'hammer', cooldown: 1.9, windup: 0.6, dmg: 1.19, splash: 40, knock: 190 },
     skills: [{ id: 'taunt', name: L('Défense d\'afficher', 'Post No Bills'), cd: 11, radius: 150, dur: 3.5, armor: 1.2 }],
     technique: { id: 'thorns', name: L('Crépi qui gratte', 'Rough Finish'), ratio: 0.35 },
@@ -66,11 +66,11 @@ const STONE_AGE: UnitDef[] = [
   machine({
     age: 0, role: 'special', name: L('Totem sous garantie', 'Warranty Totem'),
     flavor: L('Garanti 10 000 ans. Les coups ne sont pas couverts.', 'Ten-thousand-year warranty. Voided by fighting.'),
-    armorType: 'leather', tags: ['support'], tune: { hp: 1.25, dmg: 1.2 },
+    armorType: 'leather', tags: ['support'], tune: { hp: 1.15, dmg: 1.1 },
     weapon: { type: 'energy', fx: 'holy', range: 200 },
     skills: [
       { id: 'repair', name: L('Rafistolage', 'Quick Fix'), cd: 6, range: 260, amount: 0.18 },
-      { id: 'aura', name: L('Bonnes ondes', 'Good Vibes'), radius: 220, regen: 0.012 },
+      { id: 'aura', name: L('Bonnes ondes', 'Good Vibes'), radius: 220, regen: 0.009 },
     ],
     technique: { id: 'barrier', name: L('Extension de garantie', 'Extended Warranty'), cd: 11, radius: 220, amount: 0.18, dur: 4 },
     look: {
@@ -81,7 +81,7 @@ const STONE_AGE: UnitDef[] = [
   machine({
     age: 0, role: 'giant', name: L('Gros œuvre', 'The Groundbreaker'),
     flavor: L('Chauffage central inclus. C\'est un volcan.', 'Central heating included. It\'s a volcano.'),
-    armorType: 'plate', tune: { hp: 0.9, dmg: 0.86 },
+    armorType: 'plate', tune: { hp: 0.88, dmg: 0.84 },
     weapon: { type: 'blunt', fx: 'fist', cooldown: 2.4, windup: 0.8, dmg: 1.09 },
     skills: [
       { id: 'barrage', name: L('Chauffage central', 'Central Heating'), cd: 13, range: 420, count: 5, dmg: 0.32, radius: 70, fx: 'boulder' },
@@ -113,7 +113,7 @@ const ANTIQUITY: UnitDef[] = [
   machine({
     age: 1, role: 'ranged', name: L('Arc réflexe', 'Knee-Jerk Archer'),
     flavor: L('Tire d\'abord. La réflexion est vendue séparément.', 'Shoots first. Thinking is sold separately.'),
-    armorType: 'mail', tune: { hp: 1.06, dmg: 1.02 },
+    armorType: 'mail', tune: { hp: 1.1, dmg: 1.1 },
     weapon: { type: 'pierce', fx: 'arrow', range: 325, cooldown: 1.2, windup: 0.3, dmg: 0.83 },
     melee: { fx: 'fist' },
     skills: [{ id: 'frenzy', name: L('Réflexe conditionné', 'Conditioned Reflex'), haste: 0.4, dur: 4 }],
@@ -138,7 +138,7 @@ const ANTIQUITY: UnitDef[] = [
   machine({
     age: 1, role: 'fast', name: L('Chien méchanique', 'Wound-Up Watchdog'),
     flavor: L('Attention, chien méchanique. Il a déjà mangé le panneau.', 'Beware of the dog. He already ate the sign.'),
-    armorType: 'mail', tune: { hp: 0.82, dmg: 0.8 },
+    armorType: 'mail', tune: { hp: 0.92, dmg: 0.9 },
     weapon: { type: 'pierce', fx: 'bite', cooldown: 0.85, windup: 0.24, dmg: 0.9, knock: 40 },
     skills: [{ id: 'leap', name: L('Va chercher !', 'Fetch!'), cd: 8, min: 70, max: 240, dmg: 1.3, radius: 48, stun: 0.3 }],
     technique: { id: 'execute', name: L('Rapporte !', 'Drop It!'), cd: 7, threshold: 0.3 },
@@ -163,7 +163,7 @@ const ANTIQUITY: UnitDef[] = [
   machine({
     age: 1, role: 'giant', name: L('Colosse 2.0', 'Colossus 2.0'),
     flavor: L('Les pieds d\'argile ? Un bug, corrigé depuis.', 'Feet of clay? Fixed in this version.'),
-    armorType: 'plate', tune: { hp: 0.92, dmg: 0.88 },
+    armorType: 'plate', tune: { hp: 0.86, dmg: 0.82 },
     weapon: { type: 'blunt', fx: 'fist' },
     skills: [
       { id: 'cleave', name: L('Grand ménage', 'Spring Cleaning'), cd: 9, dmg: 1.1, radius: 125 },
@@ -220,7 +220,7 @@ const MIDDLE_AGES: UnitDef[] = [
   machine({
     age: 2, role: 'fast', name: L('Cheval à bascule', 'Rocking Warhorse'),
     flavor: L('C\'était un jouet. L\'enfant a préféré un livre.', 'Slightly off its rocker.'),
-    armorType: 'leather', tags: ['mounted'],
+    armorType: 'leather', tags: ['mounted'], tune: { hp: 0.95, dmg: 0.94 },
     weapon: { type: 'pierce', fx: 'spear', range: 38, cooldown: 1.1, windup: 0.3, dmg: 1.16, pen: 1.2 },
     skills: [{ id: 'trample', name: L('Aller-retour', 'Back and Forth'), dmg: 0.7, knock: 30 }],
     technique: { id: 'charge', name: L('Galop sur place', 'Galloping in Place'), cd: 9, min: 80, max: 255, speed: 480, dmg: 2.2, stun: 0.5, knock: 200 },
@@ -232,7 +232,7 @@ const MIDDLE_AGES: UnitDef[] = [
   machine({
     age: 2, role: 'special', name: L('Pointeuse royale', 'Royal Punch Clock'),
     flavor: L('Vous avez trois secondes de retard. C\'est noté.', 'You are three seconds late. This has been noted.'),
-    armorType: 'mail', tags: ['support'], tune: { hp: 1.2, dmg: 1.15 },
+    armorType: 'mail', tags: ['support'], tune: { hp: 1.1, dmg: 1.05 },
     weapon: { type: 'slash', fx: 'dart', range: 215, dmg: 1.35, pen: 1.3, projSpeed: 620 },
     melee: { fx: 'club' },
     skills: [
@@ -268,7 +268,7 @@ const GUNPOWDER_AGE: UnitDef[] = [
   machine({
     age: 3, role: 'melee', name: L('Soupape au lait', 'Blown Gasket'),
     flavor: L('Monte vite en pression. Ne redescend que sur vous.', 'Builds up pressure fast. Takes it out on you.'),
-    armorType: 'mail', tune: { hp: 1.2, dmg: 1.14 },
+    armorType: 'mail', tune: { hp: 1.1, dmg: 1.02 },
     weapon: { type: 'pierce', fx: 'drill', cooldown: 0.5, windup: 0.15, dmg: 0.5, pen: 1.3, knock: 14 },
     skills: [{ id: 'rage', name: L('Sous pression', 'Boiling Over'), dmg: 1, haste: 0.6 }],
     technique: { id: 'flame', name: L('Jet de vapeur', 'Letting Off Steam'), cd: 9, range: 90, dmg: 2, dur: 2 },
@@ -293,7 +293,7 @@ const GUNPOWDER_AGE: UnitDef[] = [
   machine({
     age: 3, role: 'heavy', name: L('Loco motivée', 'Loco Motive'),
     flavor: L('Ce train ne prend pas de voyageurs. Il les emporte.', 'This train takes no passengers. It takes them out.'),
-    armorType: 'plate', tune: { hp: 0.86, dmg: 0.84 },
+    armorType: 'plate', tune: { hp: 0.88, dmg: 0.86 },
     weapon: { type: 'blunt', fx: 'hammer', cooldown: 1.4, windup: 0.45, dmg: 0.88, knock: 170 },
     skills: [
       { id: 'charge', name: L('Entrée en gare', 'Now Arriving'), cd: 11, min: 80, max: 255, speed: 340, dmg: 1.5, stun: 0.7, knock: 280 },
@@ -308,7 +308,7 @@ const GUNPOWDER_AGE: UnitDef[] = [
   machine({
     age: 3, role: 'fast', name: L('Cycle infernal', 'Vicious Cycle'),
     flavor: L('Sans les mains. Sans les dents. Sans les freins.', 'Look, no hands! Look, no brakes! Look out!'),
-    armorType: 'mail', tags: ['mounted'], tune: { hp: 1.18, dmg: 1.24, speed: 1.08 },
+    armorType: 'mail', tags: ['mounted'], tune: { hp: 1.14, dmg: 1.18, speed: 1.08 },
     weapon: { type: 'slash', fx: 'saw', cooldown: 0.6, windup: 0.18, dmg: 0.63, knock: 30 },
     skills: [{ id: 'charge', name: L('En roue libre', 'Freewheeling'), cd: 9, min: 80, max: 255, speed: 520, dmg: 3.6, stun: 0.3, knock: 180 }],
     technique: { id: 'frenzy', name: L('Cercle vicieux', 'What Goes Around'), haste: 0.45, dur: 5 },
@@ -320,7 +320,7 @@ const GUNPOWDER_AGE: UnitDef[] = [
   machine({
     age: 3, role: 'special', name: L('Coup de foudre', 'Love at First Volt'),
     flavor: L('Entre vous, le courant passe. Dix mille volts.', 'You two will feel a spark. Ten thousand volts.'),
-    armorType: 'leather', tune: { hp: 0.88, dmg: 0.82 },
+    armorType: 'leather', tune: { hp: 0.84, dmg: 0.78 },
     weapon: { kind: 'beam', type: 'energy', fx: 'lightning', range: 290, dmg: 0.95 },
     melee: { type: 'energy', fx: 'lightning' },
     skills: [{ id: 'emp', name: L('Premier rendez-vous', 'First Date'), cd: 11, range: 270, radius: 100, stun: 1.6, dmg: 0.9 }],
@@ -369,7 +369,7 @@ const MODERN_AGE: UnitDef[] = [
   machine({
     age: 4, role: 'ranged', name: L('Imprimante à balles', 'Bullet Point Printer'),
     flavor: L('Plus de cyan. Plus de papier. Plein de balles.', 'Out of cyan. Out of paper. Never out of bullets.'),
-    armorType: 'leather', tune: { hp: 0.84, dmg: 0.82 },
+    armorType: 'leather', tune: { hp: 0.95, dmg: 0.94 },
     weapon: { type: 'pierce', fx: 'bullet', range: 405, cooldown: 1.8, windup: 0.35, dmg: 0.25, burst: 5, burstDelay: 0.08, projSpeed: 1100, knock: 6 },
     melee: { fx: 'hammer' },
     skills: [{ id: 'sunder', name: L('Perforé pour classeur', 'Hole-Punched'), armor: 0.16, dur: 3 }],
@@ -382,7 +382,7 @@ const MODERN_AGE: UnitDef[] = [
   machine({
     age: 4, role: 'heavy', name: L('Chenille aigrie', 'Sore Crawler'),
     flavor: L('Ne sera jamais papillon. Elle le vit très mal.', 'Will never be a butterfly. Is not over it.'),
-    armorType: 'plate', tags: ['siege'], tune: { hp: 0.92, dmg: 0.9 },
+    armorType: 'plate', tags: ['siege'], tune: { hp: 0.96, dmg: 0.94 },
     weapon: { kind: 'projectile', type: 'explosive', fx: 'shell', range: 240, cooldown: 2.4, windup: 0.5, dmg: 1.5, projSpeed: 720, splash: 55, knock: 170, structMul: 1.8 },
     melee: { fx: 'stomp', range: 28, dmg: 1.1, knock: 130 },
     skills: [{ id: 'shell', name: L('Cocon blindé', 'Armored Cocoon'), ricochet: 0.15, reduce: 0.3 }],
@@ -409,7 +409,7 @@ const MODERN_AGE: UnitDef[] = [
     flavor: L('Ses abeilles ne font pas de miel. Elles font mal.', 'His bees make no honey. They make holes.'),
     armorType: 'leather', tune: { hp: 0.8, dmg: 0.78 },
     weapon: { type: 'energy', fx: 'laser', range: 300, projSpeed: 700 },
-    skills: [{ id: 'summon', name: L('Essaimage', 'Release the Bees'), cd: 12, unit: 'machines_drone', count: 2, max: 4, life: 13 }],
+    skills: [{ id: 'summon', name: L('Essaimage', 'Release the Bees'), cd: 12, unit: 'machines_drone', count: 2, max: 4, life: 12 }],
     technique: { id: 'repair', name: L('Gelée royale', 'Royal Jelly'), cd: 8, range: 310, amount: 0.13 },
     look: {
       rig: 'biped', scale: 1.05,
@@ -419,7 +419,7 @@ const MODERN_AGE: UnitDef[] = [
   machine({
     age: 4, role: 'giant', name: L('Avis d\'expulsion', 'Eviction Notice'),
     flavor: L('Vous avez huit secondes pour quitter les lieux.', 'You have eight seconds to vacate the premises.'),
-    armorType: 'plate', tags: ['siege'], tune: { hp: 0.9, dmg: 0.88 },
+    armorType: 'plate', tags: ['siege'], tune: { hp: 0.88, dmg: 0.85 },
     weapon: { type: 'blunt', fx: 'hammer', range: 78, cooldown: 2.6, windup: 0.9, dmg: 1.18, splash: 90, knock: 340, structMul: 2 },
     skills: [
       { id: 'cleave', name: L('Table rase', 'Clean Slate'), cd: 10, dmg: 0.75, radius: 135 },
@@ -439,7 +439,7 @@ const FUTURE_AGE: UnitDef[] = [
   machine({
     age: 5, role: 'melee', name: L('Assistant vocal', 'Voice Assistant'),
     flavor: L('Je n\'ai pas compris. Je frappe quand même.', 'Sorry, I didn\'t catch that. Hitting it again.'),
-    armorType: 'shield', tune: { hp: 0.8, dmg: 0.78, armor: 0.9 },
+    armorType: 'shield', tune: { hp: 0.86, dmg: 0.84, armor: 0.9 },
     weapon: { type: 'blunt', fx: 'fist', cooldown: 0.9, windup: 0.26, dmg: 0.9, knock: 80 },
     skills: [{ id: 'bash', name: L('Volume maximum', 'Maximum Volume'), cd: 8, dmg: 1.2, stun: 0.8 }],
     technique: { id: 'mark', name: L('C\'est bien noté', 'Duly Noted'), cd: 8, range: 160, amp: 0.25, dur: 5 },
@@ -451,8 +451,8 @@ const FUTURE_AGE: UnitDef[] = [
   machine({
     age: 5, role: 'ranged', name: L('Mise à jour critique', 'Critical Update'),
     flavor: L('Installation à 99 %. Merci de ne pas bouger.', 'Installing: 99%. Please remain still.'),
-    armorType: 'mail', crit: 0.2, critMult: 2.2, tune: { hp: 0.84, dmg: 0.76 },
-    weapon: { type: 'pierce', fx: 'rail', range: 490, cooldown: 2.3, windup: 0.6, dmg: 1.05, pen: 1.15, pierce: 1, projSpeed: 1300, knock: 60 },
+    armorType: 'mail', crit: 0.2, critMult: 2.2, tune: { hp: 0.98, dmg: 0.78 },
+    weapon: { type: 'pierce', fx: 'rail', range: 490, cooldown: 2.3, windup: 0.6, dmg: 0.95, pen: 1.15, pierce: 1, projSpeed: 1300, knock: 60 },
     melee: { fx: 'fist' },
     skills: [{ id: 'aimed', name: L('Installation forcée', 'Forced Install'), cd: 12, dmg: 1.1, pen: 0.6 }],
     technique: { id: 'grenade', name: L('Redémarrage requis', 'Restart Required'), cd: 13, range: 470, dmg: 0.6, radius: 80, type: 'explosive', fx: 'rocket', effect: 'stun', dur: 0.7, p: 1 },
@@ -464,7 +464,7 @@ const FUTURE_AGE: UnitDef[] = [
   machine({
     age: 5, role: 'heavy', name: L('Pare-feu', 'Firewall'),
     flavor: L('Votre intrusion a été bloquée. Et brûlée.', 'Your intrusion has been blocked. And burned.'),
-    armorType: 'plate', tune: { hp: 1.08 },
+    armorType: 'plate', tune: { hp: 1.14, dmg: 1.05 },
     weapon: { kind: 'cone', type: 'energy', fx: 'flame', range: 95, cooldown: 0.8, windup: 0.22, dmg: 0.32, knock: 0 },
     skills: [{ id: 'taunt', name: L('Accès refusé', 'Access Denied'), cd: 11, radius: 160, dur: 3.5, armor: 1.1 }],
     technique: { id: 'barrier', name: L('Zone démilitarisée', 'Demilitarized Zone'), cd: 12, radius: 170, amount: 0.2, dur: 4 },
@@ -488,7 +488,7 @@ const FUTURE_AGE: UnitDef[] = [
   machine({
     age: 5, role: 'special', name: L('Nuage privé', 'Private Cloud'),
     flavor: L('Vos données sont dessus. Vous, vous êtes dessous.', 'Your data is up there. You are down here.'),
-    armorType: 'leather', tags: ['support'], tune: { hp: 0.92, dmg: 0.88 },
+    armorType: 'leather', tags: ['support'], tune: { dmg: 0.95 },
     weapon: { kind: 'beam', type: 'energy', fx: 'lightning', range: 250, dmg: 0.9 },
     melee: { type: 'energy', fx: 'lightning' },
     skills: [
@@ -557,7 +557,7 @@ export const MACHINES_SUMMONS: UnitDef[] = [
   machine({
     id: 'machines_drone', age: 4, role: 'summon', name: L('Abeille sans miel', 'Honeyless Bee'),
     flavor: L('Butine tout ce qui porte un casque.', 'Pollinates anything wearing a helmet.'),
-    armorType: 'leather', dodge: 0.15, tune: { hp: 0.75, dmg: 0.75, radius: 0.75, speed: 1.3 },
+    armorType: 'leather', dodge: 0.15, tune: { hp: 0.7, dmg: 0.7, radius: 0.75, speed: 1.3 },
     weapon: { kind: 'projectile', type: 'pierce', fx: 'dart', range: 130, cooldown: 0.9, windup: 0.2, dmg: 0.82, projSpeed: 700, knock: 0 },
     look: {
       rig: 'hover', scale: 0.55,

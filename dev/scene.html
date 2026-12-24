@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <title>TaperTou, page d'essai de la scène</title>
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #1a1126; }
+      #scene { position: absolute; inset: 0; }
+      #info { position: absolute; left: 8px; bottom: 8px; padding: 4px 8px; font: 13px/1.4 monospace; color: #fbfaf4; background: #1a1126cc; white-space: pre; }
+      #info:empty { display: none; }
+      .zone { position: absolute; left: 0; right: 0; background: #1a112655; pointer-events: none; }
+    </style>
+  </head>
+  <body>
+    <div id="scene"></div>
+    <div id="info"></div>
+    <script type="module" src="./scene.ts"></script>
+  </body>
+</html>

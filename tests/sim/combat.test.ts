@@ -5,6 +5,7 @@ import {
 } from '../../src/sim/index';
 import { addEffect, effectP } from '../../src/sim/effects';
 import { RICOCHET, gainUnitXp, mitigate, rawDamage, ricochetChance, splashUnits, strikeStruct, strikeUnit, worthOf } from '../../src/sim/fight';
+import { fireProjectile } from '../../src/sim/projectiles';
 import { refreshPlayer } from '../../src/sim/state';
 import { BOW, alive, arena, blow, ctx, def, dummy, learn, mean, mid, pick, place, run, until, waitFor } from './core-harness';
 
@@ -493,6 +494,23 @@ describe('armes', () => {
     run(siege, 60);
     expect(foe.base.wall.hp).toBe(500);
     expect(foe.base.hp).toBeLessThan(foe.base.maxHp);
+    // Une bombe qui tombe sur le mur, elle, abîme le mur.
+    const { hp } = foe.base;
+    siege.projectiles = [];
+    fireProjectile(ctx(siege), siege.units[0]!, { ...BOW, ...lob }, 1, { tk: 0, tid: -1, x: foe.base.gate - 80 });
+    siege.units = [];
+    run(siege, 40);
+    expect(foe.base.wall.hp).toBeLessThan(500);
+    expect(foe.base.hp).toBe(hp);
+  });
+
+  it('une cloche anticipe la marche de sa cible', () => {
+    const s = arena();
+    place(s, 0, def({ speed: 0, weapon: { ...BOW, kind: 'lob', range: 420, projSpeed: 300, splash: 30 }, melee: {} }), mid(s) - 420);
+    const runner = place(s, 1, def({ hp: 1e6, speed: 120, weapon: { range: 1 } }), mid(s) + 20);
+    const ev = waitFor(s, 'blast', 80);
+    expect(Math.abs(pick(ev, 'blast')[0]!.x - runner.x)).toBeLessThan(70);
+    expect(runner.x).toBeLessThan(mid(s) - 120); // elle a beaucoup avancé entre le tir et l'impact
   });
 
   it('un lanceur à portée minimale recule au lieu de tirer à bout portant', () => {

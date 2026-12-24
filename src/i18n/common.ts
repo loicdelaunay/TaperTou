@@ -7,4 +7,6 @@ export const COMMON = {
   'common.no': { fr: 'Non', en: 'No' },
   'common.gold': { fr: 'Or', en: 'Gold' },
   'common.age': { fr: 'Âge', en: 'Age' },
+  'match.loading': { fr: 'On découpe les dernières marionnettes…', en: 'Cutting out the last puppets…' },
+  'match.failed': { fr: 'La bataille n’a pas pu s’afficher', en: 'The battle could not be displayed' },
 } as const;
