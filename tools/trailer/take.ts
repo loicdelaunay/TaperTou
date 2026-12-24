@@ -93,6 +93,11 @@ export function enter(s: SimState, player: number, def: string, at: number, o: {
   spawnUnit(s, p, def, { x: p.base.gate + dir * at, act: 'walk', ...o });
 }
 
+/** Place une troupe à un endroit précis du couloir. */
+export function place(s: SimState, player: number, def: string, x: number, o: { y?: number; level?: number } = {}): void {
+  spawnUnit(s, s.players[player]!, def, { x, act: 'walk', ...o });
+}
+
 /** Tout de suite, sans payer ni attendre : l'âge suivant arrive en `seconds`. */
 export function evolve(s: SimState, player: number, seconds: number): void {
   const total = Math.round(seconds * TICK_RATE);

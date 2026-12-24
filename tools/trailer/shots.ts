@@ -1,6 +1,6 @@
 import type { AgeId, MapId, RaceId, SimState } from '../../src/sim/index';
 import type { Caption } from './captions';
-import { enter, evolve, queue, type Actor, type Shot, type View } from './take';
+import { enter, evolve, place, queue, type Actor, type Shot, type View } from './take';
 
 /** Couleurs des camps : bleu à gauche, rouge à droite, comme dans une partie à deux. */
 const BLUE = 0;
@@ -218,17 +218,29 @@ export const SHOTS: Shot[] = [
     bars: 'never',
   },
   {
-    id: 'trois', seconds: BAR * 3, before: 150,
+    id: 'trois', seconds: BAR * 3.5, before: 2.6, loud: 0.85,
     match: {
-      map: 'canyon', seed: 41, startAge: 4, pace: 'fast',
-      cast: (['humans', 'reptiles', 'machines', 'undead', 'machines', 'reptiles'] as const).map((r, i) => ({
-        name: `IA ${i + 1}`, race: r, color: i < 3 ? i : i, ai: { kind: 'ai', difficulty: 'hard', personality: 'balanced' },
-      })),
+      map: 'canyon', seed: 41, startAge: 4,
+      cast: (['humans', 'reptiles', 'machines', 'undead', 'machines', 'reptiles'] as const).map((r, i) => ({ name: `Joueur ${i + 1}`, race: r, color: [0, 1, 2, 3, 4, 5][i]! })),
     },
-    camera: follow(0.8, 0.95, BAR * 3),
+    setup: (s) => {
+      const mid = s.width / 2;
+      const waves = ['mrhmrf', 'mrsmhr'];
+      s.players.forEach((p, i) => {
+        const dir = p.team === 0 ? -1 : 1;
+        waves.forEach((w, n) => troop(p.race, 4, w).forEach((d, k) => place(s, i, d, mid + dir * (210 + (i % 3) * 38 + n * 330 + k * 46), { y: 8 + ((k * 41 + i * 23 + n * 17) % 104), level: 1 + ((k + i) % 3) })));
+      });
+      place(s, 1, 'reptiles_4_giant', mid - 420, { y: 92, level: 3 });
+      place(s, 4, 'machines_4_giant', mid + 450, { y: 88, level: 3 });
+    },
+    cues: [
+      { at: 0.9, run: (s) => [{ player: 0, cmd: { k: 'power', slot: 0, x: s.width / 2 + 330 } }] },
+      { at: 2.3, run: (s) => [{ player: 5, cmd: { k: 'power', slot: 2, x: s.width / 2 - 200 } }] },
+    ],
+    camera: () => (t, s) => ({ x: s.width / 2 + 20, zoom: 0.78 + 0.2 * ease(Math.min(1, t / (BAR * 3.5))) }),
     captions: [
-      { from: 0.1, to: BAR * 1.5, text: 'Jusqu’à 3 contre 3', place: 'top', tone: 'bulle' },
-      { from: BAR * 1.5 + 0.05, to: 20, text: 'En réseau local, ou contre l’ordinateur', place: 'top', tone: 'recit', size: 70 },
+      { from: 0.1, to: BAR * 1.75, text: 'Jusqu’à 3 contre 3', place: 'top', tone: 'bulle' },
+      { from: BAR * 1.75 + 0.05, to: 20, text: 'En réseau local, ou contre l’ordinateur', place: 'top', tone: 'recit', size: 70 },
     ],
     bars: 'never',
   },
