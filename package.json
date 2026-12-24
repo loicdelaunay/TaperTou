@@ -1,0 +1,47 @@
+{
+  "name": "tapertou",
+  "productName": "TaperTou",
+  "version": "0.1.0",
+  "description": "Guerre d'escarmouche 2D en cell shading, de la prehistoire au futur. 1v1, 2v2, 3v3 en reseau local.",
+  "author": "loicdelaunay",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "main": "dist/main/main.cjs",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/loicdelaunay/TaperTou.git"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "@fontsource/bangers": "^5.3.1",
+    "@fontsource/permanent-marker": "^5.3.1",
+    "@preact/preset-vite": "^2.10.6",
+    "@preact/signals": "^2.12.0",
+    "@types/node": "^26.6.12",
+    "@types/ws": "^8.18.2",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "electron-updater": "^6.8.11",
+    "esbuild": "^0.28.2",
+    "pixi.js": "^8.24.0",
+    "preact": "^11.3.0",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2",
+    "ws": "^8.23.4"
+  },
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc --noEmit -p .",
+    "test": "vitest run",
+    "build": "vite build && node tools/build-main.mjs",
+    "start": "npm run build && electron .",
+    "dist": "npm run build && electron-builder --win --publish never",
+    "dist:linux": "npm run build && electron-builder --linux dir --publish never",
+    "balance": "tsx tools/balance/quick.ts"
+  }
+}
