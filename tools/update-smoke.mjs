@@ -154,10 +154,11 @@ if (windows) {
   spawnSync('taskkill', ['/IM', 'TaperTou.exe', '/T', '/F']);
 } else {
   fresh = await until(`version ${to} installée`, () => readdirSync(work).filter((f) => f.endsWith('.AppImage')).map((f) => path.join(work, f)).find((f) => f !== game || !existsSync(from) || !readFileSync(f).equals(readFileSync(from))), 90);
-  // Le jeu monté par AppImage tourne depuis un dossier provisoire : on le reconnaît au fichier qui l'a monté.
+  // Le jeu monté par AppImage tourne depuis un dossier provisoire (.mount_Taper…), lancé par le fichier d'origine.
   const alive = () => readdirSync('/proc').filter((d) => /^\d+$/.test(d) && Number(d) !== process.pid).filter((d) => {
     try {
-      return [`/proc/${d}/cmdline`, `/proc/${d}/environ`].some((f) => readFileSync(f, 'latin1').includes(fresh));
+      const line = readFileSync(`/proc/${d}/cmdline`, 'latin1');
+      return line.includes(fresh) || line.includes('/.mount_Taper') || readFileSync(`/proc/${d}/environ`, 'latin1').includes(fresh);
     } catch {
       return false;
     }
@@ -166,7 +167,11 @@ if (windows) {
   // Relancé, mais tient-il ? Un jeu qui se croit déjà ouvert se referme aussitôt.
   await pause(6000);
   if (alive().length === 0) fail('le nouveau jeu s’est refermé tout seul');
-  for (const pid of alive()) spawnSync('kill', ['-9', pid]);
+  // Tout fermer pour de bon : une instance oubliée garderait le verrou d'ouverture unique.
+  await until('fermeture du nouveau jeu', () => {
+    for (const pid of alive()) spawnSync('kill', ['-9', pid]);
+    return alive().length === 0;
+  }, 20);
 }
 log('installée et relancée toute seule :', fresh);
 
