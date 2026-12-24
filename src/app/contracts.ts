@@ -1,0 +1,127 @@
+import type { MatchConfig, PlayerCommand, SimEvent, SimState } from '../sim/types';
+import type { LanGame } from '../net/protocol';
+
+/* ───────────────────────── Session de jeu ───────────────────────── */
+
+export type SessionNotice =
+  | { k: 'waiting'; names: string[] }
+  | { k: 'go' }
+  | { k: 'pause'; player: number; name: string; seconds: number; votes: number; needed: number }
+  | { k: 'resume' }
+  | { k: 'chat'; player: number; name: string; text: string; team: boolean }
+  | { k: 'resync' }
+  | { k: 'latency'; ms: number }
+  /** L'hôte a disparu : on propose de continuer seul contre des IA. */
+  | { k: 'hostLost' }
+  | { k: 'backToLobby' };
+
+/**
+ * Une partie en cours, locale ou réseau. Le rendu, le son et l'interface ne connaissent que ça.
+ * update() est appelé à chaque image ; il exécute zéro, un ou plusieurs ticks et prévient les abonnés.
+ */
+export interface GameSession {
+  readonly kind: 'local' | 'lan';
+  readonly config: MatchConfig;
+  /** Joueur local, -1 = spectateur. */
+  readonly me: number;
+  readonly state: SimState;
+  /** Avancement vers le prochain tick, 0..1, pour interpoler les positions. */
+  readonly alpha: number;
+  update(nowMs: number): void;
+  send(cmd: PlayerCommand): void;
+  onTick(cb: (state: SimState, events: readonly SimEvent[]) => void): () => void;
+  onNotice(cb: (n: SessionNotice) => void): () => void;
+  chat(text: string, team: boolean): void;
+  /** Local : pause et vitesse. En réseau : sans effet. */
+  setPaused(paused: boolean): void;
+  readonly paused: boolean;
+  setSpeed(x: number): void;
+  readonly speed: number;
+  /** Vote pour ne plus attendre un joueur déconnecté. */
+  skipWait(): void;
+  leave(): void;
+}
+
+/* ───────────────────────── Pont natif (Electron) ───────────────────────── */
+
+export interface UpdateInfo {
+  version: string;
+  notes: string;
+  /** Mo, 0 si inconnu. */
+  size: number;
+}
+
+/** Exposé par le preload sous window.tapertou ; absent dans un simple navigateur. */
+export interface NativeBridge {
+  readonly version: string;
+  readonly packaged: boolean;
+  lan: {
+    /** Démarre le serveur de partie. L'hôte s'y connecte ensuite comme les autres, sur 127.0.0.1. */
+    host(opts: { name: string; hostName: string }): Promise<{ port: number; addresses: string[] }>;
+    stop(): Promise<void>;
+    /** Écoute les parties annoncées. Renvoie la fonction d'arrêt. */
+    discover(cb: (games: LanGame[]) => void): () => void;
+  };
+  updater: {
+    /** null = déjà à jour, hors ligne ou version de développement. */
+    check(): Promise<UpdateInfo | null>;
+    download(onProgress: (p: { percent: number; mbPerSec: number }) => void): Promise<void>;
+    /** Installe et relance le jeu. */
+    install(): void;
+  };
+  window: {
+    setFullscreen(on: boolean): void;
+    isFullscreen(): Promise<boolean>;
+    quit(): void;
+  };
+  openExternal(url: string): void;
+}
+
+declare global {
+  interface Window {
+    tapertou?: NativeBridge;
+  }
+  const __APP_VERSION__: string;
+}
+
+/* ───────────────────────── Réglages et profil ───────────────────────── */
+
+export interface Settings {
+  lang: 'fr' | 'en';
+  master: number;
+  music: number;
+  sfx: number;
+  voices: boolean;
+  /** 0 = aucun sang, 1 = encre noire, 2 = tout. */
+  gore: 0 | 1 | 2;
+  shake: number;
+  damageNumbers: boolean;
+  onomatopoeia: boolean;
+  healthBars: 'always' | 'hurt' | 'never';
+  edgeScroll: boolean;
+  fullscreen: boolean;
+  quality: 'low' | 'medium' | 'high';
+  uiScale: number;
+}
+
+export interface Profile {
+  name: string;
+  color: number;
+  title: string;
+  xp: number;
+  stats: {
+    games: number;
+    wins: number;
+    kills: number;
+    losses: number;
+    ages: number;
+    crits: number;
+    ricochets: number;
+    bestWave: number;
+    byRace: Record<string, { games: number; wins: number }>;
+  };
+  unlockedTitles: string[];
+  /** Missions terminées : id -> étoiles (1..3). */
+  missions: Record<string, number>;
+  tutorialDone: boolean;
+}

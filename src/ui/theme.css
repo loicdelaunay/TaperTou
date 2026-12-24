@@ -1,0 +1,210 @@
+@import '@fontsource/protest-strike/latin-400.css';
+@import '@fontsource/bangers/latin-400.css';
+@import '@fontsource/barlow-semi-condensed/latin-500.css';
+@import '@fontsource/barlow-semi-condensed/latin-600.css';
+@import '@fontsource/barlow-semi-condensed/latin-700.css';
+
+/* Voir docs/STYLE.md. Une ombre est un décalage d'encre net, jamais un flou. */
+:root {
+  --encre: #1a1126;
+  --encre-2: #2d2140;
+  --encre-3: #46365f;
+  --recit: #ffcf33;
+  --recit-2: #e5ab12;
+  --bulle: #fbfaf4;
+  --bulle-2: #dfd9e6;
+  --baffe: #f2471f;
+  --baffe-2: #b92c0d;
+  --lagon: #17a3b8;
+  --lagon-2: #0b6f80;
+  --neon: #7a3ff2;
+  --neon-2: #5420bd;
+  --ok: #3fae3a;
+
+  --titre: 'Protest Strike', 'Barlow Semi Condensed', sans-serif;
+  --texte: 'Barlow Semi Condensed', 'Arial Narrow', sans-serif;
+  --bruit: 'Bangers', 'Protest Strike', sans-serif;
+
+  --trait: 3px;
+  --ui: 1; /* échelle choisie dans les réglages */
+  font-size: calc(16px * var(--ui));
+}
+
+* {
+  box-sizing: border-box;
+}
+html,
+body,
+#app {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--encre);
+  color: var(--encre);
+  font: 600 1rem/1.35 var(--texte);
+  user-select: none;
+  -webkit-font-smoothing: antialiased;
+}
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+button {
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  text-align: inherit;
+}
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+h1,
+h2,
+h3 {
+  font: 400 1.5rem/1.05 var(--titre);
+}
+::selection {
+  background: var(--recit);
+}
+:focus-visible {
+  outline: 3px solid var(--recit);
+  outline-offset: 3px;
+}
+::-webkit-scrollbar {
+  width: 12px;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--encre-3);
+  border: 3px solid transparent;
+  background-clip: padding-box;
+}
+
+/* ── Case de BD ── */
+.case {
+  position: relative;
+  isolation: isolate;
+}
+.case > .case-trait {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -1;
+  overflow: visible;
+  pointer-events: none;
+}
+.case.sombre {
+  color: var(--bulle);
+}
+
+/* ── Bouton ── */
+.btn {
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5em;
+  padding: 0.55em 1.1em 0.6em;
+  font: 700 1.05rem/1.1 var(--texte);
+  transition: transform 90ms ease-out;
+}
+.btn > .case-trait {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -1;
+  overflow: visible;
+}
+.btn.gros {
+  font: 400 1.7rem/1 var(--titre);
+  padding: 0.5em 0.9em 0.55em;
+}
+.btn.petit {
+  font-size: 0.95rem;
+  padding: 0.35em 0.7em 0.4em;
+}
+.btn:hover:not(:disabled) {
+  transform: translate(-2px, -2px);
+}
+.btn:active:not(:disabled) {
+  transform: translate(2px, 2px);
+}
+.btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+.btn.clair {
+  color: var(--bulle);
+}
+
+/* ── Jauge ── */
+.jauge {
+  position: relative;
+  height: 0.9rem;
+  background: var(--encre);
+  border: var(--trait) solid var(--encre);
+  overflow: hidden;
+}
+.jauge > i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--couleur, var(--ok));
+  transition: width 160ms linear;
+}
+.jauge > i::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 38%;
+  background: rgb(26 17 38 / 0.28);
+}
+.jauge > b {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--bulle);
+  opacity: 0.85;
+  transition: width 700ms ease-out 260ms;
+}
+
+/* ── Infobulle ── */
+.tip {
+  position: fixed;
+  z-index: 1000;
+  max-width: 22rem;
+  padding: 0.7rem 0.9rem 0.8rem;
+  pointer-events: none;
+}
+.tip h3 {
+  font-size: 1.15rem;
+  margin-bottom: 0.2rem;
+}
+
+.or {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25em;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.trame {
+  background-image: radial-gradient(circle, rgb(26 17 38 / 0.2) 28%, transparent 30%);
+  background-size: 7px 7px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    transition-duration: 1ms !important;
+  }
+}

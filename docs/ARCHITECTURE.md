@@ -1,0 +1,51 @@
+# TaperTou, architecture
+
+Electron + TypeScript. Rendu PixiJS 8 (WebGL), interface Preact + signals, son WebAudio, réseau WebSocket + UDP.
+
+```
+src/sim/        Simulation déterministe, pure (aucun DOM, aucun réseau)
+  data/         Données : âges, races, unités, tourelles, technologies, pouvoirs, missions
+  ai/ modes/    IA ; survie et campagne
+src/net/        protocole, salon (fonctions pures), serveur relais, client
+src/render/     Champ de bataille : moteur, vues d'unités, effets, décors
+src/audio/      Bruitages synthétisés et musique
+src/ui/         Menus et interface de bataille (Preact)
+src/app/        Contrats entre modules, sessions, assemblage
+src/i18n/       Textes français et anglais
+electron/       Processus principal : fenêtre, serveur local, découverte, mises à jour
+tools/          Équilibrage, génération d'images et de musique, captures d'écran
+tests/          vitest
+```
+
+## Règles
+
+1. **La simulation est sacrée.** Voir l'en-tête de `src/sim/types.ts`. Pas de `Math.random`, `Date`, `Math.sin/cos/pow/exp`
+   dans `src/sim`. Tout l'état est du JSON simple. Une information nécessaire au tick suivant doit vivre dans l'état,
+   jamais dans une variable de module (les caches de données pures sont permis).
+2. **Une seule source de vérité pour les coûts et les conditions** : `src/sim/queries.ts` (`check`, `unitCost`...). L'interface
+   et l'IA l'utilisent, elles ne recalculent rien.
+3. **Le rendu, le son et l'interface ne modifient jamais l'état.** Ils lisent `SimState` et consomment les `SimEvent`.
+   Pour agir, l'interface envoie des `PlayerCommand` à la session.
+4. **Aucun module n'importe l'intérieur d'un autre** : on passe par `src/sim/index.ts`, les `contracts.ts` et les fichiers `index.ts`.
+5. Tout texte visible existe en français et en anglais : `LText` dans les données, `src/i18n` pour l'interface.
+6. Identifiants en anglais, commentaires courts en français, qui expliquent le pourquoi.
+
+## Boucle
+
+`GameSession.update(now)` avance la simulation à 20 ticks/s et appelle les abonnés `onTick(state, events)`. L'affichage
+interpole entre deux ticks avec `alpha`.
+
+## Réseau
+
+Lockstep relayé : l'hôte diffuse chaque tick avec ses commandes, tout le monde simule la même chose. Empreinte de l'état
+toutes les 2 s, instantané complet en cas d'écart ou de reconnexion. Voir `src/net/protocol.ts`.
+
+## Commandes
+
+| | |
+|---|---|
+| `npm run dev` | jeu dans le navigateur (sans réseau local) |
+| `npm start` | jeu dans Electron |
+| `npm test` / `npm run typecheck` | tests et types |
+| `npm run balance` | parties IA contre IA |
+| `npm run dist` | installeur Windows |

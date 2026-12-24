@@ -11,3 +11,6 @@ export const HUMANS: UnitDef[] = [
   }))),
   unit({ race: 'humans', age: 0, role: 'champion', name: { fr: 'Champion', en: 'Champion' }, flavor: { fr: '', en: '' }, look: { rig: 'brute', scale: 1.4, prompt: '' } }),
 ];
+
+/** Invocations de la race (ids libres, préfixés par la race). */
+export const HUMANS_SUMMONS: UnitDef[] = [];
