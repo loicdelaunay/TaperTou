@@ -1,0 +1,53 @@
+# Installeur Windows et mises à jour. La publication est faite par .github/workflows/release.yml.
+appId: fr.tapertou.game
+productName: TaperTou
+copyright: TaperTou, licence MIT
+
+directories:
+  output: release
+  buildResources: build
+
+# Le processus principal est assemblé par tools/build-main.mjs, dépendances comprises : rien d'autre à livrer.
+files:
+  - dist/main/**
+  - dist/renderer/**
+  - package.json
+  - '!node_modules'
+asar: true
+npmRebuild: false
+compression: maximum
+electronLanguages: [fr, en-US]
+
+# Fonctions d'Electron utiles aux développeurs, sans objet dans le jeu installé.
+electronFuses:
+  runAsNode: false
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  grantFileProtocolExtraPrivileges: false
+  onlyLoadAppFromAsar: true
+
+# Écrit app-update.yml dans le jeu : c'est là qu'electron-updater cherche les nouvelles versions.
+publish:
+  provider: github
+  owner: loicdelaunay
+  repo: TaperTou
+
+# L'icône est build/icon.ico (win) ; si elle manque, celle d'Electron est utilisée.
+win:
+  target:
+    - target: nsis
+      arch: x64
+
+nsis:
+  artifactName: TaperTou-Setup-${version}.${ext}
+  oneClick: true
+  perMachine: false
+  # Installation dans le dossier du joueur : jamais de droits d'administrateur, donc pas besoin de l'outil d'élévation.
+  packElevateHelper: false
+  deleteAppDataOnUninstall: false
+  installerLanguages: [fr_FR, en_US]
+
+# Essais sans Windows : node tools/electron-smoke.mjs --app release/linux-unpacked/tapertou
+linux:
+  target: dir
+  category: Game

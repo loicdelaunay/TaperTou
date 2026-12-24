@@ -28,7 +28,7 @@ export const POWERS: Record<RaceId, [PowerDef, PowerDef, PowerDef]> = {
       id: 'humans_ambush', race: 'humans', slot: 2, kind: 'drop',
       names: [{ fr: 'Embuscade générale', en: 'Full Ambush' }],
       desc: { fr: 'Cinq volontaires désignés d\'office surgissent sur la zone pendant 30 s.', en: 'Five "volunteers" pop up in the area for 30 s.' },
-      cd: 95, radius: 130, delay: 0.8, minAge: 2, icon: 'drop',
+      cd: 95, radius: 130, delay: 0.8, minAge: 2, icon: 'ambush',
     },
   ],
   reptiles: [

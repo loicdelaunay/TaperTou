@@ -1,0 +1,167 @@
+import type { PlayerState, TechBranch, TechDef, TechFlag, TechMod, UnitRole } from '../types';
+import { AGES } from '../data/ages';
+import { techTree } from '../data/techs';
+import { incomePerSec, mineIncome, popCap, techCost, techStatus } from '../queries';
+import { foesOf, type Mind } from './mind';
+import { armored, shareOf } from './scout';
+
+/**
+ * Valeur des technologies, en or équivalent sur l'horizon de l'IA. Lue dans leurs effets, pas dans leur nom :
+ * changer un chiffre dans techs.ts suffit pour que l'IA change d'avis.
+ */
+const TROOPS: readonly UnitRole[] = ['melee', 'ranged', 'heavy', 'fast', 'special', 'giant', 'champion'];
+
+export interface Needs {
+  /** Secondes sur lesquelles un investissement doit se rembourser. */
+  horizon: number;
+  /** Or dépensé en troupes par seconde, et part de chaque rôle. */
+  army: number;
+  share: Record<UnitRole, number>;
+  /** Besoin de défense, 0 = tranquille, 1 = assiégé. */
+  siege: number;
+}
+
+/** Gain de puissance d'une troupe pour un bonus donné, en fraction. */
+function troopGain(m: Mind, mod: TechMod): number {
+  const v = mod.value;
+  const more = v - 1;
+  switch (mod.stat) {
+    case 'hp': case 'dmg': case 'haste': return more;
+    case 'cost': return 1 / v - 1;
+    case 'armor': return more * 0.5;
+    case 'pen': return more * (0.12 + 0.55 * shareOf(foesOf(m), armored));
+    case 'range': return more * 0.9;
+    case 'speed': return more * 0.2;
+    case 'train': return -more * 0.2;
+    case 'skillCd': return -more * 0.35;
+    case 'crit': return v * 1.1;
+    case 'critMult': return v * 0.12;
+    case 'dodge': return v * 1.1;
+    case 'parry': return v * (0.3 + 0.6 * shareOf(foesOf(m), (f) => !f.distant));
+    case 'ricochet': return v * (0.15 + 0.8 * shareOf(foesOf(m), (f) => f.distant));
+    case 'lifesteal': return v * 1.2;
+    case 'regen': return v * 14;
+    default: return 0;
+  }
+}
+
+/** Or par seconde rapporté par un bonus d'économie. */
+function incomeGain(m: Mind, mod: TechMod): number {
+  const p = m.p;
+  const more = mod.value - 1;
+  switch (mod.stat) {
+    case 'goldPassive': return more * AGES[p.age]!.passive * p.mods.goldPassive;
+    // Les mines vont encore grandir : on compte le niveau suivant.
+    case 'goldMine': return more * mineIncome(p.mine + 1) * p.mods.goldMine;
+    case 'bounty': return more * Math.max(0, m.income - incomePerSec(p));
+    case 'xpGain': return more * m.income * 0.4;
+    case 'unitXp': return more * m.income * 0.08;
+    case 'researchCost': return -more * m.income * 0.16;
+    case 'researchTime': return -more * m.income * 0.05;
+    default: return 0;
+  }
+}
+
+/** Valeur immédiate d'un bonus de défense. */
+function wallGain(m: Mind, mod: TechMod, need: number): number {
+  const p = m.p;
+  const more = mod.value - 1;
+  let guns = 0;
+  for (const t of p.base.sockets) guns += t ? t.spent : m.gold * 1.2;
+  const perHp = (0.05 * AGES[p.age]!.costMul) / AGES[p.age]!.hpMul;
+  switch (mod.stat) {
+    case 'baseHp': return more * p.base.maxHp * perHp * need;
+    case 'wallHp': return more * m.gold * 7 * need;
+    case 'baseRegen': return mod.value * 70 * p.base.maxHp * perHp * need;
+    case 'turretDmg': case 'turretHaste': return more * guns * need;
+    case 'turretRange': return more * guns * 0.95 * need;
+    case 'turretPen': return more * guns * 0.3 * need;
+    case 'sockets': return m.gold * 3 * need;
+    case 'trapDmg': return p.base.trap.level > 0 ? more * m.gold * 2 * need : 0;
+    case 'trapCd': return p.base.trap.level > 0 ? -more * m.gold * 2 * need : 0;
+    default: return 0;
+  }
+}
+
+/** Capacités spéciales : fraction de puissance de l'armée. */
+function flagGain(m: Mind, f: TechFlag, n: Needs): number {
+  const sh = n.share;
+  const near = sh.melee + sh.heavy + sh.fast + sh.giant + sh.champion;
+  switch (f) {
+    case 'startLevel2': return 0.2;
+    case 'extraUnit': return 0.12 * (1 - sh.giant - sh.champion);
+    case 'twins': return 0.1 * (1 - sh.giant - sh.champion);
+    case 'tightFormation': return 0.07;
+    case 'bayonet': return 0.3 * sh.ranged;
+    case 'doubleShot': return 0.2 * (sh.ranged + sh.special * 0.5);
+    case 'lastSquare': return 0.17;
+    case 'tailDrop': return 0.1;
+    case 'venomAll': return 0.16 * shareOf(foesOf(m), (f) => !f.def.tags.includes('mech'));
+    case 'sunderAll': return 0.08 + 0.14 * shareOf(foesOf(m), armored);
+    case 'killHeal': return 0.1 * near;
+    case 'coreOverload': return 0.08;
+    case 'reactiveArmor': return 0.07;
+    case 'faraday': return 0.13;
+    case 'recycle': return 0.2;
+    case 'graveBreath': return 0.12 * near;
+    case 'plagueKill': return 0.07 * shareOf(foesOf(m), (f) => !f.def.tags.includes('mech'));
+    case 'boneArmor': return 0.05;
+    case 'eternalLegion': return 0.12;
+    default: return 0;
+  }
+}
+
+/** Ce que rapportent les pouvoirs par seconde : à peu près cinq fantassins par lancer. */
+const powerRate = (m: Mind): number => (m.gold * 5 * Math.min(3, m.p.age + 1)) / 65;
+
+export function techWorth(m: Mind, t: TechDef, n: Needs): number {
+  const p = m.p;
+  const need = 0.35 + 1.5 * n.siege;
+  let total = 0;
+  for (const mod of t.mods) {
+    const gain = troopGain(m, mod);
+    if (gain !== 0) {
+      let share = 0;
+      for (const r of mod.roles ?? TROOPS) share += r === 'summon' ? 0 : n.share[r];
+      total += gain * share * n.army * n.horizon;
+    }
+    total += incomeGain(m, mod) * n.horizon + wallGain(m, mod, need);
+    if (mod.stat === 'powerCd') total += (1 - mod.value) * powerRate(m) * n.horizon;
+    else if (mod.stat === 'reanimate') total += mod.value * 0.5 * n.army * n.horizon;
+    else if (mod.stat === 'popCap') total += mod.value * m.gold * (m.sc.popFree < popCap(m.s, p) * 0.3 ? 2.2 : 0.8);
+  }
+  for (const f of t.flags ?? []) {
+    total += flagGain(m, f, n) * n.army * n.horizon;
+    if (f === 'outpostPlus') total += AGES[p.age]!.passive * p.mods.goldPassive * 0.28 * 0.55 * n.horizon;
+    else if (f === 'goldInterest') total += Math.min(m.gold * 4 * 0.0024, incomePerSec(p) * 0.3) * n.horizon;
+    else if (f === 'harvest') total += 0.3 * powerRate(m) * n.horizon;
+    else if (f === 'baseShield') total += m.gold * 9 * need;
+    else if (f === 'wallThorns') total += m.gold * 2.5 * need;
+  }
+  return total;
+}
+
+/** Prochaine marche de chaque branche : au plus deux technologies, A ou B. */
+function* nextSteps(p: PlayerState): Generator<TechDef> {
+  const tree = techTree(p.race);
+  for (const b of BRANCHES) {
+    let tier = 0;
+    for (const t of tree[b]) if (t.tier > tier && p.techs.includes(t.id)) tier = t.tier;
+    if (tier > p.age) continue;
+    for (const t of tree[b]) if (t.tier === tier + 1 && techStatus(p, t) === 'available') yield t;
+  }
+}
+const BRANCHES: readonly TechBranch[] = ['war', 'race', 'economy', 'defense'];
+
+/** Meilleure recherche possible maintenant, ou null (labo occupé, tout est fait, âge trop jeune). */
+export function bestTech(m: Mind, n: Needs, hunch: () => number): { tech: TechDef; cost: number; roi: number } | null {
+  const p = m.p;
+  if (p.research) return null;
+  let best: { tech: TechDef; cost: number; roi: number } | null = null;
+  for (const t of nextSteps(p)) {
+    const cost = techCost(p, t);
+    const roi = (techWorth(m, t, n) / cost) * m.temper.branch[t.branch] * hunch();
+    if (!best || roi > best.roi) best = { tech: t, cost, roi };
+  }
+  return best;
+}

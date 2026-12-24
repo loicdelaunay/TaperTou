@@ -1,8 +1,8 @@
 import type { Projectile, TargetKind, Unit, WeaponDef } from './types';
 import { TICK_RATE, WALL_OFFSET } from './constants';
-import { type Ctx, defOf, eachNear, touchable } from './ctx';
-import { type Blow, splashUnits, strikeStruct, strikeUnit } from './fight';
-import { dirOf } from './layout';
+import { type Ctx, byTurn, defOf, eachNear, frontBase, touchable } from './ctx';
+import { type Blow, RICOCHET, splashUnits, strikeStruct, strikeUnit } from './fight';
+import { barrierX, dirOf } from './layout';
 import { randRange } from './rng';
 import { blowOf } from './units';
 
@@ -20,6 +20,9 @@ export interface ShotOptions {
   /** Force un tir en cloche. */
   lob?: boolean;
 }
+
+/** Ticks pendant lesquels un tir perforant continue après avoir atteint son point de visée. */
+const OVERFLY = 8;
 
 /** Position visée : unité, mur, base ou point libre. */
 function aimPoint(c: Ctx, tk: TargetKind, tid: number, fallback: { x: number; y: number }): { x: number; y: number; vx: number } {
@@ -56,16 +59,16 @@ export function launch(c: Ctx, m: Muzzle, w: WeaponDef, b: Blow, o: ShotOptions 
   const dur = lob
     ? Math.max(11, Math.min(34, Math.round((dist / speed) * TICK_RATE)))
     : Math.max(2, Math.ceil((dist / speed) * TICK_RATE));
-  const spread = lob ? 10 : 0;
-  const tx = aim.x + aim.vx * dur * (lob ? 0.75 : 0) + (spread ? randRange(s, -spread, spread) : 0);
-  const ty = aim.y + (spread ? randRange(s, -spread, spread) * 0.5 : 0);
+  // Une cloche anticipe la marche de sa cible et disperse un peu.
+  const tx = aim.x + (lob ? aim.vx * dur * 0.75 + randRange(s, -10, 10) * dirOf(b.team) : 0);
+  const ty = aim.y + (lob ? randRange(s, -5, 5) : 0);
   const p: Projectile = {
     id: s.nextId++, owner: b.owner, team: b.team, src: m.src, kind: lob ? 'lob' : 'straight', fx: w.fx,
     x: m.x, y: m.y, z: m.z,
     vx: (tx - m.x) / dur,
     vy: (ty - m.y) / dur,
-    // Cloche : z(t) = z0 + vz t - 0.45 t², au sol à t = dur
-    vz: lob ? 0.45 * dur - m.z / dur : (40 - m.z) / dur,
+    // Cloche : z(t) = z0 + vz t - 0.45 t (t - 1), au sol à t = dur
+    vz: lob ? 0.45 * (dur - 1) - m.z / dur : (40 - m.z) / dur,
     tk: m.tk, tid: m.tid, t: 0, dur,
     dmg: b.dmg, type: b.type, pen: b.pen + (o.penAdd ?? 0), crit: o.crit ?? b.crit, critMult: b.critMult,
     splash: o.splash ?? w.splash ?? 0, knock: b.knock, structMul: b.structMul, pierce: w.pierce ?? 0, hits: [],
@@ -76,49 +79,50 @@ export function launch(c: Ctx, m: Muzzle, w: WeaponDef, b: Blow, o: ShotOptions 
 }
 
 function blowFrom(c: Ctx, p: Projectile): Blow {
+  const src = c.byId.get(p.src);
   return {
-    owner: p.owner, team: p.team, src: p.src >= 0 ? c.byId.get(p.src) ?? null : null, dmg: p.dmg, type: p.type, pen: p.pen,
+    owner: p.owner, team: p.team, src: src && src.hp > 0 ? src : null, dmg: p.dmg, type: p.type, pen: p.pen,
     crit: p.crit, critMult: p.critMult, how: 'projectile', fx: p.fx, dir: p.vx >= 0 ? 1 : -1, knock: p.knock, structMul: p.structMul,
     hunter: p.hunter, effect: p.ek ? { k: p.ek, dur: p.et, p: p.ep } : null,
   };
 }
 
-/** Structure ennemie touchée si un point d'impact tombe dessus. */
-function structAt(c: Ctx, p: Projectile, x: number, r: number): void {
+function explode(c: Ctx, p: Projectile, r: number, share: number, except = -1): void {
+  c.ev.push({ k: 'blast', x: p.x, y: p.y, r, fx: p.fx, type: p.type, team: p.team });
+  splashUnits(c, p.x, p.y, r, { ...blowFrom(c, p), dmg: p.dmg * share }, except);
+}
+
+/** Structure ennemie touchée quand une cloche retombe dessus. */
+function lobOnStruct(c: Ctx, p: Projectile, r: number): void {
   for (const q of c.s.players) {
     if (q.team === p.team || !q.alive) continue;
     const dir = dirOf(q.team);
-    const depth = (q.base.gate - x) * dir; // > 0 : derrière la porte
-    const b = blowFrom(c, p);
-    if (q.base.wall.hp > 0 && Math.abs(x - (q.base.gate + dir * WALL_OFFSET)) < r + 14) {
-      strikeStruct(c, q, 2, b);
-      return;
-    }
-    if (depth > -r && depth < 520) {
-      strikeStruct(c, q, 3, b);
-      return;
-    }
+    const depth = (q.base.gate - p.x) * dir; // > 0 : derrière la porte
+    const wall = q.base.wall.hp > 0 && Math.abs(p.x - barrierX(q)) < r + 14;
+    if (!wall && (depth <= -r || depth >= 520)) continue;
+    strikeStruct(c, q, wall ? 2 : 3, blowFrom(c, p));
+    return;
   }
 }
 
 export function tickProjectiles(c: Ctx): void {
   const s = c.s;
-  const keep: Projectile[] = [];
-  for (const p of s.projectiles) {
+  const list = byTurn(c, s.projectiles);
+  s.projectiles = [];
+  for (const p of list) {
     p.t++;
+    const from = p.x;
     if (p.kind === 'lob') {
       p.x += p.vx;
       p.y += p.vy;
       p.z += p.vz;
       p.vz -= 0.9;
-      if (p.t < p.dur) {
-        keep.push(p);
-        continue;
+      if (p.t < p.dur) s.projectiles.push(p);
+      else {
+        const r = Math.max(30, p.splash);
+        explode(c, p, r, 1);
+        lobOnStruct(c, p, r);
       }
-      const r = Math.max(30, p.splash);
-      c.ev.push({ k: 'blast', x: p.x, y: p.y, r, fx: p.fx, type: p.type, team: p.team });
-      splashUnits(c, p.x, p.y, r, { ...blowFrom(c, p), how: 'area' });
-      structAt(c, p, p.x, r);
       continue;
     }
     // Tir tendu : guidé vers sa cible, sauf les tirs perforants qui filent tout droit.
@@ -132,47 +136,51 @@ export function tickProjectiles(c: Ctx): void {
     p.x += p.vx;
     p.y += p.vy;
     p.z += p.vz;
-    if (p.pierce > 0) {
-      const reach = Math.abs(p.vx) * 0.6 + 8;
-      let done = false;
-      eachNear(c, p.x, p.y, reach, (u) => {
-        if (done || u.team === p.team || !touchable(u) || p.hits.includes(u.id) || Math.abs(u.y - p.y) > 34) return;
-        p.hits.push(u.id);
-        strikeUnit(c, u, blowFrom(c, p));
-        if (p.hits.length > p.pierce) done = true;
-      });
-      if (done) continue;
-      if (p.t >= p.dur + 8) {
-        structAt(c, p, p.x, 20);
-        continue;
-      }
-      keep.push(p);
-      continue;
-    }
-    if (p.t < p.dur) {
-      keep.push(p);
-      continue;
-    }
-    // Arrivée
-    if (p.tk === 2 || p.tk === 3) {
-      const q = s.players[p.tid]!;
-      if (p.splash > 0) {
-        c.ev.push({ k: 'blast', x: p.x, y: p.y, r: p.splash, fx: p.fx, type: p.type, team: p.team });
-        splashUnits(c, p.x, p.y, p.splash, { ...blowFrom(c, p), dmg: p.dmg * 0.6, how: 'area' });
-      }
-      strikeStruct(c, q, p.tk === 2 && q.base.wall.hp <= 0 ? 3 : p.tk, blowFrom(c, p));
-    } else if (t && t.hp > 0) {
-      strikeUnit(c, t, blowFrom(c, p));
-      if (p.splash > 0) {
-        c.ev.push({ k: 'blast', x: p.x, y: p.y, r: p.splash, fx: p.fx, type: p.type, team: p.team });
-        splashUnits(c, p.x, p.y, p.splash, { ...blowFrom(c, p), dmg: p.dmg * 0.6, how: 'area' }, t.id);
-      }
-    } else if (p.splash > 0) {
-      c.ev.push({ k: 'blast', x: p.x, y: p.y, r: p.splash, fx: p.fx, type: p.type, team: p.team });
-      splashUnits(c, p.x, p.y, p.splash, { ...blowFrom(c, p), dmg: p.dmg * 0.6, how: 'area' });
-    }
+    if (p.pierce > 0 ? !drill(c, p, from) : p.t < p.dur) s.projectiles.push(p);
+    else if (p.pierce === 0) arrive(c, p, t && t.hp > 0 ? t : null);
   }
-  // Des tirs ont pu être créés pendant la boucle (contre-attaques) : on les garde.
-  const born = s.projectiles.filter((p) => p.t === 0);
-  s.projectiles = keep.concat(born);
+}
+
+/** Tir perforant : blesse tout ce qu'il traverse depuis `from`, jusqu'au mur ou à la porte. Renvoie true quand il s'arrête. */
+function drill(c: Ctx, p: Projectile, from: number): boolean {
+  const way = p.vx >= 0 ? 1 : -1;
+  const foe = frontBase(c.s, p.team === 0 ? 1 : 0);
+  const stop = foe !== null && way === dirOf(p.team) && (p.x - barrierX(foe)) * way >= 0;
+  if (stop) p.x = barrierX(foe);
+  const prey: Unit[] = [];
+  eachNear(c, (from + p.x) / 2, p.y, Math.abs(p.x - from) / 2 + 6, (u) => {
+    if (u.team === p.team || !touchable(u) || p.hits.includes(u.id) || Math.abs(u.y - p.y) > Math.max(34, defOf(u).radius)) return;
+    prey.push(u);
+  });
+  prey.sort((a, b) => (a.x - b.x) * way || a.id - b.id);
+  for (const u of prey) {
+    p.hits.push(u.id);
+    if (strikeUnit(c, u, blowFrom(c, p)) === RICOCHET || p.hits.length > p.pierce) return true;
+  }
+  if (stop) strikeStruct(c, foe, foe.base.wall.hp > 0 ? 2 : 3, blowFrom(c, p));
+  return stop || p.t >= p.dur + OVERFLY;
+}
+
+/** Un tir tendu arrive à destination. Si sa cible est tombée entre-temps, il touche qui se trouve là. */
+function arrive(c: Ctx, p: Projectile, target: Unit | null): void {
+  if (p.tk === 2 || p.tk === 3) {
+    const q = c.s.players[p.tid]!;
+    if (p.splash > 0) explode(c, p, p.splash, 0.6);
+    strikeStruct(c, q, p.tk === 2 && q.base.wall.hp > 0 ? 2 : 3, blowFrom(c, p));
+    return;
+  }
+  const t = target ?? bystander(c, p);
+  if (t && strikeUnit(c, t, blowFrom(c, p)) === RICOCHET) return;
+  if (p.splash > 0) explode(c, p, p.splash, 0.6, t ? t.id : -1);
+}
+
+function bystander(c: Ctx, p: Projectile): Unit | null {
+  let best: Unit | null = null;
+  let near = 1e9;
+  eachNear(c, p.x, p.y, 8, (u, d) => {
+    if (u.team === p.team || !touchable(u) || d >= near) return;
+    near = d;
+    best = u;
+  });
+  return best;
 }

@@ -7,6 +7,7 @@ import type { LanGame, RejectReason } from '../net/protocol';
 export type SessionNotice =
   | { k: 'waiting'; names: string[] }
   | { k: 'go' }
+  /** player === me : c'est notre propre liaison qui est coupée, et skipWait() renonce à la rétablir. */
   | { k: 'pause'; player: number; name: string; seconds: number; votes: number; needed: number }
   | { k: 'resume' }
   | { k: 'chat'; player: number; name: string; text: string; team: boolean }
@@ -19,6 +20,7 @@ export type SessionNotice =
 /**
  * Une partie en cours, locale ou réseau. Le rendu, le son et l'interface ne connaissent que ça.
  * update() est appelé à chaque image ; il exécute zéro, un ou plusieurs ticks et prévient les abonnés.
+ * En réseau, le premier update() annonce aux autres que le chargement est fini.
  */
 export interface GameSession {
   readonly kind: 'local' | 'lan';
@@ -40,7 +42,10 @@ export interface GameSession {
   readonly speed: number;
   /** Vote pour ne plus attendre un joueur déconnecté. */
   skipWait(): void;
+  /** En réseau, quitte aussi le salon, sauf si la partie est finie : on y revient alors avec les autres. */
   leave(): void;
+  /** Réseau, après « hostLost » : la même partie, poursuivie ici ; des IA remplacent les autres humains. */
+  continueAlone?(): GameSession;
 }
 
 /* ───────────────────────── Pont natif (Electron) ───────────────────────── */
@@ -60,6 +65,8 @@ export interface NativeBridge {
     /** Démarre le serveur de partie. L'hôte s'y connecte ensuite comme les autres, sur 127.0.0.1. */
     host(opts: { name: string; hostName: string }): Promise<{ port: number; addresses: string[] }>;
     stop(): Promise<void>;
+    /** Secret de la partie servie ici sur ce port, null sinon. connectLan s'en sert pour se présenter en hôte. */
+    hostSecret?(port: number): Promise<string | null>;
     /** Écoute les parties annoncées. Renvoie la fonction d'arrêt. */
     discover(cb: (games: LanGame[]) => void): () => void;
   };
@@ -73,6 +80,8 @@ export interface NativeBridge {
   window: {
     setFullscreen(on: boolean): void;
     isFullscreen(): Promise<boolean>;
+    /** Prévient quand le mode change, y compris par F11 ou Alt+Entrée. Renvoie la fonction d'arrêt. */
+    onFullscreen?(cb: (on: boolean) => void): () => void;
     quit(): void;
   };
   openExternal(url: string): void;
@@ -140,9 +149,13 @@ export interface LanConnection {
   onChat(cb: (m: { name: string; text: string }) => void): () => void;
   /** La partie démarre (ou reprend après une reconnexion). */
   onStart(cb: (s: GameSession) => void): () => void;
+  /** Fin de la connexion. Pas appelé pendant une partie : c'est la session qui émet « hostLost ». */
   onClosed(cb: (reason: LanCloseReason, hostVersion?: string) => void): () => void;
   act(a: LobbyAction): void;
+  /** Hôte : lance la partie si rien ne l'empêche (voir lobbyBlocker). */
   start(): void;
+  /** Hôte, partie finie : ramène tout le monde au salon. Chaque session émet « backToLobby ». */
+  backToLobby?(): void;
   chat(text: string): void;
   leave(): void;
 }

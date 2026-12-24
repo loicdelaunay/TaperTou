@@ -1,0 +1,153 @@
+# Publie le jeu quand la version de package.json n'a pas encore de publication GitHub.
+# Pour sortir une version : augmenter « version » dans package.json, ajouter sa section dans CHANGELOG.md, envoyer sur main.
+name: Publication
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Une publication à la fois, jamais interrompue au milieu.
+concurrency:
+  group: publication
+  cancel-in-progress: false
+
+env:
+  GH_REPO: ${{ github.repository }}
+
+jobs:
+  version:
+    name: Y a-t-il une version à publier ?
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.lire.outputs.version }}
+      nouvelle: ${{ steps.lire.outputs.nouvelle }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - id: lire
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(jq -r .version package.json)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if gh api --silent "repos/$GH_REPO/releases/tags/v$version" 2> erreur.txt; then
+            echo "nouvelle=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Rien à publier::La version $version est déjà publiée. Pour en sortir une autre, augmente « version » dans package.json."
+            echo "La version **$version** est déjà publiée : rien à faire." >> "$GITHUB_STEP_SUMMARY"
+          elif grep -q 'HTTP 404' erreur.txt; then
+            echo "nouvelle=true" >> "$GITHUB_OUTPUT"
+            echo "La version **$version** va être publiée." >> "$GITHUB_STEP_SUMMARY"
+          else
+            cat erreur.txt
+            exit 1
+          fi
+
+  tests:
+    name: Tests
+    needs: version
+    if: needs.version.outputs.nouvelle == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+
+  installeur:
+    name: Installeur Windows
+    needs: version
+    if: needs.version.outputs.nouvelle == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      # En premier : une version sans notes échoue tout de suite, pas après dix minutes de construction.
+      - name: Notes de version
+        run: node build/release-notes.ts release/notes.md
+      - run: npm run build
+      # Les notes sont aussi écrites dans latest.yml, où le jeu les lit pour proposer la mise à jour.
+      - run: npx electron-builder --win --publish never -c.releaseInfo.releaseNotesFile=release/notes.md
+      - uses: actions/upload-artifact@v7
+        with:
+          name: installeur
+          path: |
+            release/TaperTou-Setup-*.exe
+            release/TaperTou-Setup-*.exe.blockmap
+            release/latest.yml
+            release/notes.md
+          if-no-files-found: error
+          retention-days: 7
+
+  publication:
+    name: Publication
+    needs: [version, tests, installeur]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Seule étape qui peut écrire dans le dépôt ; elle n'exécute aucun code venu de lui.
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: installeur
+          path: fichiers
+      - name: Vérifier les fichiers
+        working-directory: fichiers
+        run: |
+          installeur="TaperTou-Setup-$VERSION.exe"
+          for fichier in "$installeur" "$installeur.blockmap" latest.yml notes.md; do
+            test -s "$fichier" || { echo "::error::$fichier est absent ou vide."; exit 1; }
+          done
+          grep -qx "version: $VERSION" latest.yml || { echo "::error::latest.yml n'annonce pas la version $VERSION."; exit 1; }
+          grep -qx "path: $installeur" latest.yml || { echo "::error::latest.yml ne désigne pas $installeur."; exit 1; }
+      # La publication reste un brouillon, invisible, jusqu'à ce que ses trois fichiers soient en place.
+      - name: Préparer le brouillon
+        working-directory: fichiers
+        run: |
+          brouillons=$(gh api --paginate "repos/$GH_REPO/releases" --jq ".[] | select(.draft and .tag_name == \"v$VERSION\") | .id")
+          for id in $brouillons; do
+            echo "Un brouillon incomplet d'un essai précédent est supprimé."
+            gh api --method DELETE "repos/$GH_REPO/releases/$id"
+          done
+          gh release create "v$VERSION" --draft --target "$GITHUB_SHA" --title "TaperTou $VERSION" --notes-file notes.md \
+            "TaperTou-Setup-$VERSION.exe" "TaperTou-Setup-$VERSION.exe.blockmap" latest.yml
+          prets=$(gh release view "v$VERSION" --json assets --jq '[.assets[] | select(.state == "uploaded")] | length')
+          test "$prets" = 3 || { echo "::error::$prets fichiers en ligne au lieu de 3 : la publication reste un brouillon."; exit 1; }
+      - name: Publier
+        run: gh release edit "v$VERSION" --draft=false --latest
+      # Exactement ce que fera le jeu chez les joueurs, sans compte GitHub.
+      - name: Vérifier que le jeu trouve la mise à jour
+        run: |
+          for essai in 1 2 3 4 5 6; do
+            if curl -fsSL "https://github.com/$GH_REPO/releases/latest/download/latest.yml" | grep -qx "version: $VERSION"; then
+              echo "TaperTou **$VERSION** est en ligne : https://github.com/$GH_REPO/releases/tag/v$VERSION" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::La version $VERSION est publiée, mais latest.yml n'est pas accessible sans compte. Le dépôt est-il public ?"
+          exit 1

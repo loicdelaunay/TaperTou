@@ -40,17 +40,30 @@ export function hashState(s: SimState): number {
     mix(u.hp);
     mix(u.shield);
     mix(u.level);
+    mix(u.tid);
+    mix(u.cd);
+    mix(u.fx.length);
   }
   mix(s.projectiles.length);
+  mix(s.zones.length);
+  mix(s.corpses.length);
+  mix(s.scheduled.length);
   for (const p of s.players) {
     mix(p.gold);
     mix(p.xp);
     mix(p.age);
-    mix(p.base.hp);
-    mix(p.base.wall.hp);
+    mix(p.mine);
+    mix(p.evolving?.t ?? -1);
+    mix(p.research?.t ?? -1);
+    mix(p.champion.t);
     mix(p.queue.length);
     mix(p.techs.length);
-    mix(p.powers[0] + p.powers[1] * 3 + p.powers[2] * 7);
+    for (const t of p.powers) mix(t);
+    mix(p.base.hp);
+    mix(p.base.shield);
+    mix(p.base.wall.hp);
+    mix(p.base.trap.cd);
+    for (const t of p.base.sockets) mix(t ? t.spent : -1);
   }
   for (const o of s.outposts) mix(o.prog);
   return h >>> 0;

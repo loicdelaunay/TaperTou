@@ -20,8 +20,12 @@ export class LocalSession implements GameSession {
   private ticks = new Set<TickListener>();
   private notices = new Set<(n: SessionNotice) => void>();
 
-  constructor(readonly config: MatchConfig, readonly me: number, from?: SimState) {
+  /** Configuration complète : en survie et en campagne, la simulation y ajoute le camp adverse et ses règles. */
+  readonly config: MatchConfig;
+
+  constructor(config: MatchConfig, readonly me: number, from?: SimState) {
     this.state = from ?? createMatch(config);
+    this.config = this.state.config;
   }
 
   update(nowMs: number): void {

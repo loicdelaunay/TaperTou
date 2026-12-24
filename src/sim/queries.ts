@@ -1,12 +1,12 @@
 import type {
-  AgeId, BaseRole, DenyReason, PlayerCommand, PlayerState, ShopRole, SimState, TechDef, TurretType, UnitDef,
+  AgeId, BaseRole, DenyReason, PingKind, PlayerCommand, PlayerState, ShopRole, SimState, TechDef, TurretType, UnitDef,
 } from './types';
 import {
-  MAX_SOCKETS, MINE_BASE_COST, MINE_BASE_INCOME, MINE_COST_GROWTH, MINE_INCOME_GROWTH, MINE_LEVELS_PER_AGE, POP_CAP, QUEUE_MAX,
+  MINE_BASE_COST, MINE_BASE_INCOME, MINE_COST_GROWTH, MINE_INCOME_GROWTH, MINE_LEVELS_PER_AGE, POP_CAP, QUEUE_MAX,
   ROLE_LEVEL_MAX, SELL_REFUND, TICK_RATE, TRAP_LEVELS, WALL_LEVELS,
 } from './constants';
 import { AGES } from './data/ages';
-import { CHAMPIONS, getUnit, unitFor } from './data/index';
+import { CHAMPIONS, SHOP_ROLES, getUnit, unitFor } from './data/index';
 import { POWERS } from './data/powers';
 import { TECHS, TECH_BY_ID } from './data/techs';
 import { TURRETS } from './data/turrets';
@@ -27,17 +27,16 @@ const nice = (n: number): number => (n < 100 ? Math.round(n) : n < 1000 ? Math.r
 /* ── Troupes ── */
 export const shopUnit = (p: PlayerState, role: ShopRole): UnitDef => (role === 'champion' ? CHAMPIONS[p.race] : unitFor(p.race, p.age, role));
 
-export function unitCost(p: PlayerState, role: ShopRole): number {
-  const d = shopUnit(p, role);
-  const scale = role === 'champion' ? AGES[p.age]!.costMul : 1;
-  return nice(d.cost * scale * p.mods.role[role].cost);
-}
+/** Prix de référence d'une troupe, avant rabais. Le champion coûte de plus en plus cher avec l'âge. */
+export const basePrice = (d: UnitDef, age: AgeId): number => d.cost * (d.role === 'champion' ? AGES[age]!.costMul : 1);
+export const unitCost = (p: PlayerState, role: ShopRole): number => nice(basePrice(shopUnit(p, role), p.age) * p.mods.role[role].cost);
 export const trainTicks = (p: PlayerState, role: ShopRole): number =>
   Math.max(6, Math.round(shopUnit(p, role).train * TICK_RATE * p.mods.role[role].train));
 
 export function popUsed(s: SimState, p: PlayerState): number {
   let n = 0;
-  for (const u of s.units) if (u.owner === p.id) n += getUnit(u.def).pop;
+  // Les renforts de passage (life > 0) ne prennent la place de personne.
+  for (const u of s.units) if (u.owner === p.id && u.life === 0) n += getUnit(u.def).pop;
   return n;
 }
 export function popCap(s: SimState, p: PlayerState): number {
@@ -106,11 +105,45 @@ export function powerReady(p: PlayerState, slot: 0 | 1 | 2): DenyReason | null {
 
 /* ── Vérification complète d'une commande ── */
 
+const PINGS: readonly PingKind[] = ['attack', 'defend', 'gold', 'look'];
+const EMOTE_IDS = 100;
+export const isIndex = (n: unknown, size: number): n is number => Number.isInteger(n) && (n as number) >= 0 && (n as number) < size;
+/** Clé présente dans la table elle-même : « constructor » ou « __proto__ » ne comptent pas. */
+export const isKey = (table: object, key: unknown): boolean => typeof key === 'string' && Object.hasOwn(table, key);
+
+/** Les commandes viennent du réseau : rien ne garantit leur forme, quoi qu'en dise le type. */
+function wellFormed(s: SimState, p: PlayerState, cmd: PlayerCommand): boolean {
+  if (typeof cmd !== 'object' || cmd === null) return false;
+  switch (cmd.k) {
+    case 'train': return SHOP_ROLES.includes(cmd.role);
+    case 'cancel': return isIndex(cmd.index, p.queue.length);
+    case 'research': return isKey(TECH_BY_ID, cmd.tech);
+    case 'upgradeRole': return isKey(p.roleLevel, cmd.role);
+    case 'buildTurret': return isIndex(cmd.socket, p.base.sockets.length) && isKey(TURRETS, cmd.turret);
+    case 'upgradeTurret':
+    case 'sellTurret': return isIndex(cmd.socket, p.base.sockets.length);
+    case 'power': return isIndex(cmd.slot, POWERS[p.race].length) && Number.isFinite(cmd.x);
+    case 'giveGold': return isIndex(cmd.to, s.players.length) && Number.isFinite(cmd.amount) && cmd.amount >= 1;
+    case 'ping': return Number.isFinite(cmd.x) && PINGS.includes(cmd.kind);
+    case 'emote': return isIndex(cmd.id, EMOTE_IDS);
+    case 'evolve':
+    case 'cancelResearch':
+    case 'upgradeWall':
+    case 'upgradeTrap':
+    case 'upgradeMine':
+    case 'surrender': return true;
+    default: return false;
+  }
+}
+
 /** null si la commande est possible maintenant, sinon la raison du refus. */
 export function check(s: SimState, p: PlayerState, cmd: PlayerCommand): DenyReason | null {
+  if (!wellFormed(s, p, cmd)) return 'invalid';
   if (cmd.k === 'ping' || cmd.k === 'emote') return null;
   if (s.winner !== null || !p.alive) return 'dead';
   const noTurrets = s.config.mutators.includes('noTurrets');
+  // Plafond lié à l'âge : provisoire, sauf si la partie interdit d'aller plus loin.
+  const capped = p.age >= s.config.maxAge ? 'max' : 'age';
   switch (cmd.k) {
     case 'train': {
       if (p.queue.length >= QUEUE_MAX) return 'queue';
@@ -121,7 +154,7 @@ export function check(s: SimState, p: PlayerState, cmd: PlayerCommand): DenyReas
       return p.gold < unitCost(p, cmd.role) ? 'gold' : null;
     }
     case 'cancel':
-      return p.queue[cmd.index] ? null : 'invalid';
+      return null;
     case 'evolve': {
       const e = evolveInfo(p);
       if (!e || e.next > s.config.maxAge) return 'max';
@@ -130,8 +163,8 @@ export function check(s: SimState, p: PlayerState, cmd: PlayerCommand): DenyReas
       return p.gold < e.gold ? 'gold' : null;
     }
     case 'research': {
-      const t = TECH_BY_ID[cmd.tech];
-      if (!t || (t.race && t.race !== p.race)) return 'invalid';
+      const t = TECH_BY_ID[cmd.tech]!;
+      if (t.race && t.race !== p.race) return 'invalid';
       if (p.research) return 'busy';
       const st = techStatus(p, t);
       if (st === 'needAge') return 'age';
@@ -141,13 +174,11 @@ export function check(s: SimState, p: PlayerState, cmd: PlayerCommand): DenyReas
     case 'cancelResearch':
       return p.research ? null : 'invalid';
     case 'upgradeRole':
-      if (!(cmd.role in p.roleLevel)) return 'invalid';
       if (p.roleLevel[cmd.role] >= ROLE_LEVEL_MAX) return 'max';
-      if (p.roleLevel[cmd.role] >= roleUpgradeMax(p)) return 'age';
+      if (p.roleLevel[cmd.role] >= roleUpgradeMax(p)) return capped;
       return p.gold < roleUpgradeCost(p, cmd.role) ? 'gold' : null;
     case 'buildTurret':
       if (noTurrets) return 'mutator';
-      if (cmd.socket < 0 || cmd.socket >= Math.min(MAX_SOCKETS, p.base.sockets.length) || !TURRETS[cmd.turret]) return 'invalid';
       if (p.base.sockets[cmd.socket]) return 'busy';
       return p.gold < turretCost(p, cmd.turret) ? 'gold' : null;
     case 'upgradeTurret': {
@@ -168,14 +199,14 @@ export function check(s: SimState, p: PlayerState, cmd: PlayerCommand): DenyReas
       if (p.base.trap.level >= TRAP_LEVELS) return 'max';
       return p.gold < trapCost(p) ? 'gold' : null;
     case 'upgradeMine':
-      if (p.mine >= mineMax(p)) return p.age >= 5 ? 'max' : 'age';
+      if (p.mine >= mineMax(p)) return capped;
       return p.gold < mineCost(p) ? 'gold' : null;
     case 'power':
       return powerReady(p, cmd.slot);
     case 'giveGold': {
-      const q = s.players[cmd.to];
-      if (!q || q.team !== p.team || !q.alive || q.id === p.id || !(cmd.amount > 0)) return 'invalid';
-      return p.gold < cmd.amount ? 'gold' : null;
+      const q = s.players[cmd.to]!;
+      if (q.team !== p.team || !q.alive || q.id === p.id) return 'invalid';
+      return p.gold < Math.floor(cmd.amount) ? 'gold' : null;
     }
     case 'surrender':
       return null;

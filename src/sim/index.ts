@@ -8,6 +8,7 @@ export * from './queries';
 export { baseCenter, dirOf, gateOf, worldWidth } from './layout';
 export { socketPos } from './structures';
 export * from './data/index';
+export * from './modes/index';
 
 import type { SimState } from './types';
 export const serialize = (s: SimState): string => JSON.stringify(s);

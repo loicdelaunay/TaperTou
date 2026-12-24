@@ -1,17 +1,17 @@
 import type { PlayerState } from './types';
 import { TICK_RATE, TRICKLE_XP } from './constants';
-import type { Ctx } from './ctx';
+import { type Ctx, byTurn } from './ctx';
 import { AGES } from './data/ages';
 import { getUnit } from './data/index';
 import { grantXp } from './fight';
 import { hasFlag } from './mods';
 import { incomePerSec, popCap, popUsed } from './queries';
-import { chance, randRange } from './rng';
-import { refreshPlayer, spawnUnit } from './state';
+import { chance } from './rng';
+import { bringIn, refreshPlayer } from './state';
 
 export function tickEconomy(c: Ctx): void {
   const s = c.s;
-  for (const p of s.players) {
+  for (const p of byTurn(c, s.players)) {
     if (p.controller.kind === 'horde') continue;
     for (let i = 0; i < 3; i++) if (p.powers[i]! > 0) p.powers[i]!--;
     if (p.champion.status === 'dead' && --p.champion.t <= 0) p.champion.status = 'ready';
@@ -61,16 +61,15 @@ function tickQueue(c: Ctx, p: PlayerState): void {
   p.queue.shift();
   release(c, p, q.def, q.role === 'champion');
   p.stats.trained++;
+  // Un jumeau est un cadeau : il peut dépasser la population maximale d'une unité.
   const lucky = q.role !== 'champion' && q.role !== 'giant';
   if (lucky && ((hasFlag(p, 'twins') && chance(c.s, 0.1)) || (hasFlag(p, 'extraUnit') && chance(c.s, 0.12)))) release(c, p, q.def, false);
 }
 
 function release(c: Ctx, p: PlayerState, defId: string, champion: boolean): void {
-  const u = spawnUnit(c.s, p, defId, champion ? { level: p.champion.level } : { y: randRange(c.s, 12, 118) });
-  if (champion) {
-    u.xp = p.champion.xp;
-    p.champion.status = 'alive';
-    p.champion.unit = u.id;
-  }
-  c.ev.push({ k: 'spawn', unit: u.id, def: defId, owner: p.id, x: u.x, y: u.y });
+  const u = bringIn(c, p, defId, champion ? { level: p.champion.level } : {});
+  if (!champion) return;
+  u.xp = Math.max(u.xp, p.champion.xp);
+  p.champion.status = 'alive';
+  p.champion.unit = u.id;
 }

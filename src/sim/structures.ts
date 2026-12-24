@@ -1,6 +1,6 @@
 import type { PlayerState, TurretType, Unit } from './types';
 import { SOCKET_OFFSETS, TICK_RATE, TRAP_OFFSET, TRAP_RADIUS, sec } from './constants';
-import { type Ctx, defOf, eachNear, touchable } from './ctx';
+import { type Ctx, byTurn, defOf, eachNear, touchable } from './ctx';
 import { addEffect } from './effects';
 import { strikeUnit } from './fight';
 import { dirOf } from './layout';
@@ -15,7 +15,7 @@ export const socketPos = (p: PlayerState, i: number): { x: number; z: number } =
 
 export function tickStructures(c: Ctx): void {
   const s = c.s;
-  for (const p of s.players) {
+  for (const p of byTurn(c, s.players)) {
     if (!p.alive) continue;
     const b = p.base;
     b.calm++;
@@ -72,7 +72,7 @@ function bestPrey(c: Ctx, p: PlayerState, type: TurretType, x: number, range: nu
     if (type === 'breaker') score += large ? -260 : 0;
     else if (type === 'gunner') score += large ? 120 : 0;
     else if (type === 'control') score += v.fx.some((e) => e.k === 'slow' || e.k === 'root' || e.k === 'stun') ? 160 : 0;
-    if (score < best) {
+    if (score < best || (score === best && v.id < found!.id)) {
       best = score;
       found = v;
     }
@@ -101,6 +101,6 @@ function tickTrap(c: Ctx, p: PlayerState): void {
       owner: p.id, team: p.team, src: null, dmg: (26 + 16 * tr.level) * a.dmgMul * p.mods.trapDmg, type: p.age >= 3 ? 'explosive' : 'pierce', pen: a.armor,
       crit: 0, critMult: 1, how: 'area', fx: p.age >= 3 ? 'grenade' : 'spear', dir: dirOf(p.team), knock: 120, structMul: 1, hunter: 1,
     });
-    if (u.hp > 0) addEffect(c, u, 'stun', 0.5 + 0.15 * tr.level, 1, p.id);
+    if (touchable(u)) addEffect(c, u, 'stun', 0.5 + 0.15 * tr.level, 1, p.id);
   }
 }

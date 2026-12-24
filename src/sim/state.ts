@@ -1,19 +1,20 @@
-import type {
-  AgeId, BaseState, Effect, MatchConfig, PlayerState, SimState, SkillSpec, Unit, UnitDef, UnitStats,
-} from './types';
+import type { AgeId, BaseState, MatchConfig, PlayerState, SimState, Unit, UnitDef, UnitStats } from './types';
 import {
-  LANE_DEPTH, LEVEL_CRIT, LEVEL_DMG, LEVEL_HP, START_GOLD, TICK_RATE, TURRET_SOCKETS_BY_AGE,
+  LANE_DEPTH, LEVEL_CRIT, LEVEL_DMG, LEVEL_HP, LEVEL_XP, MAX_LEVEL, MAX_SOCKETS, START_GOLD, TICK_RATE, TURRET_SOCKETS_BY_AGE,
 } from './constants';
+import { type Ctx, skillsOf } from './ctx';
 import { AGES } from './data/ages';
-import { RACES } from './data/races';
 import { getUnit } from './data/index';
 import { baseCenter, dirOf, gateOf, worldWidth } from './layout';
 import { blankMods, computeMods, hasFlag } from './mods';
+import { fullConfig, startMode } from './modes/setup';
 import { randRange } from './rng';
 
 /* ───────────────────────── Création d'une partie ───────────────────────── */
 
-export function createMatch(config: MatchConfig): SimState {
+export function createMatch(asked: MatchConfig): SimState {
+  // En survie et en campagne, le salon ne remplit que le camp gauche : le mode ajoute le camp adverse et ses règles.
+  const config = fullConfig(asked);
   const s: SimState = {
     v: 1,
     tick: 0,
@@ -35,7 +36,7 @@ export function createMatch(config: MatchConfig): SimState {
     endTick: -1,
   };
   config.players.forEach((setup, id) => {
-    const age = config.startAge;
+    const age = setup.age ?? config.startAge;
     const p: PlayerState = {
       id,
       team: setup.team,
@@ -71,6 +72,7 @@ export function createMatch(config: MatchConfig): SimState {
   });
   for (const p of s.players) refreshPlayer(s, p, true);
   if (config.mode === 'skirmish') s.outposts.push({ x: s.width / 2, owner: -1, prog: 0, cd: 0 });
+  startMode(s);
   return s;
 }
 
@@ -99,20 +101,12 @@ export function refreshPlayer(s: SimState, p: PlayerState, first = false): void 
   p.base.maxHp = max;
   if (p.base.hp > 0) p.base.hp = first ? max : Math.min(max, Math.max(1, p.base.hp + Math.max(0, gain)));
   p.base.maxShield = hasFlag(p, 'baseShield') ? Math.round(max * 0.15) : 0;
-  const sockets = Math.min(4, TURRET_SOCKETS_BY_AGE[p.age] + p.mods.sockets);
+  const sockets = Math.min(MAX_SOCKETS, TURRET_SOCKETS_BY_AGE[p.age] + p.mods.sockets);
   while (p.base.sockets.length < sockets) p.base.sockets.push(null);
   for (const u of s.units) if (u.owner === p.id) refreshUnit(s, u);
 }
 
 /* ───────────────────────── Unités ───────────────────────── */
-
-/** Compétences effectives d'une unité : les siennes, sa technique (dès le niveau 3), les traits de sa race. */
-export function passivesOf(u: Unit, def: UnitDef): SkillSpec[] {
-  const list: SkillSpec[] = [...def.skills];
-  if (def.technique && u.level >= 3) list.push(def.technique);
-  list.push(...RACES[def.race].traits);
-  return list;
-}
 
 /** Échelle d'âge d'une unité : celle de sa fiche, sauf champion et invocations qui suivent leur propriétaire. */
 export function scaleOf(def: UnitDef, age: AgeId): { hp: number; dmg: number; armor: number } {
@@ -125,9 +119,9 @@ export function scaleOf(def: UnitDef, age: AgeId): { hp: number; dmg: number; ar
 export function computeStats(p: PlayerState, u: Unit, def: UnitDef): { stats: UnitStats; maxHp: number } {
   const r = p.mods.role[def.role];
   const lv = u.level - 1;
-  const sc = scaleOf(def, p.age);
+  const sc = scaleOf(def, u.boss?.age ?? p.age);
   const st: UnitStats = {
-    dmg: r.dmg * (1 + LEVEL_DMG * lv) * sc.dmg,
+    dmg: r.dmg * (1 + LEVEL_DMG * lv) * sc.dmg * (u.boss?.dmg ?? 1),
     meleeDmg: hasFlag(p, 'bayonet') ? 2 : 1,
     pen: r.pen * sc.armor,
     armor: def.armor * r.armor * sc.armor,
@@ -141,12 +135,12 @@ export function computeStats(p: PlayerState, u: Unit, def: UnitDef): { stats: Un
     ricochet: def.ricochet + r.ricochet,
     lifesteal: r.lifesteal,
     regen: 0,
-    skillCd: r.skillCd * (u.level >= MAX ? 0.7 : 1),
+    skillCd: r.skillCd * (u.level >= MAX_LEVEL ? 0.7 : 1),
     structMul: 1,
   };
-  let hpMul = r.hp * (1 + LEVEL_HP * lv) * sc.hp;
+  const hpMul = r.hp * (1 + LEVEL_HP * lv) * sc.hp * (u.boss?.hp ?? 1);
   let regen = r.regen;
-  for (const k of passivesOf(u, def)) {
+  for (const k of skillsOf(u)) {
     if (k.id === 'dodge') st.dodge += k.chance;
     else if (k.id === 'parry') st.parry += k.chance;
     else if (k.id === 'lifesteal') st.lifesteal += k.ratio;
@@ -155,33 +149,38 @@ export function computeStats(p: PlayerState, u: Unit, def: UnitDef): { stats: Un
     else if (k.id === 'siege') st.structMul *= k.mul;
   }
   const maxHp = Math.max(1, Math.round(def.hp * hpMul));
-  st.regen = (regen * maxHp) / TICK_RATE;
+  // La vie en plus d'un boss ne se régénère pas plus vite, sinon il serait increvable.
+  st.regen = (regen * maxHp) / (u.boss?.hp ?? 1) / TICK_RATE;
   st.dodge = Math.min(0.6, st.dodge);
   st.parry = Math.min(0.6, st.parry);
   st.crit = Math.min(0.9, st.crit);
   return { stats: st, maxHp };
 }
-const MAX = 5;
 
-/** Recalcule les stats en gardant la proportion de PV. */
+/** Recalcule les stats en gardant la proportion de PV. Sans effet sur une unité tombée ce tick : on ne ressuscite personne. */
 export function refreshUnit(s: SimState, u: Unit): void {
+  if (u.hp <= 0) return;
   const def = getUnit(u.def);
   const p = s.players[u.owner]!;
   const { stats, maxHp } = computeStats(p, u, def);
-  const ratio = u.maxHp > 0 ? u.hp / u.maxHp : 1;
+  const ratio = u.hp / u.maxHp;
   u.stats = stats;
   u.maxHp = maxHp;
-  u.hp = Math.min(maxHp, Math.max(1, ratio * maxHp));
+  u.hp = Math.min(maxHp, ratio * maxHp);
 }
 
 export interface SpawnOptions {
   x?: number;
   y?: number;
   level?: number;
-  /** Secondes de vie (invocations). */
+  /** Secondes de vie (invocations, renforts de passage). */
   life?: number;
   act?: 'spawn' | 'rise' | 'walk';
   hp?: number; // fraction
+  /** Scénarios et vagues (voir Unit). */
+  key?: string;
+  boss?: Unit['boss'];
+  order?: Unit['order'];
 }
 
 export function spawnUnit(s: SimState, p: PlayerState, defId: string, o: SpawnOptions = {}): Unit {
@@ -189,6 +188,7 @@ export function spawnUnit(s: SimState, p: PlayerState, defId: string, o: SpawnOp
   const dir = dirOf(p.team);
   const y = o.y ?? randRange(s, 12, LANE_DEPTH - 12);
   const act = o.act ?? 'spawn';
+  const level = Math.min(MAX_LEVEL, Math.max(o.level ?? 1, hasFlag(p, 'startLevel2') ? 2 : 1));
   const u: Unit = {
     id: s.nextId++,
     def: defId,
@@ -201,8 +201,9 @@ export function spawnUnit(s: SimState, p: PlayerState, defId: string, o: SpawnOp
     face: dir,
     hp: 1, maxHp: 0, shield: 0, maxShield: 0,
     stats: null as unknown as UnitStats,
-    level: Math.max(1, Math.min(MAX, o.level ?? (hasFlag(p, 'startLevel2') ? 2 : 1))),
-    xp: 0,
+    level,
+    // L'expérience déjà acquise à ce niveau : la suite de la progression reste la même pour tous.
+    xp: level > 1 ? LEVEL_XP[level - 2]! : 0,
     kills: 0,
     act,
     actT: 0,
@@ -213,7 +214,7 @@ export function spawnUnit(s: SimState, p: PlayerState, defId: string, o: SpawnOp
     tid: -1,
     cd: Math.floor(randRange(s, 0, 8)),
     scd: [],
-    fx: [] as Effect[],
+    fx: [],
     life: o.life ? Math.round(o.life * TICK_RATE) : 0,
     risen: 0,
     stood: false,
@@ -222,6 +223,9 @@ export function spawnUnit(s: SimState, p: PlayerState, defId: string, o: SpawnOp
     n: 0,
     ax: 0,
     ay: 0,
+    ...(o.key ? { key: o.key } : {}),
+    ...(o.boss ? { boss: { ...o.boss } } : {}),
+    ...(o.order ? { order: { ...o.order } } : {}),
   };
   const { stats, maxHp } = computeStats(p, u, def);
   u.stats = stats;
@@ -235,5 +239,12 @@ export function spawnUnit(s: SimState, p: PlayerState, defId: string, o: SpawnOp
   const actives = def.technique ? [...def.skills, def.technique] : def.skills;
   u.scd = actives.map((k) => ('cd' in k ? Math.round(k.cd * TICK_RATE * 0.33) : 0));
   s.units.push(u);
+  return u;
+}
+
+/** Crée une unité et l'annonce au rendu. */
+export function bringIn(c: Ctx, p: PlayerState, defId: string, o: SpawnOptions = {}): Unit {
+  const u = spawnUnit(c.s, p, defId, o);
+  c.ev.push({ k: 'spawn', unit: u.id, def: defId, owner: p.id, x: u.x, y: u.y });
   return u;
 }

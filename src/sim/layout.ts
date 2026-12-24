@@ -1,5 +1,5 @@
-import { BASE_MARGIN, BASE_SPACING, GATE_OFFSET, MIDFIELD } from './constants';
-import type { MatchConfig, PlayerSetup, Team } from './types';
+import { BASE_MARGIN, BASE_SPACING, GATE_OFFSET, MIDFIELD, WALL_OFFSET } from './constants';
+import type { MatchConfig, PlayerSetup, PlayerState, Team } from './types';
 
 /** Sens de marche d'une équipe. */
 export const dirOf = (team: Team): 1 | -1 => (team === 0 ? 1 : -1);
@@ -23,3 +23,7 @@ export function baseCenter(c: Roster, p: Pick<PlayerSetup, 'team' | 'slot'>): nu
 export function gateOf(c: Roster, p: Pick<PlayerSetup, 'team' | 'slot'>): number {
   return baseCenter(c, p) + dirOf(p.team) * GATE_OFFSET;
 }
+
+/** Abscisse que les ennemis de `p` ne peuvent pas dépasser tant que mur ou base tiennent. */
+export const barrierX = (p: Pick<PlayerState, 'team' | 'base'>): number =>
+  p.base.gate + (p.base.wall.hp > 0 ? dirOf(p.team) * WALL_OFFSET : 0);

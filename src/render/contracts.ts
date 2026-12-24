@@ -96,6 +96,8 @@ export interface OutpostView {
 
 /** Points d'entrée attendus :
  *  src/render/index.ts        export async function createRenderer(host: HTMLElement, settings: Settings): Promise<BattleRenderer>
+ *                             Commence par import 'pixi.js/unsafe-eval' : dans Electron, la page n'a pas le droit d'évaluer
+ *                             du code généré, et PixiJS refuse alors de démarrer (cela ne se voit pas dans un navigateur).
  *  src/render/units/index.ts  export function createUnitFactory(renderer: Renderer): UnitViewFactory
  *  src/render/fx/index.ts     export function createFxLayer(renderer: Renderer, settings: Settings): FxLayer
  *  src/render/bases/index.ts  export function createBaseView(renderer: Renderer, config: MatchConfig, player: number): BaseView

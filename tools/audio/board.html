@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <title>TaperTou, table d'écoute</title>
+    <style>
+      body { margin: 0; padding: 24px 32px 60px; background: #1a1126; color: #fbfaf4; font: 500 15px/1.4 "Barlow Semi Condensed", system-ui, sans-serif; }
+      h1 { margin: 0 0 4px; } h2 { margin: 26px 0 8px; font-size: 18px; color: #ffcf33; }
+      p { max-width: 70ch; margin: 0 0 14px; opacity: 0.85; }
+      .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+      button { font: inherit; padding: 5px 10px; border: 2px solid #fbfaf4; background: transparent; color: inherit; cursor: pointer; }
+      button:hover, button:focus-visible { background: #ffcf33; border-color: #ffcf33; color: #1a1126; }
+      label { display: inline-flex; gap: 8px; align-items: center; margin-right: 18px; }
+      output { min-width: 18ch; opacity: 0.8; }
+    </style>
+  </head>
+  <body>
+    <h1>Table d'écoute</h1>
+    <p>Tous les bruitages et toutes les musiques du jeu, produits par le code. Chaque clic joue une variante différente.</p>
+    <div class="row" id="controls"></div>
+    <div id="sounds"></div>
+    <script type="module" src="./board.ts"></script>
+  </body>
+</html>

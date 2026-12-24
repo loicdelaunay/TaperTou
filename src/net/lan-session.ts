@@ -1,0 +1,275 @@
+/**
+ * Partie en réseau local, vue du jeu. La simulation tourne ici, au rythme des ticks fermés par le relais.
+ *
+ * Les ticks arrivent toutes les 50 ms, mais jamais régulièrement. On les joue donc avec environ deux ticks de
+ * retard, et la vitesse de lecture varie de quelques pour cent pour garder ce tampon petit sans le vider.
+ */
+import {
+  createMatch, deserialize, hashState, step, TICK_RATE, type CommandEnvelope, type MatchConfig, type PlayerCommand, type SimEvent,
+  type SimState,
+} from '../sim/index';
+import type { GameSession, SessionNotice } from '../app/contracts';
+import { LocalSession } from '../app/local-session';
+import { HASH_EVERY, type ClientMessage } from './protocol';
+
+const TICK_MS = 1000 / TICK_RATE;
+/** Retard visé, en ticks. Il s'allonge un peu à chaque trou du réseau, puis revient lentement à la normale. */
+const DELAY = 2;
+const MAX_DELAY = 6;
+const DELAY_STEP = 0.5;
+const DELAY_DECAY = 1 / 30_000;
+/** Vitesse de lecture ajoutée par tick de retard en trop, et ses limites. */
+const GAIN = 0.1;
+const MIN_RATE = 0.9;
+const MAX_RATE = 3;
+/** Lissage du retard mesuré : il saute d'un tick à chaque arrivée. */
+const SMOOTHING_MS = 200;
+/** Au-delà de ce retard, on rattrape au plus vite, par tranches assez courtes pour que l'image reste fluide. */
+const RUSH = 40;
+const RUSH_BUDGET_MS = 10;
+/** Sans appel à update() pendant ce temps, la session avance seule. */
+const IDLE_MS = 250;
+
+/** Événements gardés pendant un rattrapage : ceux qui changent durablement la partie. Le reste n'est que bruit et fumée. */
+const LASTING: ReadonlySet<SimEvent['k']> = new Set<SimEvent['k']>([
+  'evolveStart', 'evolve', 'research', 'build', 'wallDown', 'baseDown', 'outpost', 'wave', 'waveClear', 'objective', 'dialog', 'controller',
+  'suddenDeath', 'end',
+]);
+
+export interface Frame {
+  tick: number;
+  cmds: CommandEnvelope[];
+}
+
+/** Ce que la session attend de sa connexion (voir client.ts). */
+export interface SessionLink {
+  readonly isHost: boolean;
+  /** Faux pendant une coupure. */
+  readonly online: boolean;
+  send(m: ClientMessage): void;
+  /** Renonce à rétablir la liaison. */
+  giveUp(): void;
+  leave(): void;
+}
+
+type TickListener = (state: SimState, events: readonly SimEvent[]) => void;
+
+export class LanSession implements GameSession {
+  readonly kind = 'lan' as const;
+  readonly speed = 1;
+  readonly state: SimState;
+  alpha = 0;
+  paused = false;
+
+  private queue: Frame[] = [];
+  /** Avancement vers le prochain tick, 0..1. */
+  private acc = 0;
+  private delay = DELAY;
+  /** Retard mesuré, lissé. */
+  private level = DELAY;
+  /** Faux tant que le tampon n'est pas rempli : au départ et après une pause. */
+  private primed = false;
+  private starving = false;
+  private loaded = false;
+  private stopped = false;
+  private last = -1;
+  private calledAt = -1;
+  /** Dernier avis encore valable, répété à qui s'abonne en retard. */
+  private standing: SessionNotice | null = null;
+  private readonly ticks = new Set<TickListener>();
+  private readonly notices = new Set<(n: SessionNotice) => void>();
+
+  constructor(config: MatchConfig, readonly me: number, private readonly link: SessionLink, state?: SimState) {
+    this.state = state ?? createMatch(config);
+  }
+
+  /** Celle de l'état : en survie et en campagne, la simulation complète la configuration du salon. */
+  get config(): MatchConfig {
+    return this.state.config;
+  }
+
+  get over(): boolean {
+    return this.state.winner !== null;
+  }
+
+  get active(): boolean {
+    return !this.stopped;
+  }
+
+  /* ── Boucle ── */
+
+  update(nowMs: number): void {
+    const dt = this.last < 0 ? 0 : Math.max(0, nowMs - this.last);
+    this.last = Math.max(this.last, nowMs);
+    this.calledAt = performance.now();
+    if (this.stopped) return;
+    if (this.queue.length > RUSH) this.rush();
+    else this.play(dt);
+    if (!this.loaded && this.queue.length <= RUSH) {
+      this.loaded = true;
+      this.link.send({ t: 'loaded' });
+    }
+  }
+
+  /** Fenêtre réduite ou masquée : le navigateur peut cesser d'appeler update(), pas la partie. */
+  keepAlive(): void {
+    if (this.calledAt < 0) return;
+    const elapsed = performance.now() - this.calledAt;
+    if (elapsed > IDLE_MS) this.update(this.last + elapsed);
+  }
+
+  private play(dt: number): void {
+    if (!this.primed) {
+      if (this.queue.length < DELAY) return;
+      this.primed = true;
+      this.level = this.queue.length - this.acc;
+    }
+    this.level += (this.queue.length - this.acc - this.level) * Math.min(1, dt / SMOOTHING_MS);
+    this.delay = Math.max(DELAY, this.delay - dt * DELAY_DECAY);
+    const rate = Math.min(MAX_RATE, Math.max(MIN_RATE, 1 + (this.level - this.delay) * GAIN));
+    this.acc += (dt / TICK_MS) * rate;
+    while (this.acc >= 1 && this.queue.length > 0 && !this.stopped) {
+      this.acc--;
+      this.emit(this.run(this.queue.shift()!));
+    }
+    // Tampon vide : l'image attend sur la dernière position connue.
+    const starving = this.acc >= 1;
+    if (starving && !this.starving && !this.paused) this.delay = Math.min(MAX_DELAY, this.delay + DELAY_STEP);
+    this.starving = starving;
+    this.acc = Math.min(1, this.acc);
+    this.alpha = this.acc;
+  }
+
+  /** Gros retard : autant de ticks que possible en 10 ms, annoncés en une fois. */
+  private rush(): void {
+    const until = performance.now() + RUSH_BUDGET_MS;
+    const lasting: SimEvent[] = [];
+    let n = 0;
+    do {
+      for (const e of this.run(this.queue[n++]!)) if (LASTING.has(e.k)) lasting.push(e);
+    } while (this.queue.length - n > DELAY && performance.now() < until);
+    this.queue.splice(0, n);
+    this.acc = 0;
+    this.alpha = 0;
+    this.primed = true;
+    this.level = this.queue.length;
+    this.emit(lasting);
+  }
+
+  private run(f: Frame): SimEvent[] {
+    const events = step(this.state, f.cmds);
+    const { tick } = this.state;
+    if (tick % HASH_EVERY === 0) {
+      const hash = hashState(this.state);
+      this.link.send(this.link.isHost ? { t: 'hash', tick, hash, out: this.idle() } : { t: 'hash', tick, hash });
+    }
+    return events;
+  }
+
+  /** Joueurs dont le relais n'a plus à attendre le retour : il ne simule rien, il ne peut pas le savoir. */
+  private idle(): number[] {
+    return this.state.players.filter((p) => this.over || !p.alive).map((p) => p.id);
+  }
+
+  private emit(events: readonly SimEvent[]): void {
+    for (const cb of this.ticks) cb(this.state, events);
+  }
+
+  /* ── Messages transmis par la connexion ── */
+
+  /** Un tick fermé par le relais. Faux s'il en manque un : l'état ne serait plus celui des autres. */
+  frame(f: Frame): boolean {
+    if (this.stopped) return true;
+    const expected = (this.queue.at(-1)?.tick ?? this.state.tick) + 1;
+    if (f.tick === expected) this.queue.push(f);
+    return f.tick <= expected;
+  }
+
+  /** Remplace l'état fautif ou périmé par celui de l'hôte ; les ticks suivants seront rattrapés par update(). */
+  resync(json: string, frames: Frame[]): void {
+    const fresh = deserialize(json);
+    const mine = this.state as unknown as Record<string, unknown>;
+    // Le même objet racine est conservé : le rendu ou l'interface peuvent en garder la référence.
+    for (const key of Object.keys(mine)) if (!(key in fresh)) delete mine[key];
+    Object.assign(mine, fresh);
+    this.queue = frames;
+    this.acc = 0;
+    this.alpha = 0;
+    this.primed = false;
+    this.loaded = false;
+    this.emit([]);
+    this.notify({ k: 'resync' });
+    this.notify({ k: 'resume' });
+  }
+
+  /** Premier état d'un joueur qui rejoint une partie déjà commencée. */
+  preload(frames: Frame[]): void {
+    this.queue = frames;
+  }
+
+  notify(n: SessionNotice): void {
+    if (n.k === 'pause' || n.k === 'hostLost') this.paused = true;
+    if (n.k === 'resume' || n.k === 'go') {
+      this.paused = false;
+      this.primed = false;
+    }
+    if (n.k !== 'chat' && n.k !== 'latency' && n.k !== 'resync') this.standing = n.k === 'go' || n.k === 'resume' ? null : n;
+    for (const cb of [...this.notices]) cb(n);
+  }
+
+  /** Arrête de simuler, sans toucher à la connexion. L'état reste lisible, pour un instantané par exemple. */
+  stop(): void {
+    this.stopped = true;
+    this.ticks.clear();
+    this.notices.clear();
+  }
+
+  /* ── GameSession ── */
+
+  onTick(cb: TickListener): () => void {
+    this.ticks.add(cb);
+    return () => this.ticks.delete(cb);
+  }
+
+  onNotice(cb: (n: SessionNotice) => void): () => void {
+    this.notices.add(cb);
+    if (this.standing) cb(this.standing);
+    return () => this.notices.delete(cb);
+  }
+
+  send(cmd: PlayerCommand): void {
+    if (this.me >= 0) this.link.send({ t: 'cmd', cmd });
+  }
+
+  chat(text: string, team: boolean): void {
+    this.link.send({ t: 'chat', text, team });
+  }
+
+  setPaused(): void {}
+
+  setSpeed(): void {}
+
+  skipWait(): void {
+    if (this.link.online) this.link.send({ t: 'skipWait' });
+    else this.link.giveUp();
+  }
+
+  leave(): void {
+    this.stop();
+    if (!this.over) this.link.leave();
+  }
+
+  continueAlone(): LocalSession {
+    this.stop();
+    const next = new LocalSession(this.config, this.me, this.state);
+    for (const p of this.state.players) {
+      const mine = p.id === this.me;
+      if (mine ? p.controller.kind === 'human' : p.controller.kind !== 'human') continue;
+      next.system({
+        player: -1,
+        cmd: { k: 'setController', target: p.id, controller: mine ? { kind: 'human' } : { kind: 'ai', difficulty: 'normal', personality: 'balanced' } },
+      });
+    }
+    return next;
+  }
+}

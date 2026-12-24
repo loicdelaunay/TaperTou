@@ -2,6 +2,7 @@ import type { PlayerMods, PlayerState, RoleMods, SimState, TechFlag, TechMod, Un
 import { RACES } from './data/races';
 import { TECH_BY_ID } from './data/techs';
 import { PACE, ROLE_LEVEL_BONUS } from './constants';
+import { modeMods } from './modes/rules';
 
 export const ALL_ROLES: readonly UnitRole[] = ['melee', 'ranged', 'heavy', 'fast', 'special', 'giant', 'champion', 'summon'];
 
@@ -88,6 +89,7 @@ export function computeMods(s: SimState, p: PlayerState): PlayerMods {
     m.goldMine *= 1.25;
     m.bounty *= 1.1;
   }
+  for (const mod of modeMods(s, p)) applyMod(m, mod);
   // Ordre stable, indépendant de l'ordre des recherches.
   m.flags = [...flags].sort();
   return m;

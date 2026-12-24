@@ -4,7 +4,7 @@
 @import '@fontsource/barlow-semi-condensed/latin-600.css';
 @import '@fontsource/barlow-semi-condensed/latin-700.css';
 
-/* Voir docs/STYLE.md. Une ombre est un décalage d'encre net, jamais un flou. */
+/* Voir docs/STYLE.md : tout est en papier découpé. Une ombre est un décalage court et net, jamais un flou. */
 :root {
   --encre: #1a1126;
   --encre-2: #2d2140;
@@ -19,7 +19,10 @@
   --lagon-2: #0b6f80;
   --neon: #7a3ff2;
   --neon-2: #5420bd;
-  --ok: #3fae3a;
+  --ok: #3b9c36;
+  --kraft: #d6ad78;
+  --bois: #7a4a2b;
+  --rideau: #a3182a;
 
   --titre: 'Protest Strike', 'Barlow Semi Condensed', sans-serif;
   --texte: 'Barlow Semi Condensed', 'Arial Narrow', sans-serif;
@@ -86,7 +89,7 @@ h3 {
   background-clip: padding-box;
 }
 
-/* ── Case de BD ── */
+/* ── Étiquette de carton ── */
 .case {
   position: relative;
   isolation: isolate;
@@ -207,4 +210,20 @@ h3 {
     animation-duration: 1ms !important;
     transition-duration: 1ms !important;
   }
+}
+
+/* ── Icône ── */
+.icone {
+  display: inline-block;
+  flex: none;
+  vertical-align: middle;
+  background-repeat: no-repeat;
+}
+.icone.vide {
+  display: inline-grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--kraft);
+  color: var(--encre);
+  font: 400 1rem/1 var(--titre);
 }

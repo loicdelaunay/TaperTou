@@ -1,0 +1,361 @@
+/**
+ * Ligue d'IA : joue beaucoup de parties en parallèle et résume l'équilibrage.
+ *
+ *   npx tsx tools/balance/league.ts [options]
+ *     --games 80              parties à niveau égal
+ *     --ladder 30             parties entre difficultés voisines (0 pour les sauter)
+ *     --size 1                joueurs par équipe (1 à 3)
+ *     --races humans,undead   races en jeu (toutes par défaut)
+ *     --difficulty hard       niveau des parties à niveau égal
+ *     --personality rusher    personnalités en jeu (toutes par défaut)
+ *     --pace normal           rythme (fast, normal, epic)
+ *     --mutators goldRush     mutateurs
+ *     --age 0                 âge de départ
+ *     --seed 1                graine : même graine, mêmes parties
+ *     --workers 2             fils d'exécution
+ *     --units                 détail de toutes les troupes
+ *     --json fichier.json     résultats complets (- pour la sortie standard, sans le rapport)
+ */
+import { writeFileSync } from 'node:fs';
+import { parseArgs } from 'node:util';
+import { isMainThread, parentPort, Worker } from 'node:worker_threads';
+import {
+  AGES, DIFFICULTIES, getUnit, MUTATORS, PERSONALITIES, RACE_IDS, RACES, SHOP_ROLES, TECH_BY_ID, TURRETS, TURRET_TYPES,
+  type AgeId, type Difficulty, type MutatorId, type Pace, type Personality, type RaceId, type TurretType,
+} from '../../src/sim/index';
+import { type Fixture, type GameReport, playMatch, type Seat, type SeatReport, type UnitTally } from './match';
+
+const LADDER: readonly Difficulty[] = ['easy', 'normal', 'hard', 'brutal'];
+
+/* ───────────────────────── Programme ───────────────────────── */
+
+async function main(): Promise<void> {
+  const { values: o } = parseArgs({
+    options: {
+      games: { type: 'string', default: '80' }, ladder: { type: 'string', default: '30' }, size: { type: 'string', default: '1' },
+      races: { type: 'string', default: RACE_IDS.join(',') }, difficulty: { type: 'string', default: 'hard' },
+      personality: { type: 'string', default: Object.keys(PERSONALITIES).join(',') }, pace: { type: 'string', default: 'normal' },
+      mutators: { type: 'string', default: '' }, age: { type: 'string', default: '0' }, seed: { type: 'string', default: '1' },
+      workers: { type: 'string', default: '2' }, units: { type: 'boolean', default: false }, json: { type: 'string' },
+    },
+  });
+  const size = whole('size', o.size, 1, 3);
+  const races = pickFrom('races', o.races, RACE_IDS);
+  const [difficulty] = pickFrom('difficulty', o.difficulty, LADDER);
+  const personas = pickFrom('personality', o.personality, Object.keys(PERSONALITIES) as Personality[]);
+  const [pace] = pickFrom('pace', o.pace, ['fast', 'normal', 'epic'] as const);
+  const mutators = o.mutators ? pickFrom('mutators', o.mutators, MUTATORS.map((m) => m.id)) : [];
+  const setup = { pace: pace!, mutators: mutators as MutatorId[], startAge: whole('age', o.age, 0, 5) as AgeId };
+  const seed = whole('seed', o.seed, 0, 1e9);
+  const games = whole('games', o.games, 0, 1e5);
+  const ladder = whole('ladder', o.ladder, 0, 1e5);
+
+  const fixtures = [
+    ...evenGames(games, seed, size, races, personas, difficulty!, setup),
+    ...ladderGames(ladder, seed + 500_000, size, races, personas, setup),
+  ];
+  const started = Date.now();
+  const reports = await runAll(fixtures, whole('workers', o.workers, 1, 16), o.json !== '-');
+  const seconds = (Date.now() - started) / 1000;
+  const even = reports.slice(0, games);
+  const steps = reports.slice(games);
+  if (o.json) {
+    const text = JSON.stringify({ seed, size, difficulty, pace, mutators, seconds, games: even, ladder: steps });
+    if (o.json === '-') {
+      console.log(text);
+      return;
+    }
+    writeFileSync(o.json, text);
+  }
+  const head = `TaperTou, ligue d'IA : ${games} parties ${size}v${size} en « ${DIFFICULTIES[difficulty!].name.fr} »`;
+  console.log(`${head}, rythme ${pace}, graine ${seed}${mutators.length ? `, défis ${mutators.join(', ')}` : ''} (${seconds.toFixed(0)} s)\n`);
+  if (even.length > 0) {
+    printLength(even);
+    printRaces(even, races);
+    printPersonas(even, personas);
+    printTroops(even, races, o.units);
+    printChoices(even);
+  }
+  if (steps.length > 0) printLadder(steps);
+  const ticks = reports.reduce((n, r) => n + r.ticks, 0);
+  const denies = reports.reduce((n, r) => n + r.denies, 0);
+  console.log(`\nCalcul       ${(reports.reduce((n, r) => n + r.ms, 0) / ticks).toFixed(3)} ms par tick · ${mean(reports.map((r) => r.meanUnits)).toFixed(0)} unités en moyenne, ${Math.max(...reports.map((r) => r.peakUnits))} au plus · ${denies} commandes refusées`);
+}
+
+function whole(name: string, text: string, min: number, max: number): number {
+  const n = Number(text);
+  if (!Number.isInteger(n) || n < min || n > max) fail(`--${name} attend un entier entre ${min} et ${max}, pas « ${text} ».`);
+  return n;
+}
+function pickFrom<T extends string>(name: string, text: string, all: readonly T[]): T[] {
+  const list = text.split(',').map((t) => t.trim());
+  for (const t of list) if (!all.includes(t as T)) fail(`--${name} : « ${t} » inconnu. Choix : ${all.join(', ')}.`);
+  return list as T[];
+}
+function fail(message: string): never {
+  console.error(message);
+  process.exit(1);
+}
+
+/* ───────────────────────── Calendrier ───────────────────────── */
+
+type Setup = Pick<Fixture, 'pace' | 'mutators' | 'startAge'>;
+
+/** Petit générateur pour tirer les équipes ; la même graine redonne le même calendrier. */
+function dice(seed: number): (n: number) => number {
+  let x = (seed * 2654435761 + 1) >>> 0 || 1;
+  return (n) => {
+    x ^= x << 13;
+    x >>>= 0;
+    x ^= x >>> 17;
+    x ^= x << 5;
+    x >>>= 0;
+    return x % n;
+  };
+}
+
+/** Chaque affrontement de races revient aussi souvent, des deux côtés ; les personnalités tournent. */
+function evenGames(n: number, seed: number, size: number, races: RaceId[], personas: Personality[], difficulty: Difficulty, setup: Setup): Fixture[] {
+  const pairs = races.flatMap((a) => races.filter((b) => b !== a || races.length === 1).map((b) => [a, b] as const));
+  const roll = dice(seed);
+  return Array.from({ length: n }, (_, i) => {
+    const pair = pairs[i % pairs.length]!;
+    const team = (t: 0 | 1): Seat[] => Array.from({ length: size }, (_, slot) => ({
+      race: slot === 0 ? pair[t] : races[roll(races.length)]!, difficulty, personality: personas[roll(personas.length)]!,
+    }));
+    return { ...setup, seed: seed + i, teams: [team(0), team(1)] };
+  });
+}
+
+/** Difficultés voisines face à face, avec les mêmes races et personnalités des deux côtés, en alternant les places. */
+function ladderGames(n: number, seed: number, size: number, races: RaceId[], personas: Personality[], setup: Setup): Fixture[] {
+  const roll = dice(seed);
+  return Array.from({ length: n }, (_, i) => {
+    const low = i % (LADDER.length - 1);
+    const seats = Array.from({ length: size }, () => ({ race: races[roll(races.length)]!, personality: personas[roll(personas.length)]! }));
+    const strong = seats.map((s) => ({ ...s, difficulty: LADDER[low + 1]! }));
+    const weak = seats.map((s) => ({ ...s, difficulty: LADDER[low]! }));
+    const flip = Math.floor(i / (LADDER.length - 1)) % 2 === 1;
+    return { ...setup, seed: seed + i, teams: flip ? [weak, strong] : [strong, weak] };
+  });
+}
+
+/** Distribue les parties : chaque fil en demande une nouvelle dès qu'il a fini. */
+function runAll(fixtures: Fixture[], workers: number, progress: boolean): Promise<GameReport[]> {
+  const out: GameReport[] = new Array(fixtures.length);
+  let next = 0;
+  let done = 0;
+  return new Promise((resolve, reject) => {
+    if (fixtures.length === 0) resolve(out);
+    const pool = Array.from({ length: Math.min(workers, fixtures.length) }, () => {
+      const w = new Worker(new URL(import.meta.url));
+      let job = -1;
+      const feed = (): void => {
+        if (next >= fixtures.length) {
+          void w.terminate();
+          return;
+        }
+        job = next++;
+        w.postMessage(fixtures[job]);
+      };
+      w.on('message', (r: GameReport) => {
+        out[job] = r;
+        done++;
+        if (progress && process.stderr.isTTY) process.stderr.write(`\r${done}/${fixtures.length} parties`);
+        if (done === fixtures.length) {
+          if (progress && process.stderr.isTTY) process.stderr.write('\r                    \r');
+          resolve(out);
+        }
+        feed();
+      });
+      w.on('error', (e) => {
+        for (const x of pool) void x.terminate();
+        reject(e);
+      });
+      feed();
+      return w;
+    });
+  });
+}
+
+/* ───────────────────────── Rapport ───────────────────────── */
+
+const mean = (l: number[]): number => (l.length ? l.reduce((a, b) => a + b, 0) / l.length : 0);
+const quantile = (l: number[], q: number): number => {
+  if (l.length === 0) return NaN;
+  const s = [...l].sort((a, b) => a - b);
+  return s[Math.min(s.length - 1, Math.floor(q * s.length))]!;
+};
+const pct = (n: number, total: number): string => (total > 0 ? `${Math.round((100 * n) / total)} %` : '-');
+const min = (n: number): string => (Number.isNaN(n) ? '-' : n.toFixed(1));
+const bar = (n: number, top: number): string => '█'.repeat(Math.round((12 * n) / Math.max(1, top)));
+
+function printLength(games: GameReport[]): void {
+  const t = games.map((g) => g.minutes);
+  console.log(`Durée        médiane ${min(quantile(t, 0.5))} min · 1 sur 10 sous ${min(quantile(t, 0.1))} · 1 sur 10 au-delà de ${min(quantile(t, 0.9))}`);
+  const steps = [0, 5, 10, 15, 20, 25, 1e9];
+  const bins = steps.slice(0, -1).map((a, i) => t.filter((x) => x >= a && x < steps[i + 1]!).length);
+  const top = Math.max(...bins);
+  bins.forEach((n, i) => console.log(`   ${i === bins.length - 1 ? '25 et +' : `${steps[i]} à ${steps[i + 1]}`}`.padEnd(13) + ` ${bar(n, top)} ${n}`));
+  const none = games.filter((g) => g.winner === null || g.winner === -1).length;
+  console.log(`Fin          mort subite ${pct(games.filter((g) => g.sudden).length, games.length)} · sans vainqueur ${pct(none, games.length)}`);
+  console.log(`Retournements  vainqueur mené à la mi-temps ${pct(games.filter((g) => g.behindAtHalf).length, games.length)} · mené nettement à un moment ${pct(games.filter((g) => g.behindOnce).length, games.length)}`);
+  const ages = AGES.slice(1).map((a) => {
+    const when = games.flatMap((g) => g.seats.map((p) => p.ages[a.id]!)).filter((x) => x >= 0);
+    return `${a.name.fr} ${min(quantile(when, 0.5))} (${pct(when.length, games.length * games[0]!.seats.length)})`;
+  });
+  console.log(`Âges         ${ages.join(' · ')}\n`);
+}
+
+const seatsOf = (g: GameReport): { seat: Seat; team: number; index: number }[] =>
+  g.fixture.teams.flatMap((team, t) => team.map((seat, i) => ({ seat, team: t, index: (t === 0 ? 0 : g.fixture.teams[0].length) + i })));
+
+function printRaces(games: GameReport[], races: RaceId[]): void {
+  console.log(`${'Races'.padEnd(17)}${'victoires'.padStart(11)}  ${races.map((r) => `/ ${RACES[r].name.fr}`.padStart(16)).join('')}`);
+  for (const a of races) {
+    let win = 0;
+    let all = 0;
+    const versus = new Map<RaceId, [number, number]>();
+    for (const g of games) {
+      for (const x of seatsOf(g)) {
+        if (x.seat.race !== a) continue;
+        all++;
+        const won = g.winner === x.team ? 1 : 0;
+        win += won;
+        for (const y of seatsOf(g)) {
+          if (y.team === x.team) continue;
+          const v = versus.get(y.seat.race) ?? [0, 0];
+          versus.set(y.seat.race, [v[0] + won, v[1] + 1]);
+        }
+      }
+    }
+    const cells = races.map((b) => {
+      const v = versus.get(b);
+      return (v ? `${pct(v[0], v[1])} (${v[1]})` : '-').padStart(16);
+    });
+    console.log(`${RACES[a].name.fr.padEnd(17)}${`${pct(win, all)}`.padStart(11)}  ${cells.join('')}`);
+  }
+  console.log('');
+}
+
+function printPersonas(games: GameReport[], personas: Personality[]): void {
+  const cells = personas.map((q) => {
+    const seats = games.flatMap((g) => seatsOf(g).filter((x) => x.seat.personality === q).map((x) => ({ g, x })));
+    const win = seats.filter(({ g, x }) => g.winner === x.team).length;
+    return `${PERSONALITIES[q].name.fr} ${pct(win, seats.length)} (${seats.length}, ${min(mean(seats.map(({ g }) => g.minutes)))} min)`;
+  });
+  console.log(`Personnalités  ${cells.join(' · ')}\n`);
+}
+
+interface Row extends UnitTally {
+  id: string;
+  /** Dégâts par pièce, 1 = moyenne des troupes du même âge ; idem pour les éliminations. */
+  bite: number;
+  slay: number;
+}
+
+function troopRows(games: GameReport[]): Row[] {
+  const sum: Record<string, UnitTally> = {};
+  for (const g of games) {
+    for (const [id, t] of Object.entries(g.units)) {
+      const s = (sum[id] ??= { bought: 0, gold: 0, dmg: 0, kills: 0 });
+      s.bought += t.bought;
+      s.gold += t.gold;
+      s.dmg += t.dmg;
+      s.kills += t.kills;
+    }
+  }
+  const rows = Object.entries(sum).filter(([, t]) => t.gold > 0);
+  const perAge = AGES.map((a) => {
+    const same = rows.filter(([id]) => getUnit(id).age === a.id && getUnit(id).role !== 'champion');
+    const gold = same.reduce((n, [, t]) => n + t.gold, 0);
+    return { dmg: same.reduce((n, [, t]) => n + t.dmg, 0) / gold, kills: same.reduce((n, [, t]) => n + t.kills, 0) / gold };
+  });
+  const all = { gold: 0, dmg: 0, kills: 0 };
+  for (const [, t] of rows) {
+    all.gold += t.gold;
+    all.dmg += t.dmg;
+    all.kills += t.kills;
+  }
+  return rows.map(([id, t]) => {
+    const d = getUnit(id);
+    // Le champion suit l'âge de son maître : on le compare à l'ensemble.
+    const ref = d.role === 'champion' ? { dmg: all.dmg / all.gold, kills: all.kills / all.gold } : perAge[d.age]!;
+    return { id, ...t, bite: t.dmg / t.gold / ref.dmg, slay: t.kills / t.gold / ref.kills };
+  });
+}
+
+function printTroops(games: GameReport[], races: RaceId[], detail: boolean): void {
+  const rows = troopRows(games);
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  console.log('Troupes        part de l\'or, puis dégâts par pièce à chaque âge (1 = moyenne de l\'âge, - = jamais achetée)');
+  for (const race of races) {
+    const gold = rows.filter((r) => getUnit(r.id).race === race).reduce((n, r) => n + r.gold, 0);
+    console.log(`  ${RACES[race].name.fr}`);
+    for (const role of SHOP_ROLES) {
+      const mine = rows.filter((r) => getUnit(r.id).race === race && getUnit(r.id).role === role);
+      const share = pct(mine.reduce((n, r) => n + r.gold, 0), gold);
+      const cells = role === 'champion'
+        ? (mine[0]?.bite.toFixed(2) ?? '-').padStart(6)
+        : AGES.map((a) => (byId.get(`${race}_${a.id}_${role}`)?.bite.toFixed(2) ?? '-').padStart(6)).join('');
+      console.log(`    ${role.padEnd(10)}${share.padStart(6)}  ${cells}`);
+    }
+  }
+  const solid = rows.filter((r) => r.bought >= Math.max(8, games.length / 4)).sort((a, b) => b.bite - a.bite);
+  const line = (r: Row): string => `${getUnit(r.id).name.fr} [${r.id}] ${r.bite.toFixed(2)}`;
+  console.log(`  Les plus rentables   ${solid.slice(0, 5).map(line).join(' · ') || '-'}`);
+  console.log(`  Les moins rentables  ${solid.slice(-5).reverse().map(line).join(' · ') || '-'}`);
+  if (detail) {
+    console.log('\n  Détail'.padEnd(29) + '  achats/partie   dégâts/pièce  éliminations/1000 pièces');
+    for (const r of rows.sort((a, b) => a.id.localeCompare(b.id))) {
+      console.log(`  ${r.id.padEnd(26)}${(r.bought / games.length).toFixed(1).padStart(12)}${(r.dmg / r.gold).toFixed(2).padStart(15)}${((1000 * r.kills) / r.gold).toFixed(2).padStart(16)}`);
+    }
+  }
+  console.log('');
+}
+
+function printChoices(games: GameReport[]): void {
+  const count = (pick: (p: SeatReport) => Record<string, number>): Record<string, number> => {
+    const n: Record<string, number> = {};
+    for (const g of games) for (const p of g.seats) for (const [k, v] of Object.entries(pick(p))) n[k] = (n[k] ?? 0) + v;
+    return n;
+  };
+  const turrets = count((p) => p.turrets);
+  const built = Object.values(turrets).reduce((a, b) => a + b, 0);
+  console.log(`Tourelles      ${TURRET_TYPES.map((t: TurretType) => `${TURRETS[t][0]!.type} ${pct(turrets[t] ?? 0, built)}`).join(' · ')} (${(built / games.length).toFixed(1)} par partie)`);
+  const powers = Object.entries(count((p) => p.powers)).sort((a, b) => b[1] - a[1]);
+  console.log(`Pouvoirs       ${powers.map(([k, n]) => `${k} ${(n / games.length).toFixed(1)}`).join(' · ')} par partie`);
+  // Choix A ou B : fréquence et taux de victoire de ceux qui l'ont pris.
+  const taken = new Map<string, [number, number]>();
+  for (const g of games) {
+    for (const x of seatsOf(g)) {
+      for (const id of g.seats[x.index]!.techs) {
+        const v = taken.get(id) ?? [0, 0];
+        taken.set(id, [v[0] + 1, v[1] + (g.winner === x.team ? 1 : 0)]);
+      }
+    }
+  }
+  const pairs = new Map<string, string[]>();
+  for (const t of Object.values(TECH_BY_ID)) {
+    if (!t.choice) continue;
+    const v = taken.get(t.id);
+    const key = `${t.race ?? t.branch} ${t.tier}`;
+    pairs.set(key, [...(pairs.get(key) ?? []), `${t.choice} ${v ? `${v[0]} fois, ${pct(v[1], v[0])}` : 'jamais'}`]);
+  }
+  console.log(`Choix de recherche (pris, victoires)\n  ${[...pairs].map(([k, v]) => `${k} : ${v.join(' / ')}`).join('\n  ')}\n`);
+}
+
+function printLadder(games: GameReport[]): void {
+  const cells = LADDER.slice(1).map((d, i) => {
+    const mine = games.filter((g) => g.fixture.teams.some((t) => t[0]!.difficulty === d) && g.fixture.teams.some((t) => t[0]!.difficulty === LADDER[i]));
+    const win = mine.filter((g) => g.winner !== null && g.winner >= 0 && g.fixture.teams[g.winner as 0 | 1][0]!.difficulty === d).length;
+    return `${DIFFICULTIES[d].name.fr} bat ${DIFFICULTIES[LADDER[i]!].name.fr} ${win}/${mine.length} (${min(mean(mine.map((g) => g.minutes)))} min)`;
+  });
+  console.log(`Difficultés    ${cells.join(' · ')}`);
+}
+
+// Lire le début du rapport avec « | head » ne doit pas faire planter l'outil.
+process.stdout.on('error', () => process.exit(0));
+// Le même fichier sert de chef d'orchestre et d'ouvrier. À la fin : tout ce qui précède doit être défini.
+if (isMainThread) await main();
+else parentPort!.on('message', (f: Fixture) => parentPort!.postMessage(playMatch(f)));

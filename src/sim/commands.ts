@@ -1,30 +1,36 @@
-import type { CommandEnvelope, PlayerCommand, PlayerState } from './types';
+import type { CommandEnvelope, Controller, PlayerCommand, PlayerState } from './types';
 import type { Ctx } from './ctx';
 import { TICK_RATE, WALL_LEVELS } from './constants';
+import { DIFFICULTIES, PERSONALITIES } from './data/misc';
 import { TECH_BY_ID } from './data/techs';
 import { baseDown } from './fight';
 import { castPower } from './powers';
 import {
-  check, evolveInfo, mineCost, roleUpgradeCost, shopUnit, techCost, techTicks, trainTicks, trapCost, turretCost, turretRefund,
-  turretUpgradeCost, unitCost, wallCost, wallHpAt,
+  check, evolveInfo, isIndex, isKey, mineCost, roleUpgradeCost, shopUnit, techCost, techTicks, trainTicks, trapCost, turretCost,
+  turretRefund, turretUpgradeCost, unitCost, wallCost, wallHpAt,
 } from './queries';
 import { refreshPlayer } from './state';
 
 export function applyCommands(c: Ctx, list: readonly CommandEnvelope[]): void {
-  for (const { player, cmd } of list) {
-    if (cmd.k === 'setController') {
+  const { players } = c.s;
+  for (const e of list) {
+    const cmd = e?.cmd;
+    if (cmd?.k === 'setController') {
       // Seul l'hôte (player -1) peut changer qui contrôle un joueur.
-      const p = c.s.players[cmd.target];
-      if (player !== -1 || !p) continue;
-      p.controller = cmd.controller;
-      p.ai = null;
-      refreshPlayer(c.s, p);
-      c.ev.push({ k: 'controller', player: p.id, controller: cmd.controller });
-      continue;
-    }
-    const p = c.s.players[player];
-    if (p) execute(c, p, cmd);
+      if (e.player === -1 && isIndex(cmd.target, players.length)) setController(c, players[cmd.target]!, cmd.controller);
+    } else if (isIndex(e?.player, players.length)) execute(c, players[e.player]!, cmd);
   }
+}
+
+function setController(c: Ctx, p: PlayerState, to: Controller): void {
+  if (to?.kind === 'ai') {
+    if (!isKey(DIFFICULTIES, to.difficulty) || !isKey(PERSONALITIES, to.personality)) return;
+    p.controller = { kind: 'ai', difficulty: to.difficulty, personality: to.personality };
+  } else if (to?.kind === 'human' || to?.kind === 'horde') p.controller = { kind: to.kind };
+  else return;
+  p.ai = null;
+  refreshPlayer(c.s, p);
+  c.ev.push({ k: 'controller', player: p.id, controller: p.controller });
 }
 
 function pay(p: PlayerState, amount: number): void {
@@ -141,7 +147,7 @@ export function execute(c: Ctx, p: PlayerState, cmd: PlayerCommand): boolean {
       break;
     }
     case 'ping':
-      c.ev.push({ k: 'ping', player: p.id, x: cmd.x, kind: cmd.kind });
+      c.ev.push({ k: 'ping', player: p.id, x: Math.min(s.width, Math.max(0, cmd.x)), kind: cmd.kind });
       break;
     case 'emote':
       c.ev.push({ k: 'emote', player: p.id, id: cmd.id });

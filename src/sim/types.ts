@@ -327,6 +327,8 @@ export interface Unit {
   maxHp: number;
   shield: number;
   maxShield: number;
+  /** Bouclier temporaire (au-delà de maxShield) perdu à chaque tick. */
+  wane?: number;
   stats: UnitStats;
   level: number; // 1..5
   xp: number;
@@ -360,6 +362,12 @@ export interface Unit {
   /** Point visé par la compétence en cours. */
   ax: number;
   ay: number;
+  /** Nom donné par un scénario ou une vague (boss, personnage à protéger, renfort), pour retrouver l'unité. */
+  key?: string;
+  /** Boss : multiplicateurs de PV et de dégâts, taille à l'écran (1 = normale), âge figé à sa sortie. */
+  boss?: { hp: number; dmg: number; size: number; age: AgeId };
+  /** Consigne de scénario : aller en `to` et y rester. fight = false : ne se bat pas et ne s'arrête pas. */
+  order?: { to: number; fight: boolean };
 }
 
 /* ───────────────────────── Autres entités ───────────────────────── */
@@ -466,6 +474,11 @@ export interface BaseState {
   trap: { level: number; cd: number };
   /** Longueur = nombre de socles débloqués. */
   sockets: (TurretState | null)[];
+  /**
+   * Portail de la horde : ni dégâts, ni ciblage. Les troupes d'en face ne dépassent jamais `gate` et attendent
+   * vers `line` tant que rien n'approche.
+   */
+  portal?: { line: number };
 }
 
 export interface Outpost {
@@ -641,6 +654,10 @@ export interface PlayerSetup {
   race: RaceId;
   color: number;
   controller: Controller;
+  /** Portail indestructible à la place de la base (survie, certaines missions). */
+  portal?: boolean;
+  /** Âge de départ, s'il diffère de celui de la partie. */
+  age?: AgeId;
 }
 
 export interface MatchConfig {
@@ -660,10 +677,15 @@ export interface MatchConfig {
 export interface SurvivalState {
   wave: number;
   phase: 'prep' | 'fight';
-  t: number; // ticks restants de préparation
-  toSpawn: { def: string; at: number; level: number }[];
+  /** Préparation : ticks restants. Combat : ticks écoulés depuis la dernière sortie du portail. */
+  t: number;
+  toSpawn: { def: string; at: number; level: number; boss?: Unit['boss'] }[];
+  /** Unité du boss en jeu, -1 sinon. */
   bossId: number;
+  /** Vagues repoussées : le score de la partie. */
   cleared: number;
+  /** Bonus de PV et de dégâts de la vague en cours, 0.2 = +20 %. */
+  fury?: number;
 }
 
 export interface ObjectiveState {
@@ -675,9 +697,16 @@ export interface ObjectiveState {
 
 export interface CampaignState {
   missionId: string;
+  /** Objectifs révélés jusqu'ici, dans l'ordre. */
   objectives: ObjectiveState[];
+  /** Déclencheurs déjà partis. */
   fired: string[];
+  /** Compteurs et horloges du scénario. */
   vars: Record<string, number>;
+  /** Renforts annoncés par le scénario, pas encore sortis. */
+  toSpawn?: { def: string; at: number; level: number; owner: number; key?: string; x?: number; life?: number; boss?: Unit['boss']; order?: Unit['order'] }[];
+  /** Groupes de répliques en attente. */
+  talk?: { since: number; urgent: boolean; lines: { portrait: string; name: LText; text: LText }[] }[];
 }
 
 /* ───────────────────────── État complet ───────────────────────── */
@@ -743,6 +772,7 @@ export type DenyReason =
   | 'gold' | 'pop' | 'queue' | 'age' | 'xp' | 'max' | 'cooldown' | 'busy' | 'locked' | 'dead' | 'mutator' | 'invalid';
 
 export type SimEvent =
+  /** Nouvelle unité : sortie de base, invocation, largage. Une unité relevée est annoncée par 'rise'. */
   | { k: 'spawn'; unit: number; def: string; owner: number; x: number; y: number }
   /** Début d'un geste d'attaque (weapon : 0 principale, 1 secours). */
   | { k: 'attack'; unit: number; weapon: 0 | 1; dur: number }
@@ -781,7 +811,7 @@ export type SimEvent =
   | { k: 'trap'; player: number; x: number; y: number }
   | { k: 'wallDown'; player: number; x: number }
   | { k: 'baseDown'; player: number; x: number; by: number }
-  /** Annonce d'un pouvoir (cercle au sol), puis chaque impact. */
+  /** Annonce d'un pouvoir (cercle au sol), puis chaque impact. player = -1 : frappe du défi « Ciel capricieux ». */
   | { k: 'power'; player: number; slot: 0 | 1 | 2; power: string; age: AgeId; x: number; r: number; delay: number }
   | { k: 'powerHit'; power: string; age: AgeId; team: Team; x: number; y: number; r: number }
   | { k: 'outpost'; index: number; team: Team | -1; x: number }

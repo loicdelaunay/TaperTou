@@ -11,6 +11,8 @@ export { TECHS, TECH_BY_ID, techTree } from './techs';
 export { TURRETS, TURRET_TYPES } from './turrets';
 export { POWERS } from './powers';
 export { MAPS, MUTATORS, DIFFICULTIES, PERSONALITIES } from './misc';
+export { MISSIONS, getMission } from './missions';
+export type { MissionDef, MissionFoe, ObjectiveDef } from './missions';
 
 /** Toutes les fiches, par id. */
 export const UNITS: Readonly<Record<string, UnitDef>> = Object.fromEntries(

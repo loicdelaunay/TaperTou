@@ -22,7 +22,7 @@ export interface Hello {
   name: string;
   title: string;
   color: number;
-  /** Jeton reçu lors d'une première connexion, pour reprendre sa place. */
+  /** Jeton reçu lors d'une première connexion, pour reprendre sa place. L'hôte y met le secret de son serveur. */
   token: string | null;
 }
 
@@ -32,7 +32,8 @@ export type ClientMessage =
   | { t: 'start' } // hôte
   | { t: 'loaded' }
   | { t: 'cmd'; cmd: PlayerCommand }
-  | { t: 'hash'; tick: number; hash: number }
+  /** out (hôte) : joueurs qu'il est inutile d'attendre, car éliminés ou parce que la partie est finie. */
+  | { t: 'hash'; tick: number; hash: number; out?: number[] }
   | { t: 'snapshot'; forId: string; tick: number; state: string }
   | { t: 'chat'; text: string; team: boolean }
   | { t: 'skipWait' } // vote pour ne plus attendre un déconnecté

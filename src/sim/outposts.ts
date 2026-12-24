@@ -22,7 +22,7 @@ export function tickOutposts(c: Ctx): void {
         prey = u.id;
       }
     });
-    if (n[0] > 0 !== n[1] > 0) {
+    if ((n[0] > 0) !== (n[1] > 0)) {
       const team: Team = n[0] > 0 ? 0 : 1;
       const step = (1 + 0.15 * Math.min(6, n[team] - 1)) / (CAPTURE * TICK_RATE);
       o.prog = Math.max(-1, Math.min(1, o.prog + (team === 0 ? -step : step)));
