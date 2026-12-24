@@ -60,5 +60,14 @@ export function draw(t: number, dt: number, x: number, y: number, pressed: boole
     if (now >= end) a.finish();
     else a.currentTime = now;
   }
-  render(<><Captions list={shot.captions ?? []} t={t} />{shot.play && <Pointer x={x} y={y} pressed={pressed} />}</>, overlay);
+  const { crop, captions = [] } = shot;
+  render(
+    <>
+      {/* Les cartons se placent dans la portion filmée, le pointeur sur l'écran entier. */}
+      <div style={crop ? { position: 'absolute', left: `${crop.x}px`, top: `${crop.y}px`, width: '1920px', height: '1080px', transform: `scale(${crop.w / 1920})`, transformOrigin: '0 0' } : {}}>
+        <Captions list={captions} t={t} />
+      </div>
+      <Pointer x={x} y={y} pressed={pressed} />
+    </>, overlay,
+  );
 }

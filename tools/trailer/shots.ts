@@ -5,8 +5,8 @@ import { enter, evolve, queue, type Actor, type Shot, type View } from './take';
 /** Couleurs des camps : bleu à gauche, rouge à droite, comme dans une partie à deux. */
 const BLUE = 0;
 const RED = 3;
-const duel = (left: RaceId, right: RaceId, age?: AgeId): Actor[] => [
-  { name: 'René Rififi', race: left, color: BLUE, ...(age !== undefined ? { age } : {}) },
+const duel = (left: RaceId, right: RaceId, age?: AgeId, name = 'René Rififi'): Actor[] => [
+  { name, race: left, color: BLUE, ...(age !== undefined ? { age } : {}) },
   { name: 'Kevin 3000', race: right, color: RED, ...(age !== undefined ? { age } : {}) },
 ];
 
@@ -54,8 +54,8 @@ const line = (s: SimState, player: number, defs: string[], at: number, gap = 62,
 
 /** Un âge toutes les 2,6 s : une mesure ou un peu plus, selon le morceau. */
 const AGE = 2.6;
-/** Une mesure du morceau principal (142,75 battements par minute). Les plans se coupent dessus. */
-const BAR = (4 * 60) / 142.75;
+/** Une mesure du morceau principal (145 battements par minute). Les plans se coupent dessus. */
+const BAR = (4 * 60) / 145;
 
 const AGES_FR = ['Préhistoire', 'Antiquité', 'Moyen Âge', 'Âge de la poudre', 'Âge moderne', 'Âge futuriste'];
 
@@ -78,6 +78,19 @@ function race(id: string, map: MapId, who: RaceId, foe: RaceId, age: AgeId, text
   };
 }
 
+/** La dernière base s'effondre ; le même instant se filme deux fois, de près puis avec tout le théâtre pour le rideau. */
+const fall = (id: string, seconds: number, before: number): Shot => ({
+  id, seconds, before,
+  match: { map: 'jungle', seed: 14, startAge: 3, cast: duel('humans', 'undead') },
+  setup: (s) => {
+    line(s, 0, troop('humans', 3, 'mhmrgmrfr'), 2250, 80, 2);
+    s.players[1]!.base.hp = s.players[1]!.base.maxHp * 0.2;
+  },
+  cues: [{ at: 2 - before, run: () => [{ player: 1, cmd: { k: 'surrender' } }] }],
+  camera: travel({ x: 3080, zoom: 0.95 }, { x: 3150, zoom: 1.05 }, 4),
+  bars: 'never',
+});
+
 export const SHOTS: Shot[] = [
   {
     id: 'bosse', seconds: 5.3, before: 0.4, loud: 1.2,
@@ -86,7 +99,7 @@ export const SHOTS: Shot[] = [
       enter(s, 0, 'humans_0_melee', 560, { y: 60 });
       enter(s, 1, 'humans_0_melee', 1690, { y: 62 });
     },
-    camera: travel({ x: 1365, zoom: 1.25 }, { x: 1365, zoom: 1.6 }, 5.3),
+    camera: travel({ x: 1365, zoom: 1.45 }, { x: 1365, zoom: 1.7 }, 5.3),
     bars: 'never',
   },
   {
@@ -147,10 +160,9 @@ export const SHOTS: Shot[] = [
     bars: 'never',
   },
   {
-    id: 'recrute', seconds: BAR * 2, before: 2.2, whole: true,
-    match: { map: 'canyon', seed: 31, startAge: 1, cast: duel('humans', 'undead') },
+    id: 'recrute', seconds: BAR * 2, before: 2.2,
+    match: { map: 'canyon', seed: 31, startAge: 1, cast: duel('humans', 'undead', undefined, 'Toi') },
     setup: (s) => {
-      s.players[0]!.name = 'Toi';
       s.players[0]!.gold = 1500;
       line(s, 0, troop('humans', 1, 'mhrmr'), 520, 70);
       line(s, 1, troop('undead', 1, 'mmrhmfrm'), 1900, 66);
@@ -163,12 +175,12 @@ export const SHOTS: Shot[] = [
       { at: 1.6, to: '.card.heavy .card-main', click: true }, { at: 2.2, to: '.card.giant .card-main', click: true }, { at: 3.2, to: [1250, 640] },
     ],
     captions: [{ from: 0.1, to: 10, text: 'Tu recrutes.', place: 'side', tone: 'bulle', size: 100 }],
+    crop: { x: 0, y: 360, w: 1280 },
   },
   {
-    id: 'invente', seconds: BAR * 1.5, before: 3, whole: true,
-    match: { map: 'jungle', seed: 32, startAge: 2, cast: duel('reptiles', 'machines') },
+    id: 'invente', seconds: BAR * 1.5, before: 3,
+    match: { map: 'jungle', seed: 32, startAge: 2, cast: duel('reptiles', 'machines', undefined, 'Toi') },
     setup: (s) => {
-      s.players[0]!.name = 'Toi';
       s.players[0]!.gold = 2600;
       s.players[0]!.techs.push('war_1');
       line(s, 0, troop('reptiles', 2, 'mhrmr'), 520, 70);
@@ -177,19 +189,20 @@ export const SHOTS: Shot[] = [
     camera: follow(1, 1, 1),
     play: [{ at: 0.25, key: 't' }, { at: 1.35, to: '.piece.open', click: true }, { at: 2.4, to: [1100, 560] }],
     captions: [{ from: 0.1, to: 10, text: 'Tu inventes.', place: 'side', tone: 'bulle', size: 100 }],
+    crop: { x: 0, y: 100, w: 1280 },
   },
   {
-    id: 'bombarde', seconds: BAR * 2, before: 2.4, whole: true,
-    match: { map: 'tundra', seed: 33, startAge: 4, cast: duel('machines', 'humans') },
+    id: 'bombarde', seconds: BAR * 2, before: 2.4,
+    match: { map: 'tundra', seed: 33, startAge: 4, cast: duel('machines', 'humans', undefined, 'Toi') },
     setup: (s) => {
-      s.players[0]!.name = 'Toi';
       s.players[0]!.gold = 900;
       line(s, 0, troop('machines', 4, 'mhrmr'), 420, 70);
       line(s, 1, troop('humans', 4, 'mmrhmfrmmr'), 1960, 58);
     },
     camera: follow(1, 1, 1),
-    play: [{ at: 0.45, to: '.power .power-main', click: true }, { at: 1.15, to: [1290, 720], click: true }, { at: 2.6, to: [1420, 900] }],
+    play: [{ at: 0.45, to: '.power .power-main', click: true }, { at: 1.15, to: [1290, 720], click: true }, { at: 2.8, to: [1560, 560] }],
     captions: [{ from: 0.1, to: 10, text: 'Tu bombardes.', place: 'side', tone: 'bulle', size: 100 }],
+    crop: { x: 560, y: 315, w: 1360 },
   },
   {
     id: 'geants', seconds: BAR * 2, before: 0.6,
@@ -205,21 +218,41 @@ export const SHOTS: Shot[] = [
     bars: 'never',
   },
   {
-    id: 'chute', seconds: 6.4, before: 1.5, whole: true,
-    match: { map: 'jungle', seed: 14, startAge: 3, cast: duel('humans', 'undead') },
-    setup: (s) => {
-      line(s, 0, troop('humans', 3, 'mhmrgmrfr'), 2250, 80, 2);
-      s.players[1]!.base.hp = s.players[1]!.base.maxHp * 0.2;
+    id: 'trois', seconds: BAR * 3, before: 150,
+    match: {
+      map: 'canyon', seed: 41, startAge: 4, pace: 'fast',
+      cast: (['humans', 'reptiles', 'machines', 'undead', 'machines', 'reptiles'] as const).map((r, i) => ({
+        name: `IA ${i + 1}`, race: r, color: i < 3 ? i : i, ai: { kind: 'ai', difficulty: 'hard', personality: 'balanced' },
+      })),
     },
-    cues: [{ at: 0.5, run: () => [{ player: 1, cmd: { k: 'surrender' } }] }],
-    camera: travel({ x: 3080, zoom: 0.95 }, { x: 3150, zoom: 1.05 }, 4),
-    curtain: { close: 3.9 },
+    camera: follow(0.8, 0.95, BAR * 3),
+    captions: [
+      { from: 0.1, to: BAR * 1.5, text: 'Jusqu’à 3 contre 3', place: 'top', tone: 'bulle' },
+      { from: BAR * 1.5 + 0.05, to: 20, text: 'En réseau local, ou contre l’ordinateur', place: 'top', tone: 'recit', size: 70 },
+    ],
     bars: 'never',
   },
+  fall('chute', 3.9, 1.5),
+  { ...fall('rideau', 2.6, 1.5 + 3.9), whole: true, curtain: { close: 0.02 } },
   {
     id: 'fin', seconds: 5,
     match: { cast: duel('humans', 'humans') },
     camera: () => () => ({ x: 1930, zoom: 1 }),
     poster: { under: 'Windows, Linux et Mac', note: 'Réseau local, coop, campagne, survie' },
   },
+];
+
+/** Musique du montage : chaque extrait entre sur un temps fort de son morceau, repéré à l'analyse. */
+export interface Track { file: string; from: number; shot: string; after?: number; seconds: number; gain?: number; fadeIn?: number; fadeOut?: number }
+const AGE_THEMES: [file: string, from: number][] = [['age0', 26.703], ['age1', 79.923], ['age2b', 106.51], ['age3', 9.671], ['age4', 79.505], ['age5', 14.083]];
+const span = (from: string, to: string): number => {
+  const ids = SHOTS.map((s) => s.id);
+  return SHOTS.slice(ids.indexOf(from), ids.indexOf(to)).reduce((sum, s) => sum + s.seconds, 0);
+};
+export const SCORE: Track[] = [
+  { file: 'menu', from: 8.046, shot: 'titre', seconds: 3.4, fadeOut: 0.25 },
+  // Un âge, un thème. Le dernier se tait un instant avant la fin, pour que le suivant tombe d'un coup.
+  ...AGE_THEMES.map(([file, from], i) => ({ file, from, shot: 'ages', after: i * AGE, seconds: i === 5 ? AGE - 0.32 : AGE + 0.04, fadeOut: i === 5 ? 0.12 : 0.05 })),
+  { file: 'age5b', from: 59.083, shot: 'humains', seconds: span('humains', 'chute') + 0.55, fadeOut: 0.06 },
+  { file: 'victory', from: 0, shot: 'fin', seconds: 5, fadeIn: 0.01, fadeOut: 1.4 },
 ];

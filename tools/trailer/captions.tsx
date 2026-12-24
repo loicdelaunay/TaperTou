@@ -1,7 +1,7 @@
 import type { JSX } from 'preact';
 import { art, assetUrl } from '../../src/app/assets';
 import './captions.css';
-import { Frame, type Tone } from '../../src/ui/kit/index';
+import { Case, type Tone } from '../../src/ui/kit/index';
 
 /** Carton de texte : pancarte descendue des cintres (haut), étiquette (bas) ou affiche (centre). */
 export interface Caption {
@@ -45,11 +45,10 @@ function Card({ c, t }: { c: Caption; t: number }): JSX.Element | null {
   return (
     <div class={`carton ${place}`} style={{ transform: `${move} rotate(${tilt}deg)`, opacity: place === 'centre' ? 1 - gone : 1 }}>
       {place === 'top' && <i class="ficelles" />}
-      <div class="case carton-corps">
-        <Frame tone={c.tone ?? 'bulle'} seed={c.seed ?? c.text.length * 7 + 3} skew={9} shadow={9} margin={7} />
+      <Case tone={c.tone ?? 'bulle'} seed={c.seed ?? c.text.length * 7 + 3} skew={9} shadow={9} margin={7} class="carton-corps">
         <b style={{ fontSize: `${size}px` }}>{c.text}</b>
         {c.under && <span style={{ fontSize: `${size * 0.42}px` }}>{c.under}</span>}
-      </div>
+      </Case>
     </div>
   );
 }
@@ -73,8 +72,8 @@ export function Poster({ under, note, t, seconds }: { under?: string; note?: str
           filter: 'drop-shadow(0 14px 0 #1a112688)',
         }} />
       )}
-      {under && <Card t={t} c={{ from: 0.55, to: seconds + 1, text: under, place: 'low', size: 64, tone: 'recit' }} />}
-      {note && <Card t={t} c={{ from: 0.95, to: seconds + 1, text: note, place: 'low', size: 40, tone: 'encre', seed: 41 }} />}
+      {under && <Card t={t} c={{ from: 0.55, to: seconds + 1, text: under, place: 'low', size: 76, tone: 'recit' }} />}
+      {note && <div class="affiche-note"><Card t={t} c={{ from: 0.95, to: seconds + 1, text: note, place: 'low', size: 44, tone: 'encre', seed: 41, tilt: -1.4 }} /></div>}
     </div>
   );
 }

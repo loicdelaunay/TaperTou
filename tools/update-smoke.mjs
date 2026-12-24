@@ -1,0 +1,170 @@
+/**
+ * Essai d'une vraie mise à jour : installe une ancienne version, accepte la nouvelle avec les boutons du jeu, attend qu'il se
+ * remplace et se relance, puis vérifie la version installée. Windows (installeur) et Linux (AppImage).
+ * Usage : node tools/update-smoke.mjs --from <ancien installeur ou AppImage> --to <version attendue> [--serve <dossier>]
+ *   --serve : sert ce dossier sur 127.0.0.1:47990, pour des jeux construits avec cette adresse (voir update.yml).
+ *             Sans lui, l'ancien jeu cherche sa mise à jour là où il a été construit pour le faire : sur GitHub.
+ */
+import { spawn, spawnSync } from 'node:child_process';
+import { chmodSync, copyFileSync, createReadStream, existsSync, mkdtempSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { homedir, tmpdir } from 'node:os';
+import path from 'node:path';
+import { extractFile } from '@electron/asar';
+import { WebSocket as Socket } from 'ws';
+
+const args = process.argv.slice(2);
+const option = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
+const [from, to, serve] = [option('--from'), option('--to'), option('--serve')];
+if (!from || !to) {
+  console.error('Usage : node tools/update-smoke.mjs --from <fichier> --to <version> [--serve <dossier>]');
+  process.exit(1);
+}
+const windows = process.platform === 'win32';
+const work = mkdtempSync(path.join(tmpdir(), 'tapertou-maj-'));
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+const t0 = Date.now();
+const log = (...a) => console.log(`[${((Date.now() - t0) / 1000).toFixed(1)}s]`, ...a);
+const fail = (why) => {
+  console.error(`✗ ${why}`);
+  stopAll();
+  process.exit(1);
+};
+async function until(what, read, seconds) {
+  for (const end = Date.now() + seconds * 1000; Date.now() < end; await pause(250)) {
+    const value = await Promise.resolve().then(read).catch(() => null);
+    if (value) return value;
+  }
+  return fail(`${what} : rien après ${seconds} s`);
+}
+
+/* ── Dépôt des nouvelles versions ── */
+
+const asked = [];
+if (serve) {
+  createServer((req, res) => {
+    const name = path.basename(new URL(req.url, 'http://x').pathname);
+    const file = path.join(serve, name);
+    asked.push(name);
+    if (!existsSync(file)) return void res.writeHead(404).end();
+    const { size } = statSync(file);
+    const range = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range ?? '');
+    const start = range ? Number(range[1]) : 0;
+    const end = range?.[2] ? Number(range[2]) : size - 1;
+    res.writeHead(range ? 206 : 200, { 'content-length': end - start + 1, 'accept-ranges': 'bytes', ...(range && { 'content-range': `bytes ${start}-${end}/${size}` }) });
+    createReadStream(file, { start, end }).pipe(res);
+  }).listen(47990, '127.0.0.1');
+}
+
+/* ── Installation de l'ancienne version ── */
+
+/** Dossier d'installation sous Windows : dans les programmes du joueur, sans droits d'administrateur. */
+const programs = path.join(process.env.LOCALAPPDATA ?? homedir(), 'Programs');
+const installed = () => readdirSync(programs).map((d) => path.join(programs, d, 'TaperTou.exe')).find(existsSync);
+let game;
+if (windows) {
+  const r = spawnSync(path.resolve(from), ['/S'], { stdio: 'inherit' });
+  if (r.status !== 0) fail(`l'installeur a répondu ${r.status}`);
+  game = await until('installation', installed, 60);
+} else {
+  // Un joueur garde souvent le nom d'origine, avec le numéro de version dedans.
+  game = path.join(work, path.basename(from));
+  copyFileSync(from, game);
+  chmodSync(game, 0o755);
+}
+log('ancienne version prête :', game);
+
+/* ── Pilotage ── */
+
+const running = new Set();
+/** Lance le jeu et rend de quoi exécuter une fonction dans sa page. */
+async function launch(file) {
+  const profile = mkdtempSync(path.join(work, 'profil-'));
+  const command = [file, '--remote-debugging-port=0', `--user-data-dir=${profile}`];
+  if (process.getuid?.() === 0) command.push('--no-sandbox');
+  const app = spawn(command[0], command.slice(1), { cwd: work, detached: !windows, stdio: ['ignore', 'pipe', 'pipe'] });
+  running.add(app);
+  let output = '';
+  for (const stream of [app.stdout, app.stderr]) stream.on('data', (d) => (output += d));
+  app.once('exit', () => running.delete(app));
+  const devtools = await until('démarrage', () => /DevTools listening on ws:\/\/([^/\s]+)/.exec(output)?.[1], 60);
+  const target = await until('page du jeu', async () => (await (await fetch(`http://${devtools}/json/list`)).json()).find((t) => t.type === 'page' && t.url.startsWith('app:')), 30);
+  const ws = new Socket(target.webSocketDebuggerUrl);
+  await new Promise((resolve, reject) => ws.once('open', resolve).once('error', reject));
+  const waiting = new Map();
+  let calls = 0;
+  ws.on('message', (data) => {
+    const m = JSON.parse(data);
+    waiting.get(m.id)?.(m);
+  });
+  const page = (fn, ...params) => new Promise((resolve, reject) => {
+    waiting.set(++calls, ({ result, error }) => (error || result.exceptionDetails ? reject(new Error(error?.message ?? result.exceptionDetails.exception?.description)) : resolve(result.result.value)));
+    ws.send(JSON.stringify({ id: calls, method: 'Runtime.evaluate', params: { expression: `(${fn})(${params.map((p) => JSON.stringify(p)).join(', ')})`, awaitPromise: true, returnByValue: true } }));
+  });
+  return { app, page };
+}
+/** Appuie sur le bouton qui porte ce texte, s'il est là. */
+const press = (page, label) => page((text) => {
+  const b = [...document.querySelectorAll('button')].find((o) => o.innerText.trim() === text);
+  b?.click();
+  return b !== undefined;
+}, label);
+function stopAll() {
+  for (const app of running) {
+    try {
+      if (windows) spawnSync('taskkill', ['/pid', String(app.pid), '/T', '/F']);
+      else process.kill(-app.pid, 'SIGKILL');
+    } catch {
+      // Déjà fermé.
+    }
+  }
+}
+
+/* ── Scénario ── */
+
+const old = await launch(game);
+const before = await until('version du jeu', () => old.page(() => window.tapertou?.version), 30);
+log('version', before, 'en marche');
+if (before === to) fail('c’est déjà la version attendue');
+// Première visite : le jeu ne parle de mise à jour qu'une fois le joueur installé.
+await until('accueil', () => press(old.page, 'Aller au menu'), 60);
+await until(`annonce de la version ${to}`, () => old.page((v) => document.body.innerText.includes(`La version ${v} est sortie`), to), 60);
+log('le jeu annonce la version', to);
+await press(old.page, 'Télécharger');
+await until('téléchargement', () => old.page((v) => document.body.innerText.includes(`La version ${v} est prête`) || (document.body.innerText.includes('La mise à jour a échoué') && Promise.reject()), to), 600);
+log('téléchargée');
+await press(old.page, 'Installer et relancer');
+await until('fermeture de l’ancien jeu', () => old.app.exitCode !== null || old.app.signalCode !== null, 90);
+log('l’ancien jeu s’est fermé');
+
+/** Version écrite dans le jeu installé. */
+const versionOf = (asar) => JSON.parse(extractFile(asar, 'package.json').toString()).version;
+let fresh;
+if (windows) {
+  await until(`version ${to} installée`, () => versionOf(path.join(path.dirname(installed()), 'resources', 'app.asar')) === to, 180);
+  fresh = installed();
+  await until('relance automatique', () => spawnSync('tasklist', ['/FI', 'IMAGENAME eq TaperTou.exe', '/NH'], { encoding: 'utf8' }).stdout.includes('TaperTou.exe'), 60);
+  spawnSync('taskkill', ['/IM', 'TaperTou.exe', '/T', '/F']);
+} else {
+  fresh = await until(`version ${to} installée`, () => readdirSync(work).filter((f) => f.endsWith('.AppImage')).map((f) => path.join(work, f)).find((f) => f !== game || !existsSync(from) || !readFileSync(f).equals(readFileSync(from))), 90);
+  const alive = () => readdirSync('/proc').filter((d) => /^\d+$/.test(d)).filter((d) => {
+    try {
+      return readFileSync(`/proc/${d}/environ`, 'latin1').includes(`APPIMAGE=${fresh}`);
+    } catch {
+      return false;
+    }
+  });
+  const pids = await until('relance automatique', () => (alive().length > 0 ? alive() : null), 60);
+  for (const pid of pids) spawnSync('kill', ['-9', pid]);
+}
+log('installée et relancée toute seule :', fresh);
+
+await pause(1500);
+const next = await launch(fresh);
+const after = await until('version du nouveau jeu', () => next.page(() => window.tapertou?.version), 30);
+if (after !== to) fail(`le jeu installé dit ${after}`);
+if ((await next.page(() => window.tapertou.updater.check())) !== null) fail('le nouveau jeu se croit encore en retard');
+log(`✓ de la ${before} à la ${after}, et plus rien à installer`);
+if (serve) log('fichiers demandés :', [...new Set(asked)].join(', '));
+stopAll();
+process.exit(0);

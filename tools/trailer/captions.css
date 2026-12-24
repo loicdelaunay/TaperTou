@@ -2,6 +2,8 @@
 #cartons { pointer-events: none; overflow: hidden; width: 1920px; height: 1080px; zoom: calc(100vw / 1920px); }
 .affiche { position: absolute; inset: 0; background: #1a1126 center / cover; }
 .affiche img { position: absolute; left: 50%; }
+.affiche > .carton.low { bottom: 210px; }
+.affiche-note .carton.low { bottom: 84px; left: 120px; }
 .carton { position: absolute; will-change: transform; }
 .carton.top { left: 50%; top: 58px; transform-origin: 50% -200px; }
 .carton.low { left: 84px; bottom: 96px; transform-origin: 0 50%; }

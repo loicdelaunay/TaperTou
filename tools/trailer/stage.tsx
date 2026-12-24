@@ -62,7 +62,7 @@ async function forged(g: GameAudio): Promise<void> {
 }
 
 const film = {
-  list: () => SHOTS.map((s) => ({ id: s.id, seconds: s.seconds, whole: s.whole ?? false, play: s.play ?? null })),
+  list: () => SHOTS.map((s) => ({ id: s.id, seconds: s.seconds, whole: s.whole ?? false, play: s.play ?? null, crop: s.crop ?? null })),
 
   async open(id: string): Promise<void> {
     const shot = find(id);

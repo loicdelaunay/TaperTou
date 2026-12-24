@@ -28,6 +28,8 @@ export interface Shot {
   whole?: boolean;
   /** Plan tourné dans la vraie application, interface comprise, avec ces gestes. Le joueur est le premier acteur. */
   play?: Step[];
+  /** Portion de l'écran que montre un plan joué, au format 16/9 : coin haut gauche et largeur, sur 1920. */
+  crop?: { x: number; y: number; w: number };
   bars?: 'always' | 'hurt' | 'never';
   /** Lever et tomber de rideau. */
   curtain?: { open?: number; close?: number };
@@ -62,7 +64,9 @@ export class Take {
   /** played : ordres notés pendant le tournage d'un plan joué, à redonner aux mêmes instants. */
   constructor(readonly shot: Shot, played: { tick: number; cmd: PlayerCommand }[] = []) {
     this.state = createMatch(configOf(shot));
-    this.start = Math.round((shot.before ?? 0) * TICK_RATE);
+    // La partie a commencé depuis une minute : son affiche d'ouverture est déjà passée.
+    this.state.tick = 60 * TICK_RATE;
+    this.start = this.state.tick + Math.round((shot.before ?? 0) * TICK_RATE);
     const again = played.map((o) => ({ at: o.tick / TICK_RATE, run: () => [{ player: 0, cmd: o.cmd }] }));
     this.cues = [...(shot.cues ?? []), ...again].sort((a, b) => a.at - b.at);
     shot.setup?.(this.state);

@@ -1,0 +1,97 @@
+# Une mise à jour cassée ne peut plus être réparée à distance : on en fait une vraie, de bout en bout.
+#  - à la demande, ou avec « [maj] » dans le message d'un commit : deux versions construites ici, la seconde servie sur place ;
+#  - à chaque publication : la version précédente, prise sur GitHub, doit trouver et installer celle qui vient de sortir.
+name: Essai de mise à jour
+
+on:
+  push:
+  workflow_dispatch:
+  workflow_run:
+    workflows: [Publication]
+    types: [completed]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: maj-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sur-place:
+    name: Sur place, ${{ matrix.nom }}
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[maj]'))
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { nom: Windows, machine: windows-latest, option: --win, ancien: TaperTou-Setup-0.0.1.exe }
+          - { nom: Linux, machine: ubuntu-latest, option: --linux AppImage, ancien: TaperTou-0.0.1-linux.AppImage }
+    runs-on: ${{ matrix.machine }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Construire deux versions
+        shell: bash
+        run: |
+          for v in 0.0.1 0.0.2; do
+            ESSAI=$v npx electron-builder ${{ matrix.option }} --publish never --config tools/update-smoke.config.mjs
+          done
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - if: matrix.nom == 'Linux'
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Mettre à jour
+        shell: bash
+        run: ${{ matrix.nom == 'Linux' && 'xvfb-run -a -s "-screen 0 1280x720x24"' || '' }} node tools/update-smoke.mjs --from release/maj/0.0.1/${{ matrix.ancien }} --to 0.0.2 --serve release/maj/0.0.2
+
+  depuis-github:
+    name: Depuis GitHub, ${{ matrix.nom }}
+    if: github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { nom: Windows, machine: windows-latest, motif: '*.exe' }
+          - { nom: Linux, machine: ubuntu-latest, motif: '*.AppImage' }
+    runs-on: ${{ matrix.machine }}
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Prendre la version précédente
+        id: versions
+        shell: bash
+        run: |
+          mapfile -t v < <(gh release list --exclude-drafts --exclude-pre-releases --limit 2 --json tagName --jq '.[].tagName')
+          if [ "${#v[@]}" -lt 2 ]; then
+            echo "Une seule version publiée : rien à mettre à jour pour l'instant."
+            exit 0
+          fi
+          gh release download "${v[1]}" --pattern '${{ matrix.motif }}' --dir ancien
+          echo "nouvelle=${v[0]#v}" >> "$GITHUB_OUTPUT"
+      - if: matrix.nom == 'Linux'
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Mettre à jour
+        if: steps.versions.outputs.nouvelle != ''
+        shell: bash
+        env:
+          NOUVELLE: ${{ steps.versions.outputs.nouvelle }}
+        run: ${{ matrix.nom == 'Linux' && 'xvfb-run -a -s "-screen 0 1280x720x24"' || '' }} node tools/update-smoke.mjs --from "$(ls ancien/*)" --to "$NOUVELLE"
