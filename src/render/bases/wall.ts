@@ -7,6 +7,7 @@ import { canvas, chance, dice, snip, type Pen, type Pt } from './paper';
 import type { Rgb } from './plate';
 import { acquireWall, releasePrints, wallName, type Print } from './prints';
 import type { Stock } from './stock';
+import { imageSource } from '../source';
 
 /** Rangs de profondeur : le mur traverse tout le couloir. */
 const RANKS = [8, 46, 84, 122] as const;
@@ -282,7 +283,7 @@ function paintSet(print: Print, color: Rgb): { textures: Texture[]; source: Imag
     if (state) wear(g, w, h, state, 11 + i * 5);
     g.restore();
   }
-  const source = new ImageSource({ resource: c, alphaMode: 'premultiply-alpha-on-upload', autoGenerateMipmaps: true, scaleMode: 'linear', resolution: k, autoGarbageCollect: false });
+  const source = imageSource({ resource: c, alphaMode: 'premultiply-alpha-on-upload', autoGenerateMipmaps: true, scaleMode: 'linear', resolution: k });
   const textures = Array.from({ length: STATES * VARIANTS }, (_, i) => new Texture({ source, frame: new Rectangle((i * cw) / k, 0, cw / k, ch / k) }));
   return { textures, source, w, h };
 }

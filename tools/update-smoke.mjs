@@ -77,12 +77,16 @@ log('ancienne version prête :', game);
 /* ── Pilotage ── */
 
 const running = new Set();
+/**
+ * Le jeu garde son profil habituel : l'ancien et le nouveau partagent le même, comme chez un joueur, et le jeu refuse de
+ * s'ouvrir deux fois. Sous Linux ce profil est rangé dans le dossier d'essai ; les machines Windows d'essai sont jetables.
+ */
+const env = windows ? process.env : { ...process.env, XDG_CONFIG_HOME: path.join(work, 'config') };
 /** Lance le jeu et rend de quoi exécuter une fonction dans sa page. */
 async function launch(file) {
-  const profile = mkdtempSync(path.join(work, 'profil-'));
-  const command = [file, '--remote-debugging-port=0', `--user-data-dir=${profile}`];
+  const command = [file, '--remote-debugging-port=0'];
   if (process.getuid?.() === 0) command.push('--no-sandbox');
-  const app = spawn(command[0], command.slice(1), { cwd: work, detached: !windows, stdio: ['ignore', 'pipe', 'pipe'] });
+  const app = spawn(command[0], command.slice(1), { cwd: work, env, detached: !windows, stdio: ['ignore', 'pipe', 'pipe'] });
   running.add(app);
   let output = '';
   for (const stream of [app.stdout, app.stderr]) stream.on('data', (d) => (output += d));
@@ -143,19 +147,26 @@ let fresh;
 if (windows) {
   await until(`version ${to} installée`, () => versionOf(path.join(path.dirname(installed()), 'resources', 'app.asar')) === to, 180);
   fresh = installed();
-  await until('relance automatique', () => spawnSync('tasklist', ['/FI', 'IMAGENAME eq TaperTou.exe', '/NH'], { encoding: 'utf8' }).stdout.includes('TaperTou.exe'), 60);
+  const alive = () => spawnSync('tasklist', ['/FI', 'IMAGENAME eq TaperTou.exe', '/NH'], { encoding: 'utf8' }).stdout.includes('TaperTou.exe');
+  await until('relance automatique', alive, 60);
+  await pause(6000);
+  if (!alive()) fail('le nouveau jeu s’est refermé tout seul');
   spawnSync('taskkill', ['/IM', 'TaperTou.exe', '/T', '/F']);
 } else {
   fresh = await until(`version ${to} installée`, () => readdirSync(work).filter((f) => f.endsWith('.AppImage')).map((f) => path.join(work, f)).find((f) => f !== game || !existsSync(from) || !readFileSync(f).equals(readFileSync(from))), 90);
-  const alive = () => readdirSync('/proc').filter((d) => /^\d+$/.test(d)).filter((d) => {
+  // Le jeu monté par AppImage tourne depuis un dossier provisoire : on le reconnaît au fichier qui l'a monté.
+  const alive = () => readdirSync('/proc').filter((d) => /^\d+$/.test(d) && Number(d) !== process.pid).filter((d) => {
     try {
-      return readFileSync(`/proc/${d}/environ`, 'latin1').includes(`APPIMAGE=${fresh}`);
+      return [`/proc/${d}/cmdline`, `/proc/${d}/environ`].some((f) => readFileSync(f, 'latin1').includes(fresh));
     } catch {
       return false;
     }
   });
-  const pids = await until('relance automatique', () => (alive().length > 0 ? alive() : null), 60);
-  for (const pid of pids) spawnSync('kill', ['-9', pid]);
+  await until('relance automatique', () => alive().length > 0, 60);
+  // Relancé, mais tient-il ? Un jeu qui se croit déjà ouvert se referme aussitôt.
+  await pause(6000);
+  if (alive().length === 0) fail('le nouveau jeu s’est refermé tout seul');
+  for (const pid of alive()) spawnSync('kill', ['-9', pid]);
 }
 log('installée et relancée toute seule :', fresh);
 

@@ -2,6 +2,7 @@ import { Container, ImageSource, Sprite, Texture } from 'pixi.js';
 import { Spring } from './motion';
 import { canvas, chance, cut, flutes, grain, INK, pin, plank, snip, type Pt } from './paper';
 import { rgbOf } from './plate';
+import { imageSource } from '../source';
 
 const K = 2;
 const H = 40;
@@ -52,7 +53,7 @@ export class Sign {
     pin(g, 10, 10, 2.4);
     pin(g, w - 11, 9, 2.4);
     grain(g, c.width, c.height);
-    this.source = new ImageSource({ resource: c, resolution: K, alphaMode: 'premultiply-alpha-on-upload', autoGenerateMipmaps: true, scaleMode: 'linear', autoGarbageCollect: false });
+    this.source = imageSource({ resource: c, resolution: K, alphaMode: 'premultiply-alpha-on-upload', autoGenerateMipmaps: true, scaleMode: 'linear' });
     this.texture = new Texture({ source: this.source });
     const s = new Sprite(this.texture);
     s.anchor.set(0.5, 1);

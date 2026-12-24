@@ -205,7 +205,12 @@ answer(CHANNEL.check, () => updater.check());
 answer(CHANNEL.download, () => updater.download((p) => win?.webContents.send(CHANNEL.progress, p)));
 answer(CHANNEL.isFullscreen, () => win?.isFullScreen() ?? false);
 obey(CHANNEL.discover, (on) => search(on === true));
-obey(CHANNEL.install, () => updater.install());
+obey(CHANNEL.install, () => {
+  // Sous Linux, la nouvelle version démarre pendant que celle-ci se ferme encore : sans cela, elle croirait le jeu déjà ouvert
+  // et se refermerait aussitôt.
+  app.releaseSingleInstanceLock();
+  updater.install();
+});
 obey(CHANNEL.setFullscreen, (on) => win?.setFullScreen(on === true));
 obey(CHANNEL.quit, () => app.quit());
 obey(CHANNEL.open, openExternal);

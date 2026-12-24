@@ -3,6 +3,7 @@ import { rand, type Bits } from './bits';
 import { clamp01, phase, pop, toward } from './motion';
 import { canvas, chance, cut, poly, slab, snip, type Pt } from './paper';
 import type { Stock } from './stock';
+import { imageSource } from '../source';
 
 const HALF = 345;
 const HIGH = 655;
@@ -53,7 +54,7 @@ function paint(): ImageSource {
     g.fillStyle = 'rgba(26, 17, 38, 0.5)';
     g.fill(slab(-HALF + 40 + i * 78, -6, 16, 2.6, i, 0.2));
   }
-  return new ImageSource({ resource: c, resolution: K, alphaMode: 'premultiply-alpha-on-upload', autoGenerateMipmaps: true, scaleMode: 'linear', autoGarbageCollect: false });
+  return imageSource({ resource: c, resolution: K, alphaMode: 'premultiply-alpha-on-upload', autoGenerateMipmaps: true, scaleMode: 'linear' });
 }
 
 /** Bouclier de base : se gonfle, luit quand il encaisse, éclate quand il cède. */

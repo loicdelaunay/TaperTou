@@ -1,4 +1,4 @@
-import { CanvasSource, ImageSource, type Renderer, Texture, type TextureSource } from 'pixi.js';
+import { CanvasSource, type Renderer, Texture, type TextureSource } from 'pixi.js';
 import { assetUrl, loadManifests, type UnitSheet } from '../../app/assets';
 import type { Settings } from '../../app/contracts';
 import { UNITS } from '../../sim/index';
@@ -7,6 +7,7 @@ import { drawDoll } from './doll';
 import type { Sheet } from './drape';
 import { Mask } from './mask';
 import { type Figure, figureOf, HUMAN, MIRRORED, sheetFor } from './sheets';
+import { imageSource } from '../source';
 
 /** Planche d'une unité, partagée par tous les joueurs : le tissu est teinté au moment d'afficher. */
 export class Costume {
@@ -156,8 +157,8 @@ export class Wardrobe {
       bitmap.close();
       bitmap = small;
     }
-    const source = new ImageSource({
-      resource: bitmap, alphaMode: 'premultiplied-alpha', autoGenerateMipmaps: true, scaleMode: 'linear', autoGarbageCollect: false, label: sheet.file,
+    const source = imageSource({
+      resource: bitmap, alphaMode: 'premultiplied-alpha', autoGenerateMipmaps: true, scaleMode: 'linear', label: sheet.file,
     });
     await this.upload(source, bitmap);
     return { source, mask, w, h };

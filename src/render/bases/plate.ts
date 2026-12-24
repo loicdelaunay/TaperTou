@@ -6,6 +6,7 @@ import { plainSite, RIGHT_EDGE, SITES, type Site } from './data';
 import { clamp01 } from './motion';
 import { canvas, chance, cut, dice, flutes, pin, plank, shelve, slab, snip, type Pen, type Pt, type Slot } from './paper';
 import { paintBuilding } from './understudy';
+import { imageSource } from '../source';
 
 /**
  * Un bâtiment prêt à être animé. L'image d'origine est un seul carton : on y découpe les drapeaux et la bannière pour les
@@ -295,8 +296,8 @@ export function unflag(s: Sheet): Unflagged {
   return { source: paperSource(c), k, tower, flag };
 }
 
-const paperSource = (resource: HTMLCanvasElement): ImageSource => new ImageSource({
-  resource, alphaMode: 'premultiply-alpha-on-upload', scaleMode: 'linear', autoGenerateMipmaps: true, autoGarbageCollect: false,
+const paperSource = (resource: HTMLCanvasElement): ImageSource => imageSource({
+  resource, alphaMode: 'premultiply-alpha-on-upload', scaleMode: 'linear', autoGenerateMipmaps: true,
 });
 
 /**

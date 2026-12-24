@@ -1,4 +1,5 @@
-import { ImageSource, Texture, type WRAP_MODE } from 'pixi.js';
+import { Texture, type WRAP_MODE } from 'pixi.js';
+import { imageSource } from '../source';
 
 /**
  * Images du décor : grandes, propres à une carte, libérées à la fin de la partie. On les charge donc à la main plutôt
@@ -15,11 +16,10 @@ export interface SheetOptions {
 export function sheet(resource: ImageBitmap | HTMLCanvasElement | OffscreenCanvas, o: SheetOptions = {}): Texture {
   const bitmap = typeof ImageBitmap !== 'undefined' && resource instanceof ImageBitmap;
   return new Texture({
-    source: new ImageSource({
+    source: imageSource({
       resource, alphaMode: bitmap ? 'premultiplied-alpha' : 'premultiply-alpha-on-upload', autoGenerateMipmaps: o.mipmaps ?? true, scaleMode: 'linear',
       addressModeU: o.wrapU ?? 'clamp-to-edge', addressModeV: o.wrapV ?? 'clamp-to-edge',
       // Une partie en pause longtemps ne doit pas recharger tout le décor à la reprise.
-      autoGarbageCollect: false,
     }),
   });
 }

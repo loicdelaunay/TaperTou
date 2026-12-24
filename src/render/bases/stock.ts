@@ -1,10 +1,11 @@
-import { ImageSource, Rectangle, Texture } from 'pixi.js';
+import { Rectangle, Texture } from 'pixi.js';
 import { art, icon, type ArtEntry } from '../../app/assets';
 import {
   bar, canvas, chance, cog, cut, dice, flutes, GOLD, grain, halo, INK, KRAFT, mixHex, pin, plank, poly, rope, round, shelve, slab, snip, star, WOOD, WOOD_DARK,
   type Pen, type Pt,
 } from './paper';
 import { loadBitmap } from './plate';
+import { imageSource } from '../source';
 
 /**
  * L'accessoiriste : tout ce qui entoure les bâtiments (consoles, échafaudage, mine, fumée, flammes, confettis...) dans une
@@ -398,8 +399,8 @@ async function build(): Promise<{ stock: Stock; free(): void }> {
   all.forEach((p, i) => bare(i) || paint(p, i));
   grain(g, sheet.width, sheet.height);
   all.forEach((p, i) => bare(i) && paint(p, i));
-  const source = new ImageSource({
-    resource: sheet, resolution: K, alphaMode: 'premultiply-alpha-on-upload', autoGenerateMipmaps: true, scaleMode: 'linear', autoGarbageCollect: false,
+  const source = imageSource({
+    resource: sheet, resolution: K, alphaMode: 'premultiply-alpha-on-upload', autoGenerateMipmaps: true, scaleMode: 'linear',
   });
   const textures = all.map((p, i) => {
     const s = slots[i]!;

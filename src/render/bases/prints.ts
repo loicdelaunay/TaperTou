@@ -4,6 +4,7 @@ import type { AgeId, TurretType } from '../../sim/types';
 import type { Slot } from './paper';
 import type { Sheet } from './plate';
 import { paintOutposts, paintTraps, paintTurret, paintWall } from './understudy';
+import { imageSource } from '../source';
 
 /** Planches simples (tourelles, murs, pièges, avant-postes) : partagées entre les vues, libérées avec la dernière. */
 
@@ -38,9 +39,9 @@ function print(source: ImageSource, sheet: Sheet, ax: number, ay: number): Print
   return { body: cut(source, body), cloth: cloth ? cut(source, cloth) : null, w: body.w / k, h: body.h / k, ax: ax / k, ay: ay / k, pixels: body.w, sheet };
 }
 
-const sourceOf = (resource: ImageBitmap | HTMLCanvasElement): ImageSource => new ImageSource({
+const sourceOf = (resource: ImageBitmap | HTMLCanvasElement): ImageSource => imageSource({
   resource, alphaMode: resource instanceof HTMLCanvasElement ? 'premultiply-alpha-on-upload' : 'premultiplied-alpha',
-  autoGenerateMipmaps: true, scaleMode: 'linear', autoGarbageCollect: false,
+  autoGenerateMipmaps: true, scaleMode: 'linear',
 });
 
 async function open(entry: ArtEntry | null, spare: () => Sheet[]): Promise<{ list: Print[]; free(): void }> {

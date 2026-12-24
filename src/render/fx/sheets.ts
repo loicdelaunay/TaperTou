@@ -3,6 +3,7 @@ import { art, assetUrl, loadManifests, type ArtEntry } from '../../app/assets';
 import { type SheetName, SHEET_NAMES, drawSheet, sheetSize } from './fallback';
 import { type Atlas, type Piece, buildAtlas, withMargin } from './paper';
 import { DIGIT_CHARS, type PieceName, PIECE_NAMES, allPieces } from './pieces';
+import { imageSource } from '../source';
 
 /** Une image prête à coller, ramenée à une orientation connue : tournée vers la droite, ou debout. */
 export interface Cell {
@@ -72,10 +73,10 @@ function cellOf(source: ImageSource, k: number, f: RawFrame, t: Tweak = {}, cutB
 
 function sourceOf(resource: ImageBitmap | HTMLCanvasElement): ImageSource {
   const bitmap = typeof ImageBitmap !== 'undefined' && resource instanceof ImageBitmap;
-  return new ImageSource({
+  return imageSource({
     resource, alphaMode: bitmap ? 'premultiplied-alpha' : 'premultiply-alpha-on-upload', scaleMode: 'linear',
     // Vus de loin, les effets sont réduits quatre fois : sans niveaux de détail, le papier scintille.
-    autoGenerateMipmaps: true, autoGarbageCollect: false,
+    autoGenerateMipmaps: true,
     // Un cercle couché au sol est écrasé dans un seul sens : sans cela, ses côtés seraient flous.
     maxAnisotropy: 4,
   });
