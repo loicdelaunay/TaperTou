@@ -1,7 +1,8 @@
 import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { type Frame, art, assetUrl, icon } from '../../app/assets';
-import { type AgeId, type TurretType, type UnitDef, UNITS } from '../../sim/index';
+import type { BattleRenderer } from '../../render/contracts';
+import { SHOP_ROLES, UNITS, unitFor, type AgeId, type RaceId, type TurretType, type UnitDef } from '../../sim/index';
 import { useHud } from './model';
 
 /** Images de l'interface : portraits, morceaux de planches teints à la couleur d'un joueur, icônes. Rien n'est jamais bloquant. */
@@ -99,21 +100,25 @@ export const turretArt = (type: TurretType, age: AgeId): string => `turret_${typ
 /* ───────────────────────── Portraits ───────────────────────── */
 
 const faces = new Map<string, Promise<string | null>>();
+/** Côté des portraits en pixels : cartes et listes, puis grandes affiches. */
+const FACE = 224;
+export const BIG_FACE = 480;
+export function faceOf(view: BattleRenderer, def: string, color: string, size = FACE): Promise<string | null> {
+  const key = `${def}|${color}|${size}`;
+  let p = faces.get(key);
+  const sheet = UNITS[def];
+  if (!p) {
+    p = sheet ? view.units.portrait(sheet, color, size).catch(() => null) : Promise.resolve(null);
+    faces.set(key, p);
+  }
+  return p;
+}
 
 /** Buste d'une unité, fourni par le moteur de rendu ; en attendant, une silhouette de carton. */
-export function Portrait({ def, color, class: cls = '' }: { def: string; color: string; class?: string }): JSX.Element {
+export function Portrait({ def, color, class: cls = '', big = false }: { def: string; color: string; class?: string; big?: boolean }): JSX.Element {
   const { view } = useHud();
-  const key = `${def}|${color}`;
-  const url = useUrl(() => {
-    let p = faces.get(key);
-    const sheet = UNITS[def];
-    if (!sheet) return Promise.resolve(null);
-    if (!p) {
-      p = view.units.portrait(sheet, color, 192).catch(() => null);
-      faces.set(key, p);
-    }
-    return p;
-  }, key);
+  const size = big ? BIG_FACE : FACE;
+  const url = useUrl(() => faceOf(view, def, color, size), `${def}|${color}|${size}`);
   return url ? <img class={`face ${cls}`} src={url} alt="" draggable={false} /> : <Silhouette def={UNITS[def]} color={color} class={cls} />;
 }
 
@@ -134,30 +139,30 @@ function Silhouette({ def, color, class: cls }: { def: UnitDef | undefined; colo
 
 /** Dessins de secours des icônes indispensables, sur une grille de 24 : [couleur, tracé]... */
 const GLYPHS: Record<string, readonly (readonly [string, string])[]> = {
-  gold: [['#ffcf33', 'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18Z'], ['#b97f0a', 'M12 7l1.5 3.4 3.7.4-2.8 2.4.9 3.6L12 14.9 8.7 16.8l.9-3.6L6.800 10.800l3.700-.4Z']],
-  pop: [['#e8b28a', 'M7 5a3.300 3.300 0 1 0 0 6.600A3.300 3.300 0 0 0 7 5ZM17 5a3.300 3.300 0 1 0 0 6.600A3.300 3.300 0 0 0 17 5Z'], ['#17a3b8', 'M1.500 19c0-4 2.500-6 5.500-6s5.500 2 5.500 6ZM11.500 19c0-4 2.500-6 5.500-6s5.500 2 5.500 6Z']],
-  clock: [['#dfd9e6', 'M12 4a8.500 8.500 0 1 0 0 17a8.500 8.500 0 0 0 0-17Z'], ['#1a1126', 'M11.200 7h1.600v5.200l3.600 2-.8 1.400-4.400-2.500Z']],
-  hourglass: [['#d6ad78', 'M5 3h14v3H5ZM5 18h14v3H5Z'], ['#ffcf33', 'M7 6h10c0 4-3 5-3.800 6 .8 1 3.800 2 3.800 6H7c0-4 3-5 3.800-6C10 11 7 10 7 6Z']],
-  xp: [['#17a3b8', 'M12 2.500l8.500 9H16V21H8v-9.500H3.500Z'], ['#ffcf33', 'M12 8l1.200 2.600 2.800.300-2.100 1.900.6 2.800L12 14.200l-2.500 1.400.6-2.800L8 10.900l2.800-.3Z']],
-  lock: [['#8d86a0', 'M7 11V8a5 5 0 0 1 10 0v3h-2.600V8a2.400 2.400 0 0 0-4.800 0v3Z'], ['#ffcf33', 'M4.500 10.500h15V21h-15Z'], ['#1a1126', 'M11 14h2v4h-2Z']],
-  check: [['#3b9c36', 'M4 12.500l3-3 3.300 3.300L17.500 5.500l3 2.900L10.300 18.800Z']],
-  cross: [['#f2471f', 'M5 7.500L7.500 5 12 9.500 16.500 5 19 7.500 14.500 12 19 16.500 16.500 19 12 14.500 7.500 19 5 16.500 9.500 12Z']],
-  chat: [['#fbfaf4', 'M3 5h18v11H11l-5 5v-5H3Z'], ['#1a1126', 'M7 9.500h2v2H7ZM11 9.500h2v2h-2ZM15 9.500h2v2h-2Z']],
-  attack: [['#f2471f', 'M12 2.500a9.500 9.500 0 1 0 0 19a9.500 9.500 0 0 0 0-19Zm0 3.500a6 6 0 1 1 0 12a6 6 0 0 1 0-12Z'], ['#f2471f', 'M12 9.500a2.500 2.500 0 1 0 0 5a2.500 2.500 0 0 0 0-5Z']],
-  defend: [['#17a3b8', 'M12 2.500l8 3v6c0 5-3.500 8.500-8 10-4.500-1.500-8-5-8-10v-6Z'], ['#fbfaf4', 'M12 6v12c-2.700-1.200-4.700-3.300-4.700-6.500V7.700Z']],
-  spectate: [['#fbfaf4', 'M1.500 12C5 6.500 8.500 5 12 5s7 1.500 10.500 7C19 17.500 15.500 19 12 19s-7-1.500-10.500-7Z'], ['#7a3ff2', 'M12 8a4 4 0 1 0 0 8a4 4 0 0 0 0-8Z']],
-  flag: [['#d6ad78', 'M5 2.500h2.200V22H5Z'], ['#f2471f', 'M7.200 4l12 4-12 5Z']],
-  skull: [['#fbfaf4', 'M12 3c5 0 8.500 3.400 8.500 8 0 3-1.500 4.800-3.500 5.800V20H7v-3.200C5 15.800 3.500 14 3.500 11 3.500 6.400 7 3 12 3Z'], ['#1a1126', 'M8.500 9.500a2 2 0 1 0 0 4a2 2 0 0 0 0-4ZM15.500 9.500a2 2 0 1 0 0 4a2 2 0 0 0 0-4Z']],
-  mine: [['#7a4a2b', 'M2.500 9h19l-2.500 8H5Z'], ['#ffcf33', 'M5 9l2-3.500L10 7l2.500-3L15 6.500 18 5l1 4Z'], ['#46365f', 'M7.500 16.500a2.200 2.200 0 1 0 0 4.400a2.200 2.200 0 0 0 0-4.400ZM16.500 16.500a2.200 2.200 0 1 0 0 4.400a2.200 2.200 0 0 0 0-4.400Z']],
-  wall: [['#9a93ab', 'M2.500 5h4v3h3V5h5v3h3V5h4v15h-19Z'], ['#5d5570', 'M2.500 12h19v1.200h-19ZM8 8.500h1.200V12H8ZM15 13.200h1.200V20H15Z']],
-  trap: [['#8d86a0', 'M2 18l2-7 2 5 2-7 2.500 7L12 8l1.500 8L16 9l2 7 2-5 2 7Z'], ['#7a4a2b', 'M2 18h20v3H2Z']],
-  socket: [['#9a93ab', 'M5 5h14v3l-2 1.500v7L19 18v3H5v-3l2-1.500v-7L5 8Z']],
-  book: [['#fbfaf4', 'M2.500 5c4-1.500 7-1 9.500 1 2.500-2 5.500-2.500 9.500-1v14c-4-1.500-7-1-9.500 1-2.500-2-5.500-2.500-9.500-1Z'], ['#7a3ff2', 'M11.300 6.500h1.400V20h-1.400Z']],
-  settings: [['#8d86a0', 'M10.500 2.500h3l.5 2.700 2 .9 2.300-1.600 2.100 2.100-1.600 2.300.9 2 2.800.6v3l-2.800.5-.9 2 1.600 2.300-2.100 2.100L16 19.800l-2 .9-.5 2.800h-3L10 20.700l-2-.9-2.300 1.600-2.100-2.100L5.200 17l-.9-2-2.800-.5v-3l2.800-.6.9-2-1.600-2.300 2.100-2.100L8 6.100l2-.9Z'], ['#2d2140', 'M12 9a3.500 3.500 0 1 0 0 7a3.500 3.500 0 0 0 0-7Z']],
-  play: [['#ffcf33', 'M6 3.500l14 8.500-14 8.500Z']],
+  gold: [['#ffcf33', 'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18Z'], ['#b97f0a', 'M12 7l1.5 3.4 3.7.4-2.8 2.4.9 3.6L12 14.9 8.7 16.8l.9-3.6L6.8 10.8l3.7-.4Z']],
+  pop: [['#e8b28a', 'M7 5a3.3 3.3 0 1 0 0 6.6A3.3 3.3 0 0 0 7 5ZM17 5a3.3 3.3 0 1 0 0 6.6A3.3 3.3 0 0 0 17 5Z'], ['#17a3b8', 'M1.5 19c0-4 2.5-6 5.5-6s5.5 2 5.5 6ZM11.5 19c0-4 2.5-6 5.5-6s5.5 2 5.5 6Z']],
+  clock: [['#dfd9e6', 'M12 4a8.5 8.5 0 1 0 0 17a8.5 8.5 0 0 0 0-17Z'], ['#1a1126', 'M11.2 7h1.6v5.2l3.6 2-.8 1.4-4.4-2.5Z']],
+  hourglass: [['#d6ad78', 'M5 3h14v3H5ZM5 18h14v3H5Z'], ['#ffcf33', 'M7 6h10c0 4-3 5-3.8 6 .8 1 3.8 2 3.8 6H7c0-4 3-5 3.8-6C10 11 7 10 7 6Z']],
+  xp: [['#17a3b8', 'M12 2.5l8.5 9H16V21H8v-9.5H3.5Z'], ['#ffcf33', 'M12 8l1.2 2.6 2.8.3-2.1 1.9.6 2.8L12 14.2l-2.5 1.4.6-2.8L8 10.9l2.8-.3Z']],
+  lock: [['#8d86a0', 'M7 11V8a5 5 0 0 1 10 0v3h-2.6V8a2.4 2.4 0 0 0-4.8 0v3Z'], ['#ffcf33', 'M4.5 10.5h15V21h-15Z'], ['#1a1126', 'M11 14h2v4h-2Z']],
+  check: [['#3b9c36', 'M4 12.5l3-3 3.3 3.3L17.5 5.5l3 2.9L10.3 18.8Z']],
+  cross: [['#f2471f', 'M5 7.5L7.5 5 12 9.5 16.5 5 19 7.5 14.5 12 19 16.5 16.5 19 12 14.5 7.5 19 5 16.5 9.5 12Z']],
+  chat: [['#fbfaf4', 'M3 5h18v11H11l-5 5v-5H3Z'], ['#1a1126', 'M7 9.5h2v2H7ZM11 9.5h2v2h-2ZM15 9.5h2v2h-2Z']],
+  attack: [['#f2471f', 'M12 2.5a9.5 9.5 0 1 0 0 19a9.5 9.5 0 0 0 0-19Zm0 3.5a6 6 0 1 1 0 12a6 6 0 0 1 0-12Z'], ['#f2471f', 'M12 9.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 0 0 0-5Z']],
+  defend: [['#17a3b8', 'M12 2.5l8 3v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10v-6Z'], ['#fbfaf4', 'M12 6v12c-2.7-1.2-4.7-3.3-4.7-6.5V7.7Z']],
+  spectate: [['#fbfaf4', 'M1.5 12C5 6.5 8.5 5 12 5s7 1.5 10.5 7C19 17.5 15.5 19 12 19s-7-1.5-10.5-7Z'], ['#7a3ff2', 'M12 8a4 4 0 1 0 0 8a4 4 0 0 0 0-8Z']],
+  flag: [['#d6ad78', 'M5 2.5h2.2V22H5Z'], ['#f2471f', 'M7.2 4l12 4-12 5Z']],
+  skull: [['#fbfaf4', 'M12 3c5 0 8.5 3.4 8.5 8 0 3-1.5 4.8-3.5 5.8V20H7v-3.2C5 15.8 3.5 14 3.5 11 3.5 6.4 7 3 12 3Z'], ['#1a1126', 'M8.5 9.5a2 2 0 1 0 0 4a2 2 0 0 0 0-4ZM15.5 9.5a2 2 0 1 0 0 4a2 2 0 0 0 0-4Z']],
+  mine: [['#7a4a2b', 'M2.5 9h19l-2.5 8H5Z'], ['#ffcf33', 'M5 9l2-3.5L10 7l2.5-3L15 6.5 18 5l1 4Z'], ['#46365f', 'M7.5 16.5a2.2 2.2 0 1 0 0 4.4a2.2 2.2 0 0 0 0-4.4ZM16.5 16.5a2.2 2.2 0 1 0 0 4.4a2.2 2.2 0 0 0 0-4.4Z']],
+  wall: [['#9a93ab', 'M2.5 5h4v3h3V5h5v3h3V5h4v15h-19Z'], ['#5d5570', 'M2.5 12h19v1.2h-19ZM8 8.5h1.2V12H8ZM15 13.2h1.2V20H15Z']],
+  trap: [['#8d86a0', 'M2 18l2-7 2 5 2-7 2.5 7L12 8l1.5 8L16 9l2 7 2-5 2 7Z'], ['#7a4a2b', 'M2 18h20v3H2Z']],
+  socket: [['#9a93ab', 'M5 5h14v3l-2 1.5v7L19 18v3H5v-3l2-1.5v-7L5 8Z']],
+  book: [['#fbfaf4', 'M2.5 5c4-1.5 7-1 9.5 1 2.5-2 5.5-2.5 9.5-1v14c-4-1.5-7-1-9.5 1-2.5-2-5.5-2.5-9.5-1Z'], ['#7a3ff2', 'M11.3 6.5h1.4V20h-1.4Z']],
+  settings: [['#8d86a0', 'M10.5 2.5h3l.5 2.7 2 .9 2.3-1.6 2.1 2.1-1.6 2.3.9 2 2.8.6v3l-2.8.5-.9 2 1.6 2.3-2.1 2.1L16 19.8l-2 .9-.5 2.8h-3L10 20.7l-2-.9-2.3 1.6-2.1-2.1L5.2 17l-.9-2-2.8-.5v-3l2.8-.6.9-2-1.6-2.3 2.1-2.1L8 6.1l2-.9Z'], ['#2d2140', 'M12 9a3.5 3.5 0 1 0 0 7a3.5 3.5 0 0 0 0-7Z']],
+  play: [['#ffcf33', 'M6 3.5l14 8.5-14 8.5Z']],
   pause: [['#17a3b8', 'M5 4h5v16H5ZM14 4h5v16h-5Z']],
   speed: [['#f2471f', 'M3 5l8 7-8 7ZM12 5l9 7-9 7Z']],
-  strike0: [['#f2471f', 'M20 3L9 9.500a5.500 5.500 0 1 0 5.500 6Z'], ['#46365f', 'M9.500 11a4 4 0 1 0 0 8a4 4 0 0 0 0-8Z']],
+  strike0: [['#f2471f', 'M20 3L9 9.5a5.5 5.5 0 1 0 5.5 6Z'], ['#46365f', 'M9.5 11a4 4 0 1 0 0 8a4 4 0 0 0 0-8Z']],
 };
 
 /** Icône des planches icons_*, avec un dessin de secours pour les plus importantes. Taille en pixels de maquette. */
@@ -189,11 +194,18 @@ export function Ico({ name, size, class: cls = '' }: { name: string; size: numbe
         )
         : (
           <>
-            <circle cx="12" cy="12" r="11.500" fill="var(--bulle)" />
-            <circle cx="12" cy="12" r="9.500" fill="var(--kraft)" />
-            <text x="12" y="16.500" text-anchor="middle" font-family="var(--titre)" font-size="13" fill="var(--encre)">{name[0]?.toUpperCase()}</text>
+            <circle cx="12" cy="12" r="11.5" fill="var(--bulle)" />
+            <circle cx="12" cy="12" r="9.5" fill="var(--kraft)" />
+            <text x="12" y="16.5" text-anchor="middle" font-family="var(--titre)" font-size="13" fill="var(--encre)">{name[0]?.toUpperCase()}</text>
           </>
         )}
     </svg>
   );
+}
+
+/** Prépare à l'avance ce que le prochain âge montrera : l'affiche et les portraits arrivent sans blanc. */
+export function warm(view: BattleRenderer, race: RaceId, age: AgeId, color: string): void {
+  void picture(`era_${race}_${age}`, 0, color, 1500);
+  if (age < 5) void picture(`base_${race}_${age + 1}`, 0, color, 260);
+  for (const role of SHOP_ROLES) if (role !== 'champion') void faceOf(view, unitFor(race, age, role).id, color);
 }

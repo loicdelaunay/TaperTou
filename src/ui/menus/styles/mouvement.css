@@ -1,0 +1,12 @@
+/* Mouvement réduit : plus rien ne bouge tout seul. Une boucle infinie accélérée clignoterait, on la coupe. */
+@media (prefers-reduced-motion: reduce) {
+  .menus *,
+  .menus *::before,
+  .menus *::after {
+    animation: none !important;
+  }
+  .m-confettis,
+  .m-projecteur {
+    display: none;
+  }
+}

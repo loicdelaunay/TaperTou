@@ -1,5 +1,5 @@
 import {
-  TICK_RATE, missionStars,
+  RACE_IDS, TICK_RATE, missionStars,
   type Difficulty, type LText, type PlayerState, type RaceId, type SimState,
 } from '../sim/index';
 import type { Profile } from './contracts';
@@ -52,9 +52,11 @@ export const COLORS: readonly { name: LText; level: number }[] = [
 ];
 export const colorOpen = (color: number, level: number): boolean => level >= (COLORS[color]?.level ?? Infinity);
 
-/* ───────────────────────── Ce qui compte dans une partie ───────────────────────── */
+/** Peuple le plus joué : il pose pour le portrait et ouvre les salons. Les Humains tant qu'on n'a rien joué. */
+export const favouriteRace = (p: Profile): RaceId =>
+  RACE_IDS.reduce((best, r) => ((p.stats.byRace[r]?.games ?? 0) > (p.stats.byRace[best]?.games ?? 0) ? r : best), RACE_IDS[0]!);
 
-const RACES: readonly RaceId[] = ['humans', 'reptiles', 'machines', 'undead'];
+/* ───────────────────────── Ce qui compte dans une partie ───────────────────────── */
 
 export interface Feat {
   mode: SimState['config']['mode'];
@@ -125,10 +127,12 @@ export interface XpLine {
   xp: number;
 }
 
+/** En dessous, la partie est trop courte pour être honnête : ni XP, ni exploit. Abandonner en boucle ne rapporte rien. */
+const SERIOUS_MINUTES = 1;
+
 /** Détail de l'XP gagnée, à afficher ligne par ligne. Une partie de dix minutes rapporte environ 250 XP, gagnée ou non loin. */
 export function xpLines(f: Feat | null): XpLine[] {
-  // Trop court pour être honnête : pas de ferme à XP.
-  if (!f || f.minutes < 1) return [];
+  if (!f || f.minutes < SERIOUS_MINUTES) return [];
   const lines: XpLine[] = [
     { why: 'time', xp: Math.round(8 * Math.min(30, f.minutes)) },
     { why: 'kills', xp: Math.round(5 * Math.sqrt(f.kills)) },
@@ -172,15 +176,15 @@ export const TITLES: readonly TitleDef[] = [
   { id: 'shredder', name: { fr: 'Broyeur de papier', en: 'Paper Shredder' }, how: { fr: 'Abats 1 000 ennemis', en: 'Take down 1,000 enemies' }, goal: { of: (p) => p.stats.kills, to: 1000 } },
   { id: 'recycler', name: { fr: 'Chef du recyclage', en: 'Head of Recycling' }, how: { fr: 'Abats 10 000 ennemis', en: 'Take down 10,000 enemies' }, goal: { of: (p) => p.stats.kills, to: 10000 } },
   { id: 'confetti', name: { fr: 'Fournisseur de confettis', en: 'Confetti Supplier' }, how: { fr: 'Perds 1 000 troupes', en: 'Lose 1,000 troops' }, goal: { of: (p) => p.stats.losses, to: 1000 } },
-  { id: 'critic', name: { fr: 'Critique de théâtre', en: 'Theatre Critic' }, how: { fr: 'Place 1 000 coups critiques', en: 'Land 1,000 critical hits' }, goal: { of: (p) => p.stats.crits, to: 1000 } },
-  { id: 'billiards', name: { fr: 'As du billard', en: 'Pool Shark' }, how: { fr: 'Provoque 1 000 ricochets', en: 'Cause 1,000 ricochets' }, goal: { of: (p) => p.stats.ricochets, to: 1000 } },
+  { id: 'critic', name: { fr: 'Critique de théâtre', en: 'Theater Critic' }, how: { fr: 'Place 1 000 coups critiques', en: 'Land 1,000 critical hits' }, goal: { of: (p) => p.stats.crits, to: 1000 } },
+  { id: 'billiards', name: { fr: 'As du billard', en: 'Pool Shark' }, how: { fr: 'Fais rebondir 1 000 tirs sur tes troupes', en: 'Bounce 1,000 shots off your troops' }, goal: { of: (p) => p.stats.ricochets, to: 1000 } },
   { id: 'ancient', name: { fr: 'Vieux de la vieille', en: 'Older Than Dirt' }, how: { fr: 'Change d\'âge 50 fois', en: 'Change age 50 times' }, goal: { of: (p) => p.stats.ages, to: 50 } },
   // Peuples
   { id: 'penGeneral', name: { fr: 'Général de bureau', en: 'Desk General' }, how: { fr: 'Gagne 5 parties avec les Humains', en: 'Win 5 matches as the Humans' }, goal: { of: (p) => wins(p, 'humans'), to: 5 } },
   { id: 'coldBlood', name: { fr: 'Peau de vache en croco', en: 'Thick-Skinned' }, how: { fr: 'Gagne 5 parties avec les Reptiliens', en: 'Win 5 matches as the Reptilians' }, goal: { of: (p) => wins(p, 'reptiles'), to: 5 } },
   { id: 'service', name: { fr: 'Service après-baffe', en: 'Customer Disservice' }, how: { fr: 'Gagne 5 parties avec les Machines', en: 'Win 5 matches as the Machines' }, goal: { of: (p) => wins(p, 'machines'), to: 5 } },
   { id: 'nightOwl', name: { fr: 'Lève-tard professionnel', en: 'Late Riser' }, how: { fr: 'Gagne 5 parties avec les Morts-vivants', en: 'Win 5 matches as the Undead' }, goal: { of: (p) => wins(p, 'undead'), to: 5 } },
-  { id: 'polyglot', name: { fr: 'Polyglotte de la mandale', en: 'Fluent in Fist' }, how: { fr: 'Gagne avec les quatre peuples', en: 'Win with all four peoples' }, goal: { of: (p) => RACES.filter((r) => wins(p, r) > 0).length, to: 4 } },
+  { id: 'polyglot', name: { fr: 'Polyglotte de la mandale', en: 'Fluent in Fist' }, how: { fr: 'Gagne avec les quatre peuples', en: 'Win with all four peoples' }, goal: { of: (p) => RACE_IDS.filter((r) => wins(p, r) > 0).length, to: 4 } },
   // Survie
   { id: 'bouncer', name: { fr: 'Videur en chef', en: 'Head Bouncer' }, how: { fr: 'Repousse 10 vagues en Survie', en: 'Repel 10 waves in Survival' }, goal: { of: (p) => p.stats.bestWave, to: 10 } },
   { id: 'loadBearing', name: { fr: 'Mur porteur', en: 'Load-Bearing Wall' }, how: { fr: 'Repousse 20 vagues en Survie', en: 'Repel 20 waves in Survival' }, goal: { of: (p) => p.stats.bestWave, to: 20 } },
@@ -220,7 +224,7 @@ export function titleProgress(t: TitleDef, p: Profile): { done: number; to: numb
 /** Titres nouvellement mérités, d'après le profil à jour et la partie qui vient de finir. */
 export function newTitles(p: Profile, f: Feat | null): string[] {
   return TITLES
-    .filter((t) => !p.unlockedTitles.includes(t.id) && (t.goal ? t.goal.of(p) >= t.goal.to : f !== null && t.feat!(f)))
+    .filter((t) => !p.unlockedTitles.includes(t.id) && (t.goal ? t.goal.of(p) >= t.goal.to : f !== null && f.minutes >= SERIOUS_MINUTES && t.feat!(f)))
     .map((t) => t.id);
 }
 

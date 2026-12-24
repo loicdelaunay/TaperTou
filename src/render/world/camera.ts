@@ -47,6 +47,8 @@ export class Camera {
   private speed = 0;
 
   private trauma = 0;
+  /** Lassitude : un tremblement continu s'atténue, une explosion isolée garde toute sa force. */
+  private fatigue = 0;
   private kickX = 0;
   private kickV = 0;
   private lean = 0;
@@ -57,6 +59,10 @@ export class Camera {
   offY = 0;
   /** Mouvements de confort coupés (prefers-reduced-motion). */
   still = false;
+  /** Recul provisoire, en fraction du zoom : lever et tomber de rideau. */
+  dolly = 0;
+  /** Descente provisoire de toute la scène, en fraction de la hauteur : son rebord rejoint alors le plancher du théâtre. */
+  sink = 0;
   /** Réglage « secousses » du joueur, 0..1. */
   shakeGain = 1;
 
@@ -98,7 +104,7 @@ export class Camera {
   }
   /** Pixels CSS par px-monde. */
   get scale(): number {
-    return (this.unit / this.inv) * (1 + this.lean);
+    return (this.unit / this.inv) * (1 + this.lean - this.dolly);
   }
   /** Pixels CSS par px-monde au zoom 1. */
   get base(): number {
@@ -131,6 +137,12 @@ export class Camera {
 
   /* ── Commandes ── */
 
+  /** Voyage lent, pour montrer quelque chose au joueur plutôt que l'y emmener. */
+  travel(x: number): void {
+    this.moveTo(x);
+    this.goalRate = 2.4;
+  }
+
   moveTo(x: number, instant = false): void {
     this.speed = 0;
     if (instant) {
@@ -144,6 +156,8 @@ export class Camera {
   }
 
   pan(dx: number): void {
+    // Un geste pendant un voyage ou un élan l'arrête net : le joueur reprend la main là où il est.
+    if (this.goal !== null) this.toX = this.posX;
     this.goal = null;
     this.toX = this.limit(this.toX + dx);
     this.panned += dx;
@@ -159,9 +173,11 @@ export class Camera {
     this.toX = this.limit(this.toX + d / z0 - d / z1);
   }
 
+  /** Les chocs ne s'additionnent presque pas : dix petites explosions ne valent pas une base qui tombe. */
   shake(power: number): void {
     if (this.still) return;
-    this.trauma = Math.min(1, this.trauma + Math.max(0, power) * this.shakeGain);
+    const p = clamp(power * this.shakeGain, 0, 1);
+    this.trauma = Math.min(1, Math.max(this.trauma, p) + 0.2 * Math.min(this.trauma, p));
   }
 
   /** À-coup d'un gros coup : la caméra suit la poussée et se penche vers la scène, puis revient. */
@@ -243,13 +259,14 @@ export class Camera {
       x += (Math.sin(t * 0.31) * 2.2 + Math.sin(t * 0.83 + 1.3) * 0.9) * u;
       y += (Math.sin(t * 0.43 + 0.7) * 1.5 + Math.sin(t * 1.07) * 0.6) * u;
     }
+    this.fatigue = Math.max(0, this.fatigue + (this.trauma - 0.18) * dt);
     if (this.trauma > 0) {
-      const amp = 24 * u * this.trauma ** 1.5;
+      const amp = (24 * u * this.trauma ** 1.5) / (1 + 1.5 * this.fatigue);
       x += amp * (Math.sin(t * 67) * 0.6 + Math.sin(t * 109 + 2) * 0.4);
       y += amp * 0.8 * (Math.sin(t * 79 + 1) * 0.6 + Math.sin(t * 127) * 0.4);
       this.trauma = Math.max(0, this.trauma - dt * 1.9);
     }
     this.offX = x;
-    this.offY = y;
+    this.offY = y + this.sink * this.h;
   }
 }

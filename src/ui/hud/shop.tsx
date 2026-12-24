@@ -1,5 +1,6 @@
 import type { JSX } from 'preact';
-import { hideTip, tipFor } from '../kit/index';
+import { useEffect, useMemo, useRef } from 'preact/hooks';
+import { hideTip } from '../kit/index';
 import {
   ROLE_LEVEL_MAX, SHOP_ROLES, check, getUnit, popCap, popUsed, roleUpgradeCost, roleUpgradeMax, shopUnit, unitCost,
   type BaseRole, type ShopRole,
@@ -9,7 +10,7 @@ import { Key, Pips, Price, U, shakeNo } from './bits';
 import { countdown, name, say } from './format';
 import { Ico, Portrait } from './pictures';
 import { useFill, useHud, useLive, useShaken } from './model';
-import { QueueTip, UnitTip, UpgradeTip } from './tips';
+import { QueueTip, UnitTip, UpgradeTip, useTip } from './tips';
 
 /** La boutique : cinq troupes, le géant et le champion. Un clic, une troupe. */
 export function Shop(): JSX.Element {
@@ -25,6 +26,7 @@ const STAR: ReadonlySet<ShopRole> = new Set<ShopRole>(['giant', 'champion']);
 
 function Card({ role, index }: { role: ShopRole; index: number }): JSX.Element {
   const hud = useHud();
+  const tip = useTip();
   const ref = useShaken<HTMLDivElement>();
   const star = STAR.has(role);
   const v = useLive((h) => {
@@ -57,9 +59,9 @@ function Card({ role, index }: { role: ShopRole; index: number }): JSX.Element {
   return (
     <div ref={ref} class={`card ${star ? 'star' : ''} ${role}`}>
       <button
-        type="button" class={`card-main on ${v.no && v.status !== 'alive' ? 'no' : ''} ${v.no ?? ''} is-${v.status}`}
+        type="button" class={`card-main on ${v.no && v.status !== 'alive' ? 'no' : ''} is-${v.status}`}
         style={{ width: U(w), height: U(h) }} onClick={buy} onContextMenu={undo}
-        aria-label={`${name(getUnit(v.def).name)}, ${v.cost}`} {...tipFor(<UnitTip role={role} />)}
+        aria-label={`${name(getUnit(v.def).name)}, ${v.cost}`} {...tip(<UnitTip role={role} />)}
       >
         <Cut w={w} h={h} seed={11 + index * 7} fill={role === 'giant' ? '#5e1a2e' : role === 'champion' ? '#5b3f0e' : undefined} />
         {star && <Rays warm={role === 'giant'} />}
@@ -97,6 +99,7 @@ function ChampionLife(): JSX.Element {
 
 function Upgrade({ role, index }: { role: BaseRole; index: number }): JSX.Element {
   const hud = useHud();
+  const tip = useTip();
   const v = useLive((h) => ({
     level: h.player.roleLevel[role], open: roleUpgradeMax(h.player), cost: roleUpgradeCost(h.player, role),
     no: check(h.state, h.player, { k: 'upgradeRole', role }),
@@ -108,7 +111,7 @@ function Upgrade({ role, index }: { role: BaseRole; index: number }): JSX.Elemen
       onClick={(e) => {
         if (!hud.order({ k: 'upgradeRole', role }, 'build', e.currentTarget)) shakeNo(e.currentTarget);
       }}
-      {...tipFor(<UpgradeTip role={role} />)}
+      {...tip(<UpgradeTip role={role} />)}
     >
       <Cut w={104} h={31} seed={70 + index * 5} tone="encre3" skew={3} shadow={2} margin={2} />
       <Ico name={role} size={24} />
@@ -126,9 +129,24 @@ export function Coins({ cost }: { cost: number }): JSX.Element {
 
 /* ───────────────────────── File d'attente ───────────────────────── */
 
+/**
+ * La file de la simulation n'a pas d'identifiants. On les retrouve en comparant avec l'instant d'avant, pour que
+ * chaque troupe garde sa pince à linge et glisse vers la sortie quand la première s'en va.
+ */
+export function rename(before: readonly { id: number; def: string }[], defs: readonly string[], fresh: () => number): { id: number; def: string }[] {
+  let from = 0;
+  return defs.map((def) => {
+    const at = before.findIndex((q, i) => i >= from && q.def === def);
+    if (at < 0) return { id: fresh(), def };
+    from = at + 1;
+    return before[at]!;
+  });
+}
+
 /** Les prochaines troupes sèchent sur une corde à linge, dans l'ordre de sortie. */
 function Queue(): JSX.Element | null {
   const hud = useHud();
+  const tip = useTip();
   const list = useLive((h) => h.player.queue.map((q) => q.def).join(' '));
   const stuck = useLive((h) => {
     const q = h.player.queue[0];
@@ -138,23 +156,28 @@ function Queue(): JSX.Element | null {
     const q = h.player.queue[0];
     return q ? 1 - q.t / q.total : 0;
   }, (el, v) => (el.style.transform = `scaleX(${v.toFixed(3)})`), list);
+  useEffect(() => {
+    if (stuck) hud.note({ key: 'pop', tone: 'info', icon: 'pop', text: say('hud.no.pop'), sub: say('hud.note.popSub') });
+  }, [stuck, hud]);
+  const pegs = useRef<{ id: number; def: string }[]>([]);
+  pegs.current = useMemo(() => rename(pegs.current, list ? list.split(' ') : [], () => hud.newId()), [list, hud]);
   if (!list) return null;
-  const defs = list.split(' ');
+  const defs = pegs.current;
   const wide = defs.length * 48 + 22;
   return (
     <div class="queue" style={{ width: U(wide) }}>
       <svg class="rope" viewBox={`0 0 ${wide} 20`} preserveAspectRatio="none" aria-hidden="true">
-        <path d={`M0 3Q${wide / 2} ${10 + defs.length} ${wide} 4`} fill="none" stroke="var(--encre)" stroke-opacity="0.45" stroke-width="3.500" transform="translate(1 2)" />
-        <path d={`M0 3Q${wide / 2} ${10 + defs.length} ${wide} 4`} fill="none" stroke="#e8d3a6" stroke-width="2.600" />
-        <path d={`M0 3Q${wide / 2} ${10 + defs.length} ${wide} 4`} fill="none" stroke="#a47f4a" stroke-width="2.600" stroke-dasharray="2 4" />
+        <path d={`M0 3Q${wide / 2} ${10 + defs.length} ${wide} 4`} fill="none" stroke="var(--encre)" stroke-opacity="0.45" stroke-width="3.5" transform="translate(1 2)" />
+        <path d={`M0 3Q${wide / 2} ${10 + defs.length} ${wide} 4`} fill="none" stroke="#e8d3a6" stroke-width="2.6" />
+        <path d={`M0 3Q${wide / 2} ${10 + defs.length} ${wide} 4`} fill="none" stroke="#a47f4a" stroke-width="2.6" stroke-dasharray="2 4" />
       </svg>
-      {defs.map((def, i) => {
+      {defs.map(({ id, def }, i) => {
         // Même parabole que la corde, pour que chacun pende à la bonne hauteur.
         const x = (i * 48 + 35) / wide;
         const y = 3 + 2 * (7 + defs.length) * x * (1 - x);
         return (
           <button
-            key={`${i}${def}`} type="button" class={`hung on ${i === 0 && stuck ? 'stuck' : ''}`} style={{ left: U(i * 48 + 11), top: U(y) }}
+            key={id} type="button" class={`hung on ${i === 0 && stuck ? 'stuck' : ''}`} style={{ left: U(i * 48 + 11), top: U(y) }}
             aria-label={say('hud.queue.cancel', { name: name(getUnit(def).name) })}
             onClick={() => {
               hideTip();
@@ -165,7 +188,7 @@ function Queue(): JSX.Element | null {
               hideTip();
               hud.order({ k: 'cancel', index: i }, 'back');
             }}
-            {...tipFor(<QueueTip index={i} />)}
+            {...tip(<QueueTip index={i} />)}
           >
             <Cut w={44} h={42} seed={140 + i * 3} tone="encre3" skew={3} shadow={2} margin={2} worn={false} />
             <Portrait def={def} color={hud.color(hud.player.id)} />

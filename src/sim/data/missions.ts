@@ -240,7 +240,7 @@ const HUMANS: MissionDef[] = [
       { id: 'mine', main: true, after: 'troops', text: L('Améliore ta mine', 'Upgrade your mine'), track: 'mine', target: 1, show: 'none' },
       { id: 'turret', main: true, after: 'mine', text: L('Installe une tourelle', 'Build a turret'), track: 'turrets', target: 1, show: 'none' },
       { id: 'power', main: true, after: 'turret', text: L('Lance ton pouvoir sur les raptors', 'Cast your power on the raptors'), track: 'powers', target: 1, show: 'none' },
-      { id: 'tech', main: true, after: 'power', text: L('Lance une recherche', 'Start a research'), track: 'techs', target: 1, show: 'none' },
+      { id: 'tech', main: true, after: 'power', text: L('Lance une recherche', 'Research a technology'), track: 'techs', target: 1, show: 'none' },
       { id: 'age', main: true, after: 'tech', text: L('Passe à l\'Antiquité', 'Reach Antiquity'), track: 'age', target: 1, show: 'none' },
       { id: 'camp', main: true, after: 'age', text: L('Rase le camp des raptors', 'Flatten the raptor camp'), track: 'siege', target: 100, show: 'percent' },
       { id: 'hero', main: false, text: L('Envoie ton champion au combat', 'Send your champion into battle'), track: 'heroes', target: 1, show: 'none' },
@@ -254,7 +254,7 @@ const HUMANS: MissionDef[] = [
       { id: 'closed', when: ['time', '>=', 0], do: [{ a: 'field', foe: 0, up: true }] },
       {
         id: 'intro', when: ['time', '>=', 1], do: [tell(
-          jeanne('Demain, on signe la paix. Ce soir, on apprend à taper. Au cas où.', 'Tomorrow we sign the peace. Tonight we practise punching. Just in case.'),
+          jeanne('Demain, on signe la paix. Ce soir, on apprend à taper. Au cas où.', 'Tomorrow we sign the treaty. Tonight we practise punching. Just in case.'),
           gadin('Chef, j\'ai perdu mon gourdin.', 'Chief, I lost my club.'),
           jeanne('Achète trois troupes. Elles se battent toutes seules, elles ont l\'habitude.', 'Buy three troops. They fight on their own. They\'re used to it.'),
         )],
@@ -280,7 +280,7 @@ const HUMANS: MissionDef[] = [
       },
       {
         id: 'tech', when: [['done:power', '>=', 1], ['techs', '<=', 0]], do: [{ a: 'gold', amount: 100 }, tell(
-          jeanne('Ça, c\'était le ciel. Au tour du cerveau : lance une recherche dans l\'arbre des technologies.', 'That was the sky\'s turn. Now for the brain: start a research in the technology tree.'),
+          jeanne('Ça, c\'était le ciel. Au tour du cerveau : lance une recherche dans l\'arbre des technologies.', 'That was the sky\'s turn. Now for the brain: research something in the technology tree.'),
         )],
       },
       {
@@ -316,9 +316,9 @@ const HUMANS: MissionDef[] = [
       L('L\'avant-poste du milieu rapporte de l\'or à celui qui le tient.', 'The outpost in the middle pays gold to whoever holds it.'),
     ],
     foes: [
-      { name: 'Croqueville', race: 'reptiles', brain: { difficulty: 'easy', personality: 'balanced' }, mods: [mul('baseHp', 0.75), ...purse(0.6)] },
-      { name: 'Marigot-les-Bains', race: 'reptiles', brain: { difficulty: 'easy', personality: 'economist' }, mods: [mul('baseHp', 0.75), ...purse(0.6)], from: 2 },
-      { name: 'Vase-sur-Mer', race: 'reptiles', brain: { difficulty: 'easy', personality: 'balanced' }, mods: [mul('baseHp', 0.75), ...purse(0.6)], from: 3 },
+      { name: 'Croqueville', race: 'reptiles', brain: { difficulty: 'easy', personality: 'balanced' }, noChampion: true, mods: [mul('baseHp', 0.7), ...purse(0.5)] },
+      { name: 'Marigot-les-Bains', race: 'reptiles', brain: { difficulty: 'easy', personality: 'economist' }, noChampion: true, mods: [mul('baseHp', 0.7), ...purse(0.5)], from: 2 },
+      { name: 'Vase-sur-Mer', race: 'reptiles', brain: { difficulty: 'easy', personality: 'balanced' }, noChampion: true, mods: [mul('baseHp', 0.7), ...purse(0.5)], from: 3 },
     ],
     outposts: [0.5],
     objectives: [
@@ -348,7 +348,7 @@ const HUMANS: MissionDef[] = [
       },
       {
         id: 'eleven', when: ['time', '>=', 480], do: [say(
-          jeanne('Onze heures passées. On accélère, avec les pieds et avec les poings.', 'Past eleven. Speed it up, feet and fists.'),
+          jeanne('Onze heures passées. On accélère, avec les pieds et avec les poings.', 'It\'s past eleven. Speed up, feet and fists alike.'),
         )],
       },
       {
@@ -409,7 +409,7 @@ const HUMANS: MissionDef[] = [
       { id: 'w5', when: ['time', '>=', 188], do: [{ a: 'foeAge', age: 2 }, { a: 'spawn', units: { reptiles_2_heavy: 1, reptiles_2_melee: 3 } }] },
       { id: 'w6', when: ['time', '>=', 236], do: [{ a: 'spawn', units: { reptiles_2_fast: 3, reptiles_2_ranged: 2 } }] },
       {
-        id: 'w7', when: ['time', '>=', 284], do: [{ a: 'spawn', units: { reptiles_2_giant: 1, reptiles_2_melee: 1 } }, say(
+        id: 'w7', when: ['time', '>=', 284], do: [{ a: 'spawn', units: { reptiles_2_giant: 1 }, key: 'castle', boss: { hp: 0.6, dmg: 0.6, size: 1 } }, say(
           gadin('Chef, ils ont amené un donjon. Avec des pattes.', 'Chief, they brought a castle. It has legs.'),
         )],
       },
@@ -460,13 +460,13 @@ const REPTILES: MissionDef[] = [
     ),
     rules: [
       L('On n\'évolue pas le dimanche : tu restes à la Préhistoire jusqu\'au bout.', 'No evolving on Sundays: you stay in the Stone Age to the end.'),
-      L('L\'ennemi, lui, change d\'âge. Tiens jusqu\'au dîner.', 'The enemy does change ages. Hold until dinner.'),
+      L('L\'ennemi, lui, change d\'âge. Tiens jusqu\'au dîner.', 'The enemy does change ages. Hold out until dinner.'),
     ],
     foes: [{ name: 'La Coalition', race: 'humans', brain: 'script', portal: true }],
     line: 0.35,
     outposts: [0.35],
     objectives: [
-      { id: 'dinner', main: true, text: L('Tiens 7 min 30, jusqu\'au dîner', 'Hold for 7:30, until dinner'), track: 'time', target: 450, show: 'time' },
+      { id: 'dinner', main: true, text: L('Tiens 7 min 30, jusqu\'au dîner', 'Hold out for 7:30, until dinner'), track: 'time', target: 450, show: 'time' },
       {
         id: 'nap', main: false, mode: 'keep', text: L('Garde ta base au-dessus de 60 % de PV', 'Keep your base above 60% HP'),
         track: 'baseHp', target: 100, fail: ['baseHp', '<=', 60], show: 'percent',
@@ -560,11 +560,11 @@ const REPTILES: MissionDef[] = [
         )],
       },
       {
-        id: 'go', when: ['time', '>=', 48], do: [{ a: 'order', key: 'granny', to: 0.97 }, tell(
+        id: 'go', when: ['time', '>=', 58], do: [{ a: 'order', key: 'granny', to: 0.97 }, tell(
           mamie('Bon, j\'y vais. Quelqu\'un porte mon sac ?', 'Right, off I go. Would someone carry my bag?'),
         )],
       },
-      { id: 'flow', when: ['time', '>=', 26], every: 29, times: 5, do: [{ a: 'spawn', units: { machines_1_melee: 2, machines_1_ranged: 1 }, grow: 0.25 }] },
+      { id: 'flow', when: ['time', '>=', 32], every: 29, times: 5, do: [{ a: 'spawn', units: { machines_1_melee: 2 }, grow: 0.35 }] },
       { id: 'flow2', when: ['time', '>=', 172], every: 30, do: [{ a: 'spawn', units: { machines_2_melee: 1, machines_2_ranged: 1, machines_1_melee: 2 }, grow: 0.2 }] },
       {
         id: 'stop1', when: ['trip:granny', '>=', 25], do: [
@@ -619,9 +619,9 @@ const REPTILES: MissionDef[] = [
       L('En surchauffe, il tape plus fort, puis il s\'arrête : c\'est le moment.', 'When he overheats he hits harder, then he shuts down: that is your chance.'),
     ],
     foes: [
-      { name: 'Boulonville', race: 'machines', brain: { difficulty: 'easy', personality: 'balanced' }, noChampion: true, mods: [mul('baseHp', 0.45), ...purse(0.5)], fort: { wall: 1, turrets: ['gunner'] } },
-      { name: 'Rivet-Plage', race: 'machines', brain: { difficulty: 'easy', personality: 'turtle' }, noChampion: true, mods: [mul('baseHp', 0.35), ...purse(0.4)], from: 2 },
-      { name: 'Clé-de-Douze', race: 'machines', brain: { difficulty: 'easy', personality: 'balanced' }, noChampion: true, mods: [mul('baseHp', 0.35), ...purse(0.4)], from: 3 },
+      { name: 'Boulonville', race: 'machines', brain: { difficulty: 'easy', personality: 'balanced' }, noChampion: true, mods: [mul('baseHp', 0.4), ...purse(0.4)], fort: { wall: 1, turrets: ['gunner'] } },
+      { name: 'Rivet-Plage', race: 'machines', brain: { difficulty: 'easy', personality: 'turtle' }, noChampion: true, mods: [mul('baseHp', 0.35), ...purse(0.35)], from: 2 },
+      { name: 'Clé-de-Douze', race: 'machines', brain: { difficulty: 'easy', personality: 'balanced' }, noChampion: true, mods: [mul('baseHp', 0.35), ...purse(0.35)], from: 3 },
     ],
     outposts: [0.5],
     objectives: [
@@ -697,7 +697,7 @@ const REPTILES: MissionDef[] = [
 
 const MACHINES: MissionDef[] = [
   {
-    id: 'machines_1', race: 'machines', order: 7, chapter: 1, map: 'scrapyard', startAge: 2, maxAge: 2, gold: 1800,
+    id: 'machines_1', race: 'machines', order: 7, chapter: 1, map: 'scrapyard', startAge: 2, maxAge: 2, gold: 1650,
     title: L('Notice incomplète', 'Some Assembly Required'),
     briefing: L(
       'Version de T0RGN0L3. Unité assemblée il y a 3 000 ans. Pièce manquante : 47-B, retrouvée ce matin grâce à un aimant. Problème : des reptiles squattent le dépôt, et la comptabilité a gelé le budget.',
@@ -717,18 +717,18 @@ const MACHINES: MissionDef[] = [
         id: 'solvent', main: true, mode: 'keep', text: L('Garde de quoi te battre', 'Keep enough to fight with'),
         track: 'broke', target: 10, fail: ['broke', '>=', 10], show: 'none',
       },
-      { id: 'save', main: false, mode: 'final', text: L('Termine avec 600 pièces d\'or en caisse', 'Finish with 600 gold in the bank'), track: 'gold', target: 600, show: 'count' },
+      { id: 'save', main: false, mode: 'final', text: L('Termine avec 800 pièces d\'or en caisse', 'Finish with 800 gold in the bank'), track: 'gold', target: 800, show: 'count' },
       {
-        id: 'thrift', main: false, mode: 'keep', text: L('Ne perds pas plus de 12 machines', 'Lose no more than 12 machines'),
-        track: 'losses', target: 12, fail: ['losses', '>=', 12.01], show: 'count',
+        id: 'thrift', main: false, mode: 'keep', text: L('Ne perds pas plus de 10 machines', 'Lose no more than 10 machines'),
+        track: 'losses', target: 10, fail: ['losses', '>=', 10.01], show: 'count',
       },
     ],
     triggers: [
       {
         id: 'guards', when: ['time', '>=', 0], do: [
-          { a: 'spawn', units: { reptiles_2_melee: 3, reptiles_2_ranged: 2 }, at: 0.26, post: 0.26 },
-          { a: 'spawn', units: { reptiles_2_heavy: 2, reptiles_2_melee: 1, reptiles_2_ranged: 3 }, at: 0.52, post: 0.52 },
-          { a: 'spawn', units: { reptiles_2_heavy: 2, reptiles_2_melee: 4, reptiles_2_ranged: 4, reptiles_2_special: 1 }, at: 0.78, post: 0.78 },
+          { a: 'spawn', units: { reptiles_2_melee: 3, reptiles_2_ranged: 3 }, at: 0.26, post: 0.26 },
+          { a: 'spawn', units: { reptiles_2_heavy: 2, reptiles_2_melee: 2, reptiles_2_ranged: 3, reptiles_2_special: 1 }, at: 0.52, post: 0.52 },
+          { a: 'spawn', units: { reptiles_2_heavy: 3, reptiles_2_melee: 4, reptiles_2_ranged: 4, reptiles_2_special: 2 }, at: 0.78, post: 0.78 },
         ],
       },
       {
@@ -739,17 +739,17 @@ const MACHINES: MissionDef[] = [
       },
       { id: 'raid', when: ['time', '>=', 55], every: 45, do: [{ a: 'spawn', units: { reptiles_2_fast: 2 }, grow: 0.1 }] },
       {
-        id: 'depot1', when: ['held:0', '>=', 1], do: [{ a: 'gold', amount: 600 }, tell(
-          torgnole('Dépôt récupéré. Contenu : 600 pièces et une chaussette.', 'Depot recovered. Contents: 600 gold and one sock.'),
+        id: 'depot1', when: ['held:0', '>=', 1], do: [{ a: 'gold', amount: 700 }, tell(
+          torgnole('Dépôt récupéré. Contenu : 700 pièces et une chaussette.', 'Depot recovered. Contents: 700 gold and one sock.'),
         )],
       },
       {
-        id: 'depot2', when: ['held:1', '>=', 1], do: [{ a: 'gold', amount: 800 }, tell(
+        id: 'depot2', when: ['held:1', '>=', 1], do: [{ a: 'gold', amount: 900 }, tell(
           notice('Étape 5 : ne pas perdre la chaussette.', 'Step 5: do not lose the sock.'),
         )],
       },
       {
-        id: 'depot3', when: ['held:2', '>=', 1], do: [{ a: 'gold', amount: 1200 }, { a: 'xp', amount: 1500 }, { a: 'unlockAge', age: 3 }, tell(
+        id: 'depot3', when: ['held:2', '>=', 1], do: [{ a: 'gold', amount: 1300 }, { a: 'xp', amount: 1500 }, { a: 'unlockAge', age: 3 }, tell(
           torgnole('Troisième dépôt. Deuxième chaussette. Mise à jour « Âge de la poudre » disponible.', 'Third depot. Second sock. "Gunpowder Age" update available.'),
         )],
       },
@@ -782,9 +782,9 @@ const MACHINES: MissionDef[] = [
       L('Si l\'ennemi y arrive avant toi, c\'est perdu.', 'If the enemy gets there first, you lose.'),
     ],
     foes: [
-      { name: 'Fort-Gribouille', race: 'humans', brain: { difficulty: 'normal', personality: 'economist' }, mods: purse(0.75), fort: { wall: 2, turrets: ['gunner', 'mortar'] } },
-      { name: 'Croqueville', race: 'reptiles', brain: { difficulty: 'normal', personality: 'balanced' }, mods: purse(0.75), from: 2 },
-      { name: 'Gribouille-les-Bains', race: 'humans', brain: { difficulty: 'normal', personality: 'balanced' }, mods: purse(0.75), from: 3 },
+      { name: 'Fort-Gribouille', race: 'humans', brain: { difficulty: 'normal', personality: 'economist' }, mods: purse(0.65), fort: { wall: 2, turrets: ['gunner', 'mortar'] } },
+      { name: 'Croqueville', race: 'reptiles', brain: { difficulty: 'normal', personality: 'balanced' }, mods: purse(0.65), from: 2 },
+      { name: 'Gribouille-les-Bains', race: 'humans', brain: { difficulty: 'normal', personality: 'balanced' }, mods: purse(0.65), from: 3 },
     ],
     outposts: [0.5],
     objectives: [
@@ -938,9 +938,9 @@ const UNDEAD: MissionDef[] = [
       L('Les sapeurs au marteau-piqueur font le plus de vacarme.', 'The sappers with jackhammers make the worst racket.'),
       L('La crypte est classée monument historique : ni tourelle, ni mur, ni piège.', 'The crypt is a listed monument: no turrets, no walls, no traps.'),
     ],
-    foes: [{ name: 'Chantier Gadin', race: 'humans', brain: 'script', mods: [mul('baseHp', 0.75)] }],
+    foes: [{ name: 'Chantier Gadin', race: 'humans', brain: 'script', mods: [mul('baseHp', 0.6)] }],
     outposts: [0.5],
-    meters: [{ name: 'noise', rate: 0.08, perFoe: 0.006, perKey: { drill: 0.28 }, perKill: -0.65 }],
+    meters: [{ name: 'noise', rate: 0.08, perFoe: 0.006, perKey: { drill: 0.22 }, perKill: -0.65 }],
     objectives: [
       { id: 'site', main: true, text: L('Rase le chantier', 'Flatten the building site'), track: 'siege', target: 100, show: 'percent' },
       {
@@ -961,7 +961,7 @@ const UNDEAD: MissionDef[] = [
         )],
       },
       { id: 'crew', when: ['time', '>=', 15], every: 26, times: 8, do: [{ a: 'spawn', units: { humans_2_melee: 3, humans_2_ranged: 1 }, grow: 0.15 }] },
-      { id: 'crew2', when: ['time', '>=', 220], every: 25, do: [{ a: 'spawn', units: { humans_3_melee: 3, humans_3_ranged: 3, humans_2_melee: 1 }, grow: 0.1 }] },
+      { id: 'crew2', when: ['time', '>=', 220], every: 25, do: [{ a: 'spawn', units: { humans_3_melee: 3, humans_3_ranged: 2 }, grow: 0.1 }] },
       {
         id: 'drill', when: ['time', '>=', 45], every: 45, do: [{ a: 'spawn', units: { humans_3_heavy: 1 }, key: 'drill', post: 0.62, grow: 0.25 }],
       },
@@ -972,11 +972,10 @@ const UNDEAD: MissionDef[] = [
           jeanne('Partout !', 'Everywhere!'),
         )],
       },
-      { id: 'age3', when: ['time', '>=', 215], do: [{ a: 'foeAge', age: 3 }] },
       { id: 'loud', when: ['var:noise', '>=', 50], do: [say(comte('Cinquante décibels ! Mon cercueil vibre !', 'Fifty decibels! My coffin is buzzing!'))] },
       { id: 'louder', when: ['var:noise', '>=', 80], do: [tell(comte('Je vais me lever. Et vous n\'aimerez pas ma coiffure.', 'I am about to get up. And you will not like my hair.'))] },
       {
-        id: 'bone', when: ['siege', '>=', 45], do: [{ a: 'spawn', units: { humans_3_giant: 1, humans_3_melee: 3 } }, say(
+        id: 'bone', when: ['siege', '>=', 45], do: [{ a: 'spawn', units: { humans_3_giant: 1 }, key: 'cannon', boss: { hp: 0.7, dmg: 0.7, size: 1 } }, { a: 'spawn', units: { humans_3_melee: 2 } }, say(
           gadin('J\'ai trouvé un os !', 'I found a bone!'),
           suaire('C\'est le mien.', 'That one is mine.'),
         )],

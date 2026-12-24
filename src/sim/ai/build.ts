@@ -65,9 +65,8 @@ export function bestGrowth(m: Mind, n: Needs): Offer | null {
 export function bestDefense(m: Mind, n: Needs): Offer | null {
   const p = m.p;
   if (m.s.config.mutators.includes('noTurrets')) return null;
-  const front = m.sc.front || !m.sc.target;
   // Une base à l'arrière n'a presque rien à craindre tant que celle de devant tient.
-  const need = (front ? 0.55 + 2.2 * n.siege : 0.1) * m.temper.def * m.talent.caution;
+  const need = (m.sc.front ? 0.55 + 2.2 * n.siege : 0.1) * m.temper.def * m.talent.caution;
   let best: Offer | null = null;
   const offer = (cmd: PlayerCommand, cost: number, roi: number): void => {
     if (!best || roi > best.roi) best = { cmd, cost, roi };

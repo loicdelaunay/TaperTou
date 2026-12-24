@@ -1,17 +1,41 @@
 import type { JSX } from 'preact';
-import { useEffect, useRef } from 'preact/hooks';
-import { hideTip, tipFor } from '../kit/index';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { hideTip } from '../kit/index';
 import {
   MAX_SOCKETS, TRAP_LEVELS, TURRETS, TURRET_TYPES, WALL_LEVELS, check, incomePerSec, mineCost, mineMax, trapCost, turretCost, turretRefund,
   turretUpgradeCost, wallCost,
   type AgeId, type PlayerCommand, type TurretType,
 } from '../../sim/index';
-import { Bar, Block, Key, Pips, Price, U, shakeNo } from './bits';
+import { Bar, Block, Key, Pips, Price, shakeNo } from './bits';
 import { Cut } from './cut';
 import { ROMAN, dec, int, name, say } from './format';
 import { Ico, Picture, turretArt } from './pictures';
 import { useHud, useLive } from './model';
-import { MineTip, SocketTip, TrapTip, WallTip } from './tips';
+import { MineTip, SocketTip, TrapTip, WallTip, useTip } from './tips';
+
+/** Écran étroit ou interface agrandie : les défenses tiennent dans un tiroir, ouvert d'un clic. */
+export function DefensesDrawer(): JSX.Element {
+  const hud = useHud();
+  const [open, setOpen] = useState(false);
+  const v = useLive((h) => ({ guns: h.player.base.sockets.filter((t) => t).length, room: h.player.base.sockets.length, wall: h.player.base.wall.level, mine: check(h.state, h.player, { k: 'upgradeMine' }) === null }));
+  return (
+    <Block w={116} h={160} seed={201} title={say('hud.def.title')} class={`drawer ${open ? 'open' : ''}`}>
+      <button
+        type="button" class="drawer-door on" aria-expanded={open}
+        onClick={() => {
+          hud.audio.ui(open ? 'close' : 'open');
+          hud.socket.value = null;
+          setOpen(!open);
+        }}
+      >
+        <Ico name="turret" size={62} />
+        <Pips level={v.guns} open={v.room} max={MAX_SOCKETS} />
+        <span class="drawer-more"><Ico name="mine" size={30} />{v.mine && <Ico name="xp" size={24} />}</span>
+      </button>
+      {open && <div class="drawer-body"><Defenses /></div>}
+    </Block>
+  );
+}
 
 /** Défenses de la base : socles de tourelles, mur, piège, et la mine qui paie tout ça. */
 export function Defenses(): JSX.Element {
@@ -36,6 +60,7 @@ export function Defenses(): JSX.Element {
 
 function Socket({ index }: { index: number }): JSX.Element {
   const hud = useHud();
+  const tip = useTip();
   const v = useLive((h) => {
     const p = h.player;
     const t = p.base.sockets[index];
@@ -58,12 +83,12 @@ function Socket({ index }: { index: number }): JSX.Element {
         hud.stopAim();
         hud.socket.value = chosen ? null : index;
       }}
-      {...tipFor(<SocketTip index={index} />)}
+      {...tip(<SocketTip index={index} />)}
     >
       <svg class="plinth" viewBox="0 0 70 34" aria-hidden="true">
         <path d="M10 6H60L66 15L62 31H8L4 15Z" fill="var(--bulle)" />
-        <path d="M12.500 8.500H57.500L62.500 15.500L59.500 28.500H10.500L7.500 15.500Z" fill={v.open ? '#8a8399' : 'var(--encre-3)'} />
-        <path d="M7.500 15.500H62.500L59.500 28.500H10.500Z" fill="var(--encre)" opacity="0.28" />
+        <path d="M12.5 8.5H57.5L62.5 15.5L59.5 28.5H10.5L7.5 15.5Z" fill={v.open ? '#8a8399' : 'var(--encre-3)'} />
+        <path d="M7.5 15.5H62.5L59.5 28.5H10.5Z" fill="var(--encre)" opacity="0.28" />
       </svg>
       {type && <Picture name={turretArt(type, v.age as AgeId)} color={hud.color(v.owner)} max={140} class="socket-gun" spare={<Ico name={type} size={48} class="socket-gun" />} />}
       {type && <b class="socket-age">{ROMAN[v.age]}</b>}
@@ -77,6 +102,7 @@ function Socket({ index }: { index: number }): JSX.Element {
 /** Mur et piège : un clic, un niveau. */
 function Work({ cmd, what }: { cmd: PlayerCommand; what: 'wall' | 'trap' }): JSX.Element {
   const hud = useHud();
+  const tip = useTip();
   const v = useLive((h) => {
     const p = h.player;
     const level = what === 'wall' ? p.base.wall.level : p.base.trap.level;
@@ -89,7 +115,7 @@ function Work({ cmd, what }: { cmd: PlayerCommand; what: 'wall' | 'trap' }): JSX
       onClick={(e) => {
         if (!hud.order(cmd, 'build', e.currentTarget)) shakeNo(e.currentTarget);
       }}
-      {...tipFor(what === 'wall' ? <WallTip /> : <TrapTip />)}
+      {...tip(what === 'wall' ? <WallTip /> : <TrapTip />)}
     >
       <Cut w={92} h={66} seed={what === 'wall' ? 231 : 237} tone="encre3" skew={3} shadow={2} margin={2} />
       <Picture
@@ -105,6 +131,7 @@ function Work({ cmd, what }: { cmd: PlayerCommand; what: 'wall' | 'trap' }): JSX
 
 function Mine(): JSX.Element {
   const hud = useHud();
+  const tip = useTip();
   const v = useLive((h) => {
     const p = h.player;
     return {
@@ -118,12 +145,12 @@ function Mine(): JSX.Element {
       onClick={(e) => {
         if (!hud.order({ k: 'upgradeMine' }, 'build', e.currentTarget)) shakeNo(e.currentTarget);
       }}
-      {...tipFor(<MineTip />)}
+      {...tip(<MineTip />)}
     >
       <Cut w={100} h={66} seed={241} fill="#6b4a12" skew={3} shadow={2} margin={2} />
       <Ico name="mine" size={42} class="work-pic" />
       <Key class="mine-key">M</Key>
-      <b class="mine-more">{v.full ? say('hud.def.level', { n: v.level }) : `+${v.more}/s`}</b>
+      <b class="mine-more">{v.full ? say('hud.def.lv', { n: v.level }) : `+${v.more}/s`}</b>
       {v.full ? <Ico name="lock" size={22} class="work-ok" /> : <Price cost={v.cost} class="mini" />}
     </button>
   );
@@ -182,17 +209,17 @@ function Built({ index, type, age, next }: { index: number; type: TurretType; ag
   const v = useLive((h) => ({ up: turretUpgradeCost(h.player, index), back: turretRefund(h.player, index), no: check(h.state, h.player, { k: 'upgradeTurret', socket: index }) }), index);
   const better = v.no !== 'max' ? TURRETS[type][next]! : null;
   return (
-    <div class="built">
+    <div class="gun-sheet">
       <Cut w={360} h={222} seed={291} worn={false} />
       <span class="offer-pic"><Picture name={turretArt(type, age)} color={hud.color(hud.player.id)} max={220} spare={<Ico name={type} size={70} />} /></span>
-      <div class="built-text">
+      <div class="gun-text">
         <strong>{name(TURRETS[type][age]!.name)}</strong>
         <span class="offer-desc">{name(TURRETS[type][age]!.desc)}</span>
       </div>
       {better
         ? (
           <button
-            type="button" class="built-up"
+            type="button" class="gun-up"
             onClick={(e) => {
               if (hud.order({ k: 'upgradeTurret', socket: index }, 'build', e.currentTarget)) hud.socket.value = null;
               else shakeNo(e.currentTarget);
@@ -203,9 +230,9 @@ function Built({ index, type, age, next }: { index: number; type: TurretType; ag
             <Price cost={v.up} class="mini" />
           </button>
         )
-        : <p class="built-up fine"><Ico name="check" size={24} />{say('hud.no.turretFine')}</p>}
+        : <p class="gun-up fine"><Ico name="check" size={24} />{say('hud.no.turretFine')}</p>}
       <button
-        type="button" class="built-sell"
+        type="button" class="gun-sell"
         onClick={() => {
           if (hud.order({ k: 'sellTurret', socket: index }, 'coin')) hud.socket.value = null;
         }}

@@ -3,6 +3,8 @@ import { getUnit } from '../../sim/index';
 import type { SimEvent, SimState, Team, Unit, UnitDef, WeaponFx } from '../../sim/types';
 import { groundY, type UnitView, type UnitViewFactory } from '../contracts';
 import type { Camera } from './camera';
+import { type Label, newLabel } from './overhead';
+import { rgb } from './quads';
 
 /** Une troupe à l'écran : sa vue, et sa position lissée entre deux ticks. */
 export interface Actor {
@@ -11,6 +13,8 @@ export interface Actor {
   readonly view: UnitView;
   readonly owner: number;
   readonly team: Team;
+  /** Couleur du joueur, 0xRRGGBB. */
+  readonly color: number;
   /** Dernier état connu ; reste celui de la mort une fois l'unité tombée. */
   unit: Unit;
   size: number;
@@ -22,8 +26,9 @@ export interface Actor {
   /** Position visée à l'image précédente, et retard pris pendant un arrêt sur impact ou un ralenti. */
   gx: number; gy: number;
   lagX: number; lagY: number;
-  /** Arrêt sur impact restant, en secondes. */
+  /** Arrêt sur impact restant, et temps passé depuis le dernier, en secondes. */
   hold: number;
+  loose: number;
   /** Poussée visuelle d'un coup, en plus du recul de la simulation. */
   push: number; pushV: number;
   speed: number;
@@ -34,9 +39,11 @@ export interface Actor {
   onScreen: boolean;
   dying: boolean;
   gone: boolean;
-  /** Secondes depuis le dernier coup reçu, et PV perdus affichés en traînée. */
+  /** Secondes depuis le dernier coup reçu, PV affichés en traînée, secondes depuis la mort. */
   hurt: number;
   trail: number;
+  fell: number;
+  readonly label: Label;
 }
 
 const MELEE: ReadonlySet<WeaponFx> = new Set(['fist', 'claw', 'bite', 'club', 'spear', 'sword', 'axe', 'hammer', 'whip', 'saw', 'drill', 'stomp']);
@@ -68,7 +75,8 @@ export class Actors {
   sync(s: SimState): void {
     for (const u of s.units) {
       let a = this.byId.get(u.id);
-      if (!a || a.dying) a = this.add(u);
+      // Le défi « Taille XXL » promet des troupes énormes.
+      if (!a || a.dying) a = this.add(u, s.config.mutators.includes('giants') ? 1.35 : 1);
       else {
         a.px = a.x;
         a.py = a.y;
@@ -95,16 +103,17 @@ export class Actors {
     for (const a of this.list) if (!a.dying && !alive.has(a.id)) a.gone = true;
   }
 
-  private add(u: Unit): Actor {
+  private add(u: Unit, scale: number): Actor {
     const old = this.byId.get(u.id);
     if (old) old.gone = true;
     const def = getUnit(u.def);
-    const view = this.factory.create(def, this.colorOf(u.owner), u.team);
-    const size = u.boss?.size ?? 1;
+    const color = this.colorOf(u.owner);
+    const view = this.factory.create(def, color, u.team);
+    const size = (u.boss?.size ?? 1) * scale;
     const a: Actor = {
-      id: u.id, def, view, owner: u.owner, team: u.team, unit: u, size,
+      id: u.id, def, view, owner: u.owner, team: u.team, color: rgb(color), unit: u, size,
       px: u.x, py: u.y, pz: u.z, x: u.x, y: u.y, z: u.z, sx: u.x, sy: u.y, sz: u.z, gx: u.x, gy: u.y, lagX: 0, lagY: 0,
-      hold: 0, push: 0, pushV: 0, speed: 0, depth: u.y, owed: 0, onScreen: true, dying: false, gone: false, hurt: 99, trail: u.hp,
+      hold: 0, loose: 9, push: 0, pushV: 0, speed: 0, depth: u.y, owed: 0, onScreen: true, dying: false, gone: false, hurt: 99, trail: u.hp, fell: 0, label: newLabel(),
     };
     view.root.zIndex = u.y;
     if (size !== 1) view.root.scale.set(size);
@@ -126,16 +135,18 @@ export class Actors {
   }
 
   /**
-   * Réactions des marionnettes : le coup arrête, plie et pousse. Renvoie la force du coup, pour la caméra.
+   * Réactions des marionnettes : le coup arrête, plie et pousse. Renvoie ce que la caméra doit en sentir, 0..1.
    */
   hit(e: Extract<SimEvent, { k: 'hit' }>): number {
     const a = e.dstKind === 1 ? this.byId.get(e.dst) : undefined;
     const src = e.src >= 0 ? this.byId.get(e.src) : undefined;
-    const melee = MELEE.has(e.fx);
+    const by = MELEE.has(e.fx) ? src : undefined;
+    // Un géant qui frappe se sent dans toute la salle, un fantassin à peine.
+    const heft = src ? Math.min(1.5, 0.45 + src.def.radius / 60) : 0.7;
     if (!a) {
       // Sur une structure, c'est l'arme qui s'arrête.
-      if (src && melee && e.dstKind !== 1) this.stop(src, 45);
-      return 0.25;
+      if (by && e.dstKind !== 1) this.stop(by, 40, 0.3);
+      return e.dstKind === 1 ? 0 : Math.max(0, heft - 0.9);
     }
     // Poison, feu, épines : ça pique, ça n'arrête personne.
     const chip = e.src < 0 && e.dmg < a.unit.maxHp * 0.06;
@@ -143,18 +154,20 @@ export class Actors {
     a.hurt = 0;
     a.view.flinch(e.dir, force, e.type);
     if (chip) return 0;
-    const ms = 34 + 96 * force;
-    this.stop(a, ms);
-    if (src && melee) this.stop(src, ms * 0.85);
     // Un petit prend toute la poussée, un géant la sent à peine.
-    const weight = 22 / Math.max(14, a.def.radius);
+    const weight = Math.min(1.3, 22 / Math.max(14, a.def.radius));
+    const ms = (24 + 100 * force) * (0.55 + 0.45 * weight);
+    this.stop(a, ms, force);
+    if (by) this.stop(by, ms * 0.85, force);
     a.pushV = Math.max(-340, Math.min(340, a.pushV + e.dir * (70 + 260 * force) * weight));
-    return force;
+    return Math.max(0, force - 0.45) * heft;
   }
 
-  stop(a: Actor, ms: number): void {
-    a.hold = Math.max(a.hold, Math.min(0.16, ms / 1000));
-    a.view.hitstop(Math.min(160, ms));
+  /** Une troupe assaillie de tous côtés ne reste pas figée : après un arrêt, seul un gros coup l'arrête à nouveau. */
+  private stop(a: Actor, ms: number, force: number): void {
+    if (a.hold <= 0 && a.loose < 0.24 && force < 0.7) return;
+    a.hold = Math.max(a.hold, Math.min(0.15, ms / 1000));
+    a.view.hitstop(Math.min(150, ms));
   }
 
   death(e: Extract<SimEvent, { k: 'death' }>): void {
@@ -207,12 +220,14 @@ export class Actors {
     const gy = a.py + (a.y - a.py) * alpha;
     const held = a.hold > 0;
     a.hold = Math.max(0, a.hold - dt);
+    a.loose = held ? 0 : a.loose + dt;
     const pace = held ? 0 : slow;
     if (pace < 1) {
       a.lagX += (gx - a.gx) * (1 - pace);
       a.lagY += (gy - a.gy) * (1 - pace);
     } else if (a.lagX !== 0 || a.lagY !== 0) {
-      const k = Math.exp(-15 * dt);
+      // Un petit retard se rattrape d'un coup sec, un grand en douceur.
+      const k = Math.exp(-Math.max(7, 15 - 0.25 * Math.abs(a.lagX)) * dt);
       a.lagX = Math.abs(a.lagX) < 0.05 ? 0 : a.lagX * k;
       a.lagY = Math.abs(a.lagY) < 0.05 ? 0 : a.lagY * k;
     }
@@ -236,6 +251,19 @@ export class Actors {
       a.push += a.pushV * h;
       if (Math.abs(a.push) < 0.05 && Math.abs(a.pushV) < 2) a.push = a.pushV = 0;
     }
+  }
+
+  /** Troupe la plus en avant sous un point, donné en px-monde affichés (y vers le bas). `slack` = tolérance. */
+  at(x: number, y: number, slack: number): Actor | null {
+    let best: Actor | null = null;
+    for (const a of this.list) {
+      if (!a.onScreen || a.dying) continue;
+      const feet = groundY(a.sy) - a.sz;
+      const half = Math.max(a.def.radius * a.size * 1.15, slack);
+      if (Math.abs(x - a.sx - a.push) > half || y > feet + slack * 0.5 || y < feet - a.view.height * a.size * 1.04) continue;
+      if (!best || a.sy > best.sy) best = a;
+    }
+    return best;
   }
 
   private remove(a: Actor): void {

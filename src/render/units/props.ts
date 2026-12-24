@@ -1,16 +1,14 @@
 import { CanvasSource, Texture } from 'pixi.js';
-import type { UvRect } from './paper';
 import { dice } from './random';
+import type { UvRect } from './sheets';
 
 /**
  * La boîte à accessoires : tout ce qui s'ajoute aux marionnettes sans être dessiné sur leur planche (ombre, étoiles, attaches
- * parisiennes, ressorts, bulle, flammes, fente du plancher...). Découpée une fois au ciseau sur un seul canevas, donc une
+ * parisiennes, ressorts, bulle, fente du plancher...). Découpée une fois au ciseau sur un seul canevas, donc une
  * seule texture pour tout le monde.
  */
 
-export const PAPER_WHITE = 0xfbfaf4;
 export const INK = 0x1a1126;
-export const KRAFT = 0xd6ad78;
 
 type Pen = CanvasRenderingContext2D;
 type Pt = readonly [number, number];
@@ -73,42 +71,25 @@ function brass(g: Pen, r: number): void {
   g.stroke();
 }
 
-function flame(g: Pen, lean: number, h: number): void {
-  const tongue = (k: number, fill: string, margin: number): void => {
-    g.beginPath();
-    g.moveTo(0, 13);
-    g.bezierCurveTo(-11 * k, 13, -11 * k, 1 * k, -5 * k + lean, -5 * k);
-    g.lineTo(-3 * k + lean, 1 * k);
-    g.quadraticCurveTo(0 + lean, -h * 0.5 * k, 2 * k + lean * 2, -h * k);
-    g.quadraticCurveTo(4 * k + lean, -3 * k, 7 * k + lean * 0.5, -6 * k);
-    g.bezierCurveTo(12 * k, 2 * k, 11 * k, 13, 0, 13);
-    g.closePath();
-    cut(g, fill, margin, 0.12);
-  };
-  tongue(1, '#ee4a1c', 2);
-  tongue(0.72, '#ff8f1f', 0);
-  tongue(0.42, '#ffd84a', 0);
-}
-
+/** Petit nuage de poussière : trois ou quatre bosses de papier empilées, sombres dessous, claires dessus. */
 function puff(g: Pen, seed: number): void {
   const rnd = dice(seed);
-  const lobes = Array.from({ length: 6 }, (_, i) => [-10 + i * 4 + rnd() * 2, 2 - Math.sin((i / 5) * Math.PI) * 5 + rnd() * 2, 4 + rnd() * 3] as const);
-  for (const [margin, fill] of [[1.8, '#fbfaf4'], [0, '#d9c6a4']] as const) {
+  const lobes = Array.from({ length: 5 }, (_, i) => {
+    const a = (i / 5) * Math.PI * 2 + rnd();
+    return [Math.cos(a) * 5.4, Math.sin(a) * 3.6, 4.6 + rnd() * 2.2] as const;
+  });
+  const blob = (dx: number, dy: number, grow: number, fill: string): void => {
     g.beginPath();
-    for (const [x, y, r] of lobes) {
-      g.moveTo(x + r + margin, y);
-      g.arc(x, y, r + margin, 0, 7);
+    for (const [x, y, r] of [...lobes, [0, 0, 5] as const]) {
+      g.moveTo(x + dx + r + grow, y + dy);
+      g.arc(x + dx, y + dy, r + grow, 0, 7);
     }
     g.fillStyle = fill;
     g.fill();
-  }
-  g.beginPath();
-  for (const [x, y, r] of lobes) {
-    g.moveTo(x + r * 0.72 - 1, y - 1.2);
-    g.arc(x - 1, y - 1.2, r * 0.72, 0, 7);
-  }
-  g.fillStyle = '#efe3cb';
-  g.fill();
+  };
+  blob(0, 0, 0.9, '#b99c72');
+  blob(0, 0, 0, '#dcc8a6');
+  blob(-1, -1.5, -1.8, '#f0e5cf');
 }
 
 function bird(g: Pen, up: boolean): void {
@@ -189,16 +170,17 @@ function ball(g: Pen): void {
 }
 
 function bubble(g: Pen): void {
-  // Papier calque tendu : un voile, un bord net, quelques plis et deux reflets.
+  // Papier calque tendu : un bord net, quelques plis et deux reflets. Le voile ne se devine qu'au bord : dix bulles peuvent se
+  // chevaucher, on doit toujours voir qui est dessous.
   const pts = ring(22, (i) => 58 + (i % 2 ? 0.8 : -0.4));
   poly(g, pts);
-  const veil = g.createRadialGradient(-14, -18, 10, 0, 0, 60);
-  veil.addColorStop(0, 'rgb(236 250 255 / .10)');
-  veil.addColorStop(0.72, 'rgb(190 232 250 / .20)');
-  veil.addColorStop(1, 'rgb(150 214 244 / .46)');
+  const veil = g.createRadialGradient(0, 0, 38, 0, 0, 59);
+  veil.addColorStop(0, 'rgb(190 232 250 / 0)');
+  veil.addColorStop(0.6, 'rgb(190 232 250 / .07)');
+  veil.addColorStop(1, 'rgb(150 214 244 / .3)');
   g.fillStyle = veil;
   g.fill();
-  g.strokeStyle = 'rgb(255 255 255 / .22)';
+  g.strokeStyle = 'rgb(255 255 255 / .12)';
   g.lineWidth = 1;
   for (const [a, b] of [[2, 9], [5, 16], [13, 20], [0, 14]] as const) {
     poly(g, [pts[a]!, pts[b]!], false);
@@ -206,9 +188,9 @@ function bubble(g: Pen): void {
   }
   poly(g, pts);
   g.strokeStyle = 'rgb(255 255 255 / .85)';
-  g.lineWidth = 2.6;
+  g.lineWidth = 2.2;
   g.stroke();
-  g.strokeStyle = 'rgb(23 163 184 / .5)';
+  g.strokeStyle = 'rgb(23 163 184 / .45)';
   g.lineWidth = 0.9;
   poly(g, ring(22, () => 54.5));
   g.stroke();
@@ -330,24 +312,6 @@ const SKETCHES = {
   },
   bubble: { w: 124, h: 124, draw: bubble },
   halo: { w: 158, h: 158, draw: halo },
-  flameA: { w: 32, h: 42, draw: (g) => flame(g, -1.5, 17) },
-  flameB: { w: 32, h: 42, draw: (g) => flame(g, 1.8, 14) },
-  venom: {
-    w: 18, h: 18,
-    draw: (g) => {
-      g.beginPath();
-      g.arc(0, 0, 6, 0, 7);
-      cut(g, '#86c92e', 1.6, 0.3);
-      g.beginPath();
-      g.arc(1.4, 1.6, 4, 0, 7);
-      g.fillStyle = '#5f9d1c';
-      g.fill();
-      g.beginPath();
-      g.arc(-2.1, -2.2, 1.7, 0, 7);
-      g.fillStyle = '#f4ffd8';
-      g.fill();
-    },
-  },
   snow: {
     w: 20, h: 20,
     draw: (g) => {
@@ -364,34 +328,8 @@ const SKETCHES = {
       }
     },
   },
-  tape: {
-    w: 50, h: 18,
-    draw: (g) => {
-      const pts: Pt[] = [];
-      for (let i = 0; i <= 5; i++) pts.push([-22 + (i % 2 ? 2.4 : 0), -6 + i * 2.4]);
-      for (let i = 0; i <= 5; i++) pts.push([22 - (i % 2 ? 2.4 : 0), 6 - i * 2.4]);
-      poly(g, pts);
-      g.fillStyle = 'rgb(243 226 168 / .88)';
-      g.fill();
-      g.strokeStyle = 'rgb(150 118 50 / .45)';
-      g.lineWidth = 0.8;
-      g.stroke();
-      g.fillStyle = 'rgb(255 255 255 / .35)';
-      g.fillRect(-19, -4.2, 38, 2.6);
-    },
-  },
-  target: {
-    w: 30, h: 30,
-    draw: (g) => {
-      for (const [r, c, m] of [[11, '#e23a2a', 2], [7.6, '#fbfaf4', 0], [4.4, '#e23a2a', 0]] as const) {
-        poly(g, ring(18, (i) => r + (i % 3 ? 0 : 0.5)));
-        cut(g, c, m, 0.2);
-      }
-      brass(g, 1.6);
-    },
-  },
-  puffA: { w: 38, h: 26, draw: (g) => puff(g, 3) },
-  puffB: { w: 38, h: 26, draw: (g) => puff(g, 8) },
+  puffA: { w: 30, h: 26, draw: (g) => puff(g, 3) },
+  puffB: { w: 30, h: 26, draw: (g) => puff(g, 8) },
   ashA: { w: 14, h: 12, draw: (g) => { poly(g, [[-5, -1], [-1, -4], [4, -3], [5, 1], [1, 4], [-3, 3]]); cut(g, '#2a2024', 0, 0); g.strokeStyle = '#ff7a26'; g.lineWidth = 0.9; poly(g, [[4, -3], [5, 1], [1, 4]], false); g.stroke(); } },
   ashB: { w: 14, h: 12, draw: (g) => { poly(g, [[-5, 1], [-3, -3], [1, -4], [5, -1], [3, 3], [-1, 2]]); cut(g, '#6d6468', 0, 0); } },
   scrap: { w: 16, h: 14, draw: (g) => { poly(g, [[-6, -2], [-1, -5], [5, -3], [6, 2], [0, 5], [-5, 3]]); cut(g, '#fbfaf4', 0, 0.25); } },
@@ -421,18 +359,6 @@ const SKETCHES = {
   ball: { w: 64, h: 64, draw: ball },
   birdA: { w: 32, h: 30, draw: (g) => bird(g, true) },
   birdB: { w: 32, h: 30, draw: (g) => bird(g, false) },
-  drop: { w: 12, h: 14, draw: (g) => { poly(g, [[0, -5], [3, 0], [2, 4], [-2, 4], [-3, 0]]); cut(g, '#fff', 0, 0.3); } },
-  rod: {
-    w: 6, h: 64,
-    draw: (g) => {
-      g.fillStyle = '#c99a5b';
-      g.fillRect(-2.4, -32, 4.8, 64);
-      g.fillStyle = '#e8c48c';
-      g.fillRect(-1.6, -32, 1.5, 64);
-      g.fillStyle = '#8a6136';
-      g.fillRect(1.6, -32, 0.9, 64);
-    },
-  },
   loop: {
     w: 14, h: 14,
     draw: (g) => {

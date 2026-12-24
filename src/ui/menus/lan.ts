@@ -1,9 +1,11 @@
 import { signal } from '@preact/signals';
 import type { LanCloseReason, LanConnection } from '../../app/contracts';
-import { lobby, route } from '../../app/store';
-import { connectLan, LanError } from '../../net/index';
+import { favouriteRace } from '../../app/profile';
+import { lobby, profile, route } from '../../app/store';
+import { connectLan, LAN_PORT, LanError } from '../../net/index';
 import { actions } from './actions';
 import { identity } from './local';
+import { missionOptions } from './missions';
 
 /** Partie en réseau local vue des menus : connexion, discussion, et ce qui a mal tourné. Survit aux changements d'écran. */
 
@@ -43,6 +45,8 @@ export function enter(conn: LanConnection, addresses: string[] = []): void {
   chat.value = [];
   trouble.value = null;
   lobby.value = conn.lobby;
+  // On arrive avec son peuple habituel, comme dans un salon local. Sans effet si l'on revient dans une partie en cours.
+  conn.act({ k: 'race', race: favouriteRace(profile.value) });
   conn.onLobby((l) => {
     lobby.value = l;
     reopened.value = true;
@@ -62,6 +66,10 @@ export function enter(conn: LanConnection, addresses: string[] = []): void {
   route.value = { k: 'lobby' };
   conn.onStart((s) => {
     reopened.value = false;
+    // Hôte disparu en pleine partie : il n'y aura plus de salon où revenir.
+    s.onNotice((n) => {
+      if (n.k === 'hostLost' && room.value?.conn === conn) room.value = null;
+    });
     actions.joinMatch(s);
   });
 }
@@ -83,8 +91,17 @@ export async function hostGame(name: string): Promise<void> {
   }
 }
 
+/** Ouvre une partie en réseau déjà réglée sur une mission : les amis n'ont plus qu'à entrer. */
+export async function hostMission(id: string, title: string): Promise<void> {
+  await hostGame(title);
+  const r = room.value;
+  if (r) r.conn.act({ k: 'options', options: missionOptions(id) });
+  // En cas d'échec, l'explication s'affiche sur la palissade.
+  else route.value = { k: 'browse' };
+}
+
 /** Le port habituel est sous-entendu : une adresse dictée au téléphone doit rester courte. */
-const withPort = (address: string, port: number): string => (port === 47800 ? address : `${address}:${port}`);
+const withPort = (address: string, port: number): string => (port === LAN_PORT ? address : `${address}:${port}`);
 
 export async function joinGame(address: string): Promise<void> {
   if (dialing.value) return;
@@ -100,12 +117,12 @@ export async function joinGame(address: string): Promise<void> {
   }
 }
 
-/** Quitte la partie. Chez l'hôte, elle ferme pour tout le monde. */
+/** Quitte la partie, s'il y en a une. Chez l'hôte, elle ferme pour tout le monde. */
 export function leaveRoom(): void {
   const r = room.value;
+  if (!r) return;
   room.value = null;
   lobby.value = null;
-  if (!r) return;
   const host = r.conn.isHost;
   r.conn.leave();
   if (host) void window.tapertou?.lan.stop().catch(() => {});

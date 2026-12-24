@@ -1,10 +1,10 @@
 import type { ComponentChildren, CSSProperties, JSX } from 'preact';
-import { useEffect, useId, useRef } from 'preact/hooks';
+import { useEffect, useId, useRef, useState } from 'preact/hooks';
 import { COLORS, colorOpen } from '../../app/profile';
 import { PLAYER_COLORS } from '../../sim/index';
-import { Icon, hash, tipFor, uiSound } from '../kit/index';
-import { goBack, useBack } from './keys';
-import { Btn, Craft, Cutout, Paper } from './paper';
+import { hash, tipFor, uiSound } from '../kit/index';
+import { goBack, useBack, useFocus } from './keys';
+import { Btn, Craft, Cutout, Glyph, Paper } from './paper';
 import { say, tr } from './text';
 
 /* ───────────────────────── Structure d'un écran ───────────────────────── */
@@ -20,14 +20,14 @@ export function Screen({ name, children, overlay, label }: { name: string; child
 }
 
 /** Bandeau du haut : retour, titre, et ce que l'écran veut y ajouter. */
-export function Header({ title, children }: { title: string; children?: ComponentChildren }): JSX.Element {
+export function Header({ title, note, children }: { title: string; note?: ComponentChildren; children?: ComponentChildren }): JSX.Element {
   return (
     <header class="m-entete">
       <Btn sound="back" onClick={goBack}>
         <svg class="m-fleche" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4 5 12l9 8v-5h6V9h-6Z" fill="currentColor" /></svg>
         {tr('common.back')}
       </Btn>
-      <h1>{title}</h1>
+      <div class={`m-titre ${note ? 'double' : ''}`}><h1>{title}</h1>{note}</div>
       {children}
     </header>
   );
@@ -39,12 +39,14 @@ export function Modal({ title, children, onClose, class: cls = '', sheet = 'bull
 }): JSX.Element {
   const id = useId();
   const box = useRef<HTMLDivElement>(null);
+  // Relevé pendant le rendu : juste après, un bouton de la fenêtre aura pris la main.
+  const [before] = useState(() => document.activeElement as HTMLElement | null);
   useBack(onClose);
   useEffect(() => {
-    const before = document.activeElement as HTMLElement | null;
-    // Un champ ou un bouton marqué autoFocus a déjà pris la main.
     if (!box.current?.contains(document.activeElement)) box.current?.focus();
-    return () => before?.isConnected && before.focus();
+    return () => {
+      if (before?.isConnected) before.focus({ preventScroll: true });
+    };
   }, []);
   return (
     <div class="m-voile" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
@@ -96,6 +98,33 @@ export function Choice<T extends string | number | boolean>({ label, value, opti
   );
 }
 
+/** Valeur prise dans une liste ordonnée, avec une flèche de chaque côté. La largeur ne dépend pas du texte affiché. */
+export function Stepper({ label, value, names, onStep, min = 0, disabled = false, wide = false }: {
+  label: string; value: number; names: readonly string[]; onStep: (i: number) => void; min?: number; disabled?: boolean; wide?: boolean;
+}): JSX.Element {
+  const arrow = (by: -1 | 1): JSX.Element => (
+    <button
+      type="button" class="m-papier m-pas" disabled={disabled || value + by < min || value + by >= names.length} aria-label={tr(by < 0 ? 'step.less' : 'step.more', { label })}
+      onClick={() => {
+        uiSound.play('click');
+        onStep(value + by);
+      }}
+    >
+      <Cutout seed={hash(label) + by} skew={2} />
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d={by < 0 ? 'M15 5 8 12l7 7' : 'm9 5 7 7-7 7'} fill="none" stroke="currentColor" stroke-width="4" /></svg>
+    </button>
+  );
+  return (
+    <div class={`m-pasapas ${wide ? 'large' : ''}`} role="group" aria-label={label}>
+      {arrow(-1)}
+      <output>
+        {names.map((n, i) => <span key={n} class={i === value ? '' : 'autre'} aria-hidden={i !== value}>{n}</span>)}
+      </output>
+      {arrow(1)}
+    </div>
+  );
+}
+
 export function Switch({ label, on, onFlip, hint, disabled = false }: { label: string; on: boolean; onFlip: (on: boolean) => void; hint?: string; disabled?: boolean }): JSX.Element {
   return (
     <button
@@ -135,11 +164,12 @@ export function Field({ label, value, onType, onEnter, placeholder = '', max = 4
   hideLabel?: boolean; class?: string;
 }): JSX.Element {
   const id = useId();
+  const ref = useFocus<HTMLInputElement>(autoFocus);
   return (
     <div class={`m-champ ${cls}`}>
       <label for={id} class={hideLabel ? 'm-cache' : ''}>{label}</label>
       <input
-        id={id} type="text" value={value} maxLength={max} placeholder={placeholder} autoFocus={autoFocus} spellcheck={false} autocomplete="off"
+        ref={ref} id={id} type="text" value={value} maxLength={max} placeholder={placeholder} spellcheck={false} autocomplete="off"
         onInput={(e) => onType(e.currentTarget.value)}
         onKeyDown={(e) => e.key === 'Enter' && onEnter?.()}
       />
@@ -172,7 +202,7 @@ export function Swatches({ label, value, onPick, level, taken = [], class: cls =
             }}
           >
             <i />
-            {locked && <Icon name="lock" size={18} />}
+            {locked && <Glyph name="lock" size={1.12} />}
             {i === value && <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 6L20 6" fill="none" stroke="var(--encre)" stroke-width="4.5" /></svg>}
           </button>
         );

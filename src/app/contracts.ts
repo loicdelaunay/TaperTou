@@ -55,6 +55,8 @@ export interface UpdateInfo {
   notes: string;
   /** Mo, 0 si inconnu. */
   size: number;
+  /** Mac sans certificat Apple : le jeu ne peut pas se remplacer lui-même, on ouvre la page de téléchargement. */
+  manual?: boolean;
 }
 
 /** Exposé par le preload sous window.tapertou ; absent dans un simple navigateur. */

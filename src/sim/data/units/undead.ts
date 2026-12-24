@@ -5,8 +5,9 @@ import { unit, type UnitSpec } from '../templates';
  * LES REFROIDIS : nombreux, bon marché, ils se relèvent une fois sur quatre et volent un peu de vie (traits de race).
  * Humour pince-sans-rire : la mort est une formalité, les vivants en font toute une histoire.
  *
- * Lecture des fiches : `weapon.dmg` compense la cadence et les rafales, pour garder les dégâts par seconde
- * du gabarit ; `tune` règle ensuite le budget de l'unité, plus bas quand ses compétences sont fortes.
+ * Lecture des fiches : `weapon.dmg` compense la cadence, les rafales et le nombre de cibles touchées, pour rester
+ * près des dégâts par seconde du gabarit ; `tune` règle ensuite le budget de l'unité, plus bas quand ses
+ * compétences sont fortes, plus haut quand son type de dégâts est mal servi à son âge.
  * L'armure « shield » est celle des spectres : les lames et les balles passent mal, l'énergie passe très bien.
  */
 const L = (fr: string, en: string): LText => ({ fr, en });
@@ -395,7 +396,7 @@ const MODERN_AGE: UnitDef[] = [
     armorType: 'leather', tune: { hp: 0.8, dmg: 0.78 },
     weapon: { type: 'pierce', fx: 'bullet', range: 280, cooldown: 1.2, windup: 0.3, dmg: 0.75, projSpeed: 1000 },
     melee: { fx: 'fist' },
-    skills: [{ id: 'raise', name: L('Levée en masse', 'Mass Enlistment'), cd: 13, radius: 290, count: 3, unit: 'undead_risen', life: 15 }],
+    skills: [{ id: 'raise', name: L('Levée en masse', 'Mass Enlistment'), cd: 14, radius: 290, count: 3, unit: 'undead_risen', life: 13 }],
     technique: { id: 'warcry', name: L('Garde à vous !', 'Ten-Hut!'), cd: 12, radius: 250, dmg: 0.12, haste: 0.18, dur: 6 },
     look: {
       rig: 'biped', scale: 1.1,

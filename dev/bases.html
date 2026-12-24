@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <title>TaperTou, bases et défenses</title>
+    <style>
+      body { margin: 0; overflow: hidden; background: #1a1126; font: 600 14px/1.3 'Barlow Semi Condensed', sans-serif; }
+      #scene { position: absolute; inset: 0; }
+      #pupitre { position: absolute; left: 8px; top: 8px; display: flex; flex-wrap: wrap; gap: 4px; max-width: 760px; }
+      #pupitre button, #pupitre select { font: inherit; padding: 3px 8px; background: #fbfaf4; border: 0; cursor: pointer; }
+      #pupitre label { background: #fbfaf4; padding: 3px 8px; display: flex; gap: 6px; align-items: center; }
+      #note { position: absolute; right: 8px; top: 8px; background: #fbfaf4; padding: 3px 8px; }
+      body.nu #pupitre, body.nu #note { display: none; }
+    </style>
+  </head>
+  <body>
+    <div id="scene"></div>
+    <div id="pupitre"></div>
+    <div id="note"></div>
+    <script type="module" src="./bases.ts"></script>
+  </body>
+</html>

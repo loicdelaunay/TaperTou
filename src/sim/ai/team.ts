@@ -25,7 +25,9 @@ export function helpAllies(m: Mind): void {
     return;
   }
   if (!m.talent.generous || s.tick < (v.gift ?? 0)) return;
-  const chest = spare(m);
+  // Pour un ami, on retrouve même l'or oublié au fond du tiroir.
+  const hoard = v.drawer ?? 0;
+  const chest = spare(m) + hoard;
   let to: PlayerState | null = null;
   if (alarm && wealth(sc.home) < POOR && chest > m.gold * 5) to = sc.home;
   else if (chest > m.gold * RICH) for (const q of mates) if (wealth(q) < POOR * 2 && (!to || wealth(q) < wealth(to))) to = q;
@@ -33,5 +35,6 @@ export function helpAllies(m: Mind): void {
   const amount = Math.round((chest * 0.4) / 10) * 10;
   if (!act(m, { k: 'giveGold', to: to.id, amount })) return;
   v.gift = s.tick + GIFT_EVERY * TICK_RATE;
-  v.army = purse(m, 'army') - amount;
+  v.drawer = Math.max(0, hoard - amount);
+  v.army = purse(m, 'army') - Math.max(0, amount - hoard);
 }

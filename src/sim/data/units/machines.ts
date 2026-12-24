@@ -5,8 +5,9 @@ import { unit, type UnitSpec } from '../templates';
  * LES ROUAGES : lents, chers, très blindés, et ils explosent en mourant (trait de race).
  * Leur humour est celui d'un guichet : tout est conforme, tout est noté, rien n'est de leur faute.
  *
- * Lecture des fiches : `weapon.dmg` compense la cadence et les rafales, pour garder les dégâts par seconde
- * du gabarit ; `tune` règle ensuite le budget de l'unité, plus bas quand ses compétences sont fortes.
+ * Lecture des fiches : `weapon.dmg` compense la cadence, les rafales et le nombre de cibles touchées, pour rester
+ * près des dégâts par seconde du gabarit ; `tune` règle ensuite le budget de l'unité, plus bas quand ses
+ * compétences sont fortes, plus haut quand son type de dégâts est mal servi à son âge.
  */
 const L = (fr: string, en: string): LText => ({ fr, en });
 const machine = (s: Omit<UnitSpec, 'race'>): UnitDef => unit({ ...s, race: 'machines' });

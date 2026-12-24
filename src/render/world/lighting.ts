@@ -1,5 +1,6 @@
 import { Geometry, GlProgram, Mesh, Shader, type Texture, UniformGroup } from 'pixi.js';
 import type { Camera } from './camera';
+import { put } from './flat';
 import type { Hotspot } from './heat';
 import { discard, sheet } from './textures';
 
@@ -31,20 +32,22 @@ uniform vec4 uMood;
 uniform vec4 uGrain;
 void main() {
   vec2 n = vPos / uView.xy;
-  // Nappe au sol : une ellipse presque nette, plus claire au centre.
+  // Nappe au sol : une ellipse au bord presque net, plus claire au centre.
   vec2 e = (vPos - uSpot.xy) / uSpot.zw;
   float d = length(e);
-  float pool = (1.0 - smoothstep(0.93, 1.0, d)) * (0.75 + 0.25 * (1.0 - d));
-  // Faisceau : un cône tendu entre la lampe, au-dessus de la scène, et la nappe.
+  float pool = (1.0 - smoothstep(0.94, 1.0, d)) * (0.7 + 0.3 * (1.0 - d));
+  // Faisceau : un cône tendu entre la lampe et la nappe, qui se perd dans l'air en montant.
   float t = clamp((vPos.y - uBeam.y) / max(1.0, uSpot.y - uBeam.y), 0.0, 1.0);
-  float side = abs(vPos.x - mix(uBeam.x, uSpot.x, t)) / max(1.0, uSpot.z * (0.08 + 0.92 * t));
-  float beam = (1.0 - smoothstep(0.93, 1.0, side)) * step(vPos.y, uSpot.y) * (0.35 + 0.65 * t);
-  float lit = max(pool, beam * 0.8);
-  // Côtés et coins de la scène.
+  float side = abs(vPos.x - mix(uBeam.x, uSpot.x, t)) / max(1.0, uSpot.z * t);
+  float air = smoothstep(uBeam.z, 1.0, t);
+  float beam = (1.0 - smoothstep(0.35, 0.98, side)) * (1.0 - smoothstep(uSpot.y - uSpot.w * 0.6, uSpot.y + uSpot.w * 0.5, vPos.y)) * air * air;
+  // Autour du combat, la scène s'assombrit en douceur ; puis les côtés et les coins.
+  float away = smoothstep(0.8, 2.6, abs(e.x));
   float wings = smoothstep(0.5, 1.06, abs(n.x - 0.5) * 2.0);
   float corner = smoothstep(0.55, 1.25, length((n - vec2(0.5, 0.52)) * vec2(1.5, 1.7)));
-  float dark = uMood.x * wings + uMood.y * corner + uMood.z * uMood.w * (1.0 - lit);
-  vec3 glow = vec3(1.0, 0.86, 0.58) * (pool * uBeam.z + beam * uBeam.w) * uMood.w;
+  float dark = uMood.x * wings + uMood.y * corner + uMood.z * uMood.w * away;
+  dark = mix(dark, 1.0, uView.z);
+  vec3 glow = vec3(1.0, 0.84, 0.52) * (pool + beam * 0.75) * uBeam.w * uMood.w * (1.0 - uView.z);
   float g = (texture(uTexture, (vPos + uGrain.xy) * uGrain.z).r - 0.5) * uGrain.w;
   float alpha = clamp(dark + max(0.0, -g), 0.0, 1.0);
   finalColor = vec4(glow + vec3(max(0.0, g)) + vec3(0.102, 0.067, 0.149) * dark, alpha);
@@ -99,6 +102,10 @@ export class Lighting {
   private vx = 0;
   private spread = 420;
   private power = 0;
+  /** Noir dans la salle, 0..1 : lever et tomber de rideau. */
+  house = 0;
+  /** Force du projecteur, selon la clarté du sol de la carte. */
+  glow = 1;
 
   constructor() {
     this.grain = sheet(grainTile(TILE), { wrapU: 'repeat', wrapV: 'repeat', mipmaps: false });
@@ -122,7 +129,9 @@ export class Lighting {
   /** rest : où braquer le projecteur quand personne ne se bat. */
   update(dt: number, cam: Camera, fight: Hotspot | null, rest: number, resolution: number): void {
     const target = fight?.x ?? rest;
-    if (this.x === null) this.x = target;
+    // Caméra partie d'un coup à l'autre bout : la lumière rentre par le bord de l'image au lieu de retraverser le terrain.
+    const reach = cam.span * 0.8;
+    this.x = this.x === null ? target : Math.max(cam.x - reach, Math.min(cam.x + reach, this.x));
     // Un régisseur, pas un robot : il suit avec un temps de retard et arrive en douceur.
     const n = Math.max(1, Math.ceil(dt / 0.02));
     for (let i = 0; i < n; i++) {
@@ -136,12 +145,12 @@ export class Lighting {
     const { width: w, height: h, scale } = cam;
     const at = cam.toScreen(this.x, 62, 0);
     const rx = Math.max(this.spread * scale, 190 * cam.base);
-    this.view.set([w, h, 0, 0]);
-    this.spot.set([at.x, at.y, rx, Math.max(96 * scale, rx * 0.17)]);
+    put(this.view, w, h, this.house, 0);
+    put(this.spot, at.x, at.y, rx, Math.max(96 * scale, rx * 0.17));
     // La lampe est accrochée au-dessus du public, un peu décalée vers le centre de la salle.
-    this.beam.set([w / 2 + (at.x - w / 2) * 0.55, -h * 0.55, 0.1, 0.05]);
-    this.mood.set([0.2, 0.1, 0.09, this.power]);
-    this.grainMap.set([cam.x * scale, 0, resolution / TILE, 0.075]);
+    put(this.beam, w / 2 + (at.x - w / 2) * 0.55, -h * 0.55, 0.52, 0.13 * this.glow);
+    put(this.mood, 0.17, 0.1, 0.13, this.power);
+    put(this.grainMap, cam.x * scale, 0, resolution / TILE, 0.075);
   }
 
   destroy(): void {

@@ -1,3 +1,4 @@
+import type { RefObject } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 import { uiSound } from '../kit/index';
 
@@ -18,6 +19,18 @@ export function useBack(back: () => void): void {
   }, []);
 }
 export const goBack = (): void => layers.at(-1)?.current();
+
+/**
+ * Donne la main à un élément quand il apparaît. L'attribut HTML « autofocus » ne sert qu'une fois par page : dans une
+ * application, seul le tout premier écran en profiterait.
+ */
+export function useFocus<T extends HTMLElement>(on: boolean): RefObject<T | null> {
+  const ref = useRef<T>(null);
+  useEffect(() => {
+    if (on) ref.current?.focus({ preventScroll: true });
+  }, []);
+  return ref;
+}
 
 const FOCUSABLE = 'button:not(:disabled), a[href], input:not(:disabled), [tabindex="0"]';
 const DIRS: Record<string, readonly [number, number]> = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };

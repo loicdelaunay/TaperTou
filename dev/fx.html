@@ -3,8 +3,26 @@
   <head>
     <meta charset="UTF-8" />
     <title>TaperTou, champ de tir des effets</title>
+    <style>
+      body { display: grid; grid-template-columns: 250px 1fr; }
+      #menu { overflow-y: auto; padding: 10px; background: #1a1126; color: #fbfaf4; font: 500 14px/1.3 var(--texte); }
+      #menu h2 { margin: 12px 0 4px; font-size: 1rem; color: #ffcf33; }
+      #menu button { display: inline-block; margin: 2px; padding: 3px 8px; background: #2d2140; color: inherit; }
+      #menu button:hover, #menu button.on { background: #ffcf33; color: #1a1126; }
+      #menu label { display: block; margin: 4px 0; }
+      #menu select { background: #2d2140; color: inherit; }
+      #range { position: relative; overflow: hidden; background: #1a1126; }
+      #range canvas { display: block; }
+      #info { position: absolute; left: 8px; bottom: 8px; padding: 3px 7px; font: 13px/1.4 monospace; color: #fbfaf4; background: #1a1126cc; white-space: pre; }
+      #sheet { position: fixed; inset: 0; overflow: auto; background: #1a1126; z-index: 10; }
+      #sheet:empty { display: none; }
+      #sheet canvas { display: block; }
+    </style>
   </head>
   <body>
+    <div id="menu"></div>
+    <div id="range"><div id="info"></div></div>
+    <div id="sheet"></div>
     <script type="module" src="./fx.ts"></script>
   </body>
 </html>

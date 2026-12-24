@@ -4,20 +4,24 @@ import { type ReadonlySignal, computed, effect, signal } from '@preact/signals';
 import type { GameSession, SessionNotice } from '../../app/contracts';
 import { session as currentSession, settings } from '../../app/store';
 import type { AudioEngine, UiSound } from '../../audio/contracts';
-import type { BattleRenderer } from '../../render/contracts';
+import type { BattleRenderer, Pick } from '../../render/contracts';
 import {
-  PLAYER_COLORS, POWERS, check, getMission,
+  CHAMPIONS, PLAYER_COLORS, POWERS, check, getMission,
   type AgeId, type DenyReason, type LText, type PingKind, type PlayerCommand, type PlayerState, type SimEvent, type SimState,
 } from '../../sim/index';
-import { priceOf, whyNot } from './format';
+import { say, whyNot } from './format';
+import { wobble } from '../kit/index';
 import { type HintId, forget, learn, learned } from './advice';
 import { Billboard } from './billboard';
+import { BIG_FACE, faceOf } from './pictures';
 import { react } from './react';
 
 /** Tout ce que l'interface sait en plus de l'état du jeu : panneaux ouverts, annonces, visée. */
 
 /** Rafraîchissement régulier, en ms. Entre deux, seuls les événements importants réveillent l'interface. */
 const PULSE_MS = 100;
+/** Le rideau s'ouvre : les étiquettes entrent en scène quand la vue se dégage. */
+export const CURTAIN_MS = 1500;
 /** Crans d'usure : assez pour voir l'interface s'abîmer, assez peu pour ne la redessiner que rarement. */
 const WEAR_STEPS = 8;
 
@@ -99,10 +103,10 @@ export class HudModel {
   readonly docked = signal<Show | null>(null);
   readonly hold = signal<Hold | null>(null);
   readonly latency = signal(-1);
+  /** Ce que la souris montre sur la scène. */
+  readonly pointed = signal<Pick>(null);
   /** Roue des signaux ouverte à cet endroit de l'écran. */
   readonly wheel = signal<{ sx: number; sy: number; x: number } | null>(null);
-  /** Compte les évolutions : les étiquettes se retournent, réparées. */
-  readonly mended = signal(0);
 
   /** Temps d'interface en ms, arrêté pendant la pause : aucun avis n'expire sans avoir pu être lu. */
   now = 0;
@@ -112,6 +116,13 @@ export class HudModel {
   /** Suivi des événements, rangé ici pour que react.ts reste sans mémoire. */
   readonly memo = { hurt: 0, shookAt: -1e9, alertAt: -1e9, evolveReady: false, seenStars: new Set<number>(), speechQueue: [] as Speech[] };
 
+  /** Panneau sous celui qui est ouvert, et pause déjà en place avant d'ouvrir un menu. */
+  private above: Panel | null = null;
+  private wasPaused = false;
+  private gone = false;
+  private flipping = false;
+  /** Regarde à nouveau sous la souris : les troupes bougent même quand elle ne bouge pas. Branché par input.ts. */
+  probe: () => void = () => {};
   private serial = 1;
   private lastTick = -1;
   private lastMs = 0;
@@ -122,7 +133,7 @@ export class HudModel {
     readonly session: GameSession, readonly view: BattleRenderer, readonly audio: AudioEngine, readonly quit: () => void,
     private readonly onSession: ((next: GameSession) => void) | undefined,
   ) {
-    this.follow.value = Math.max(0, session.me);
+    this.followSomeone();
     this.readWear();
   }
 
@@ -146,6 +157,12 @@ export class HudModel {
   get side(): 0 | 1 {
     return (this.state.players[this.me] ?? this.player).team;
   }
+  /** Éliminé ou spectateur : on suit d'office un allié encore debout, à défaut n'importe qui. */
+  followSomeone(): void {
+    const { players } = this.state;
+    const own = players[this.me];
+    this.follow.value = (own?.alive ? own : (players.find((p) => p.alive && p.team === (own?.team ?? 0)) ?? players.find((p) => p.alive)))?.id ?? 0;
+  }
   color(player: number): string {
     return PLAYER_COLORS[this.state.players[player]?.color ?? 0] ?? PLAYER_COLORS[0];
   }
@@ -162,14 +179,23 @@ export class HudModel {
     ];
     this.lastMs = performance.now();
     const timer = setInterval(() => this.pulse(), PULSE_MS);
-    if (this.state.tick < 40 && this.state.winner === null) {
-      const { campaign } = this.state;
-      this.billboard.push({ item: campaign ? { k: 'mission', title: missionTitle(campaign.missionId) } : { k: 'versus' }, key: 'opening', prio: 100, patience: 6000 }, this.now);
-    }
+    if (this.state.tick < 60 && this.state.winner === null) void this.opening();
     return () => {
+      this.gone = true;
       for (const stop of stops) stop();
       clearInterval(timer);
     };
+  }
+
+  /** Affiche d'ouverture. Elle attend les portraits des vedettes, mais pas indéfiniment. */
+  private async opening(): Promise<void> {
+    const { campaign, survival, players } = this.state;
+    const stars = players.map((p) => faceOf(this.view, CHAMPIONS[p.race].id, this.color(p.id), BIG_FACE));
+    if (survival) return; // la première vague fait sa propre annonce
+    const pause = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
+    await Promise.all([pause(CURTAIN_MS + 500), Promise.race([Promise.all(stars), pause(3000)])]);
+    if (this.gone) return;
+    this.billboard.push({ item: campaign ? { k: 'mission', title: getMission(campaign.missionId).title } : { k: 'versus' }, key: 'opening', prio: 100, patience: 6000 }, this.now);
   }
 
   private onTick(state: SimState, events: readonly SimEvent[]): void {
@@ -187,7 +213,10 @@ export class HudModel {
     const ms = performance.now();
     const dt = Math.min(500, ms - this.lastMs);
     this.lastMs = ms;
-    if (this.state.tick !== this.lastTick) this.refresh();
+    if (this.state.tick !== this.lastTick) {
+      this.refresh();
+      this.probe();
+    }
     if (this.refusal.value && ms > this.refusalUntil) this.refusal.value = null;
     if (this.session.paused) return;
     this.now += dt;
@@ -210,6 +239,7 @@ export class HudModel {
   }
 
   private readWear(): void {
+    if (this.flipping) return;
     const p = this.state.players[this.me];
     const lost = p && p.alive ? 1 - p.base.hp / p.base.maxHp : 0;
     this.wear.value = Math.round(Math.min(1, Math.max(0, lost * 1.12 - 0.04)) * WEAR_STEPS) / WEAR_STEPS;
@@ -289,10 +319,6 @@ export class HudModel {
     this.refusalUntil = performance.now() + 1700;
   }
 
-  canAfford(cmd: PlayerCommand): boolean {
-    return this.player.gold >= priceOf(this.player, cmd);
-  }
-
   note(n: NoteInput): void {
     const { ttl = 5500, ...rest } = n;
     const list = this.notes.value.filter((x) => x.key !== n.key);
@@ -331,6 +357,19 @@ export class HudModel {
   }
   goTo(x: number): void {
     this.view.camera.moveTo(x);
+  }
+  /** Va là où ça se bat. Le moteur de rendu connaît déjà ce point, il y braque son projecteur. */
+  goToFight(): void {
+    const x = this.view.hotspot ?? null;
+    if (x === null) this.refuse(say('hud.no.fight'));
+    else this.goTo(x);
+  }
+  /** Spectateur : suivre ce joueur, et aller voir sa base. */
+  watch(id: number): void {
+    const p = this.state.players[id];
+    if (!p || p.base.portal) return;
+    this.follow.value = id;
+    this.goTo(this.homeX(id));
   }
   sees(x: number): boolean {
     const c = this.view.camera;
@@ -372,7 +411,10 @@ export class HudModel {
   /* ───────────────────────── Panneaux ───────────────────────── */
 
   open(panel: Panel): void {
-    if (this.panel.value === panel) return this.close();
+    const before = this.panel.value;
+    if (before === panel) return this.close();
+    if (before === null || before === 'tech') this.wasPaused = this.session.paused;
+    this.above = before === 'menu' ? 'menu' : null;
     this.stopAim();
     this.socket.value = null;
     this.audio.ui(panel === 'tech' ? 'page' : 'open');
@@ -385,9 +427,17 @@ export class HudModel {
     if (!this.panel.value) return;
     const wasMenu = this.panel.value !== 'tech';
     this.panel.value = null;
+    this.above = null;
     this.audio.ui('close');
-    if (wasMenu) this.session.setPaused(false);
+    if (wasMenu) this.session.setPaused(this.wasPaused);
     this.refresh();
+  }
+  /** Remonte d'un cran : l'aide ou les options ouvertes depuis la pause y ramènent. */
+  back(): void {
+    if (!this.above) return this.close();
+    this.panel.value = this.above;
+    this.above = null;
+    this.audio.ui('back');
   }
 
   /** L'hôte a disparu : même partie, poursuivie ici. */
@@ -405,7 +455,29 @@ export class HudModel {
     forget();
   }
 
-  /* ───────────────────────── Secousses ───────────────────────── */
+  /* ───────────────────────── Secousses et réparations ───────────────────────── */
+
+  /** Nouvel âge : toutes les étiquettes se retournent d'un coup, et reviennent recollées. */
+  mend(): void {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    this.flipping = true;
+    for (const e of this.shaken) {
+      e.animate(
+        [
+          { transform: 'perspective(700px) rotateX(0deg)', easing: 'ease-in' },
+          { transform: 'perspective(700px) rotateX(90deg)', offset: 0.42, easing: 'ease-out' },
+          { transform: 'perspective(700px) rotateX(-14deg)', offset: 0.78 },
+          { transform: 'perspective(700px) rotateX(0deg)' },
+        ],
+        { duration: 620 },
+      );
+    }
+    // Le papier est changé pendant que les étiquettes sont vues par la tranche.
+    setTimeout(() => {
+      this.flipping = false;
+      this.readWear();
+    }, 260);
+  }
 
   /** La base encaisse : la rangée d'étiquettes sursaute, et l'une d'elles prend le coup de plein fouet. */
   jolt(share: number): void {
@@ -445,7 +517,6 @@ const LESSON: Partial<Record<PlayerCommand['k'], HintId>> = {
 /** Une affiche qui se lit en un clin d'œil ne reste pas ensuite sur le côté. */
 const worthReading = (s: Show): boolean => s.k === 'star' || s.k === 'wave';
 
-const missionTitle = (id: string): LText => getMission(id).title;
 
 /* ───────────────────────── Accès depuis les composants ───────────────────────── */
 
@@ -479,15 +550,27 @@ export function useFill<E extends HTMLElement | SVGElement>(read: (h: HudModel) 
   return ref;
 }
 
-/** Inscrit l'élément parmi ceux qui sursautent quand la base est touchée. */
+/** Usure à partir de laquelle les étiquettes ne tiennent plus droit. */
+const LOOSE = 0.6;
+
+/** Inscrit l'élément parmi ceux qui sursautent quand la base est touchée, et qui penchent quand elle va très mal. */
 export function useShaken<E extends HTMLElement>(): { current: E | null } {
   const hud = useHud();
   const ref = useRef<E>(null);
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
+    const lean = wobble(hud.shaken.size + 3, 5);
     hud.shaken.add(el);
-    return () => void hud.shaken.delete(el);
+    const stop = effect(() => {
+      const loose = Math.max(0, (hud.wear.value - LOOSE) / (1 - LOOSE));
+      // Une longue étiquette penche moins qu'une petite, sinon ses bouts sortiraient de l'écran.
+      el.style.rotate = loose > 0 ? `${(lean * loose * Math.min(3, (330 * hud.unit.value) / Math.max(1, el.offsetWidth))).toFixed(2)}deg` : '';
+    });
+    return () => {
+      stop();
+      hud.shaken.delete(el);
+    };
   }, [hud]);
   return ref;
 }

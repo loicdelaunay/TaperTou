@@ -3,7 +3,7 @@ import { QUEUE_MAX, TICK_RATE } from '../constants';
 import { SHOP_ROLES } from '../data/index';
 import { powi, shopUnit, trainTicks, unitCost } from '../queries';
 import { rand, randRange } from '../rng';
-import { buy, foesOf, forgets, hunch, type Mind, purse, spare } from './mind';
+import { buy, foesOf, forgets, hunch, type Mind, purse, spare, timeLeft } from './mind';
 import { worthAgainst } from './scout';
 import { type Fighter, recruit } from './value';
 
@@ -30,6 +30,9 @@ const lean = (base: number, k: number): number => {
   return powi(base, whole) * (1 + (k - whole) * (base - 1));
 };
 
+/** Troupe chouchoute, tirée au sort en début de partie : deux duels contre la même IA ne se ressemblent pas. */
+export const PETS: readonly ShopRole[] = ['melee', 'ranged', 'heavy', 'fast', 'special'];
+
 /** Note chaque troupe achetable. `storm` : l'ennemi est déjà à la porte. */
 function appraise(m: Mind, storm: boolean): Option[] {
   const { p, sc } = m;
@@ -55,50 +58,32 @@ function appraise(m: Mind, storm: boolean): Option[] {
     if (storm && trainTicks(p, role) / TICK_RATE > sc.holdout * 0.6) worth *= 0.3;
     // Plus l'IA est fine, plus elle tranche en faveur des bons contres.
     const thrift = 1 + m.talent.cheap * (m.gold / cost - 1);
-    const want = lean((2 * worth) / (1 + worth), m.talent.counter) * thrift * (m.temper.taste[role] ?? 1) * hunch(m);
+    const pet = PETS[m.v.pet!] === role ? 1.5 : 1;
+    const want = lean((2 * worth) / (1 + worth), m.talent.counter) * thrift * pet * (m.temper.taste[role] ?? 1) * hunch(m);
     list.push({ role, f, cost, pop: def.pop, worth, want: Math.max(0.001, want) });
   }
   return list;
 }
 
-/**
- * calm : rien de grave · brace : une armée plus forte arrive, mais la réponse est à portée de bourse
- * siege : elle ne l'est pas, on vit derrière les murs en attendant · last : la base tombe
- */
-export type Stance = 'calm' | 'brace' | 'siege' | 'last';
+/** calm : rien de grave · siege : l'ennemi est plus fort que ce qu'on a debout · last : la base tombe. */
+export type Stance = 'calm' | 'siege' | 'last';
 export interface Outlook {
   stance: Stance;
   options: Option[];
-  /** Or à réunir pour renverser la situation devant la base. */
-  price: number;
 }
 
 /** En dessous de ce délai (secondes), la base va tomber : on lâche tout ce qu'on a. */
 const LAST_STAND = 14;
 
-/** Menace et prix d'une réponse qui gagne. Calculé au plus une fois par réflexion. */
+/** Gravité de la situation et troupes conseillées. Calculé au plus une fois par réflexion. */
 export const outlook = (m: Mind): Outlook => (m.view ??= lookAhead(m));
 
 function lookAhead(m: Mind): Outlook {
-  const { sc, talent } = m;
-  const near = sc.danger > talent.alarm;
+  const { sc } = m;
+  const near = sc.danger > m.talent.alarm;
   const options = appraise(m, near);
-  let sum = 0;
-  let mean = 0;
-  for (const o of options) {
-    sum += o.want;
-    mean += o.want * o.worth;
-  }
-  mean = Math.max(0.2, mean / Math.max(1e-6, sum));
-  let queued = 0;
-  for (const q of m.p.queue) queued += q.paid * mean;
-  const need = (near ? sc.threat * 1.2 - sc.guard : sc.enemy * 1.1 - Math.max(sc.ally, sc.guard)) - queued;
-  const price = Math.max(0, need / mean);
-  if (near && sc.holdout < LAST_STAND) return { stance: 'last', options, price };
-  // Les étourdis ne voient venir l'orage que lorsqu'il tonne.
-  if (price < m.gold * 2 || (!near && talent.composure < 0.6)) return { stance: 'calm', options, price };
-  const wait = (price - spare(m)) / m.income;
-  return { stance: wait < Math.min(50, sc.holdout * 0.8) ? 'brace' : 'siege', options, price };
+  if (near && sc.holdout < LAST_STAND) return { stance: 'last', options };
+  return { stance: near || sc.enemy > Math.max(sc.ally, sc.guard) + m.gold * 2 ? 'siege' : 'calm', options };
 }
 
 /** Compose une vague : à chaque pas, le rôle le plus en retard sur la part qu'il mérite. */
@@ -154,23 +139,24 @@ const marchOrder = (o: Option): number => o.f.prof.def.speed + (isBack(o.role) ?
 export function nextGoal(m: Mind): void {
   const { p, v, talent, temper } = m;
   const first = !v.waves;
-  let units = temper.wave * talent.wave * (first ? 0.75 : 1 + 0.06 * p.age) * (v.mood ?? 1) * randRange(m.s, 0.85, 1.2);
+  let units = temper.wave * talent.wave * (first ? 0.5 + 0.25 * temper.opening : 1 + 0.06 * p.age) * (v.mood ?? 1) * randRange(m.s, 0.85, 1.2);
+  v.usual = Math.round(Math.max(2, units) * 10) / 10;
   const options = appraise(m, false);
-  let usual = 0.05;
-  for (const o of options) if (!isBig(o.role)) usual = Math.max(usual, o.worth);
+  let common = 0.05;
+  for (const o of options) if (!isBig(o.role)) common = Math.max(common, o.worth);
   for (const role of ['champion', 'giant'] as const) {
     const o = options.find((q) => q.role === role);
     if (!o || (role === 'giant' && rand(m.s) > temper.giant)) continue;
-    const better = Math.min(2, Math.max(0.6, o.worth / usual));
+    const better = Math.min(2, Math.max(0.6, o.worth / common));
     const within = (Math.max(0, purse(m, 'army')) + m.income * 0.6 * talent.saving * better) / m.gold;
     const cost = o.cost / m.gold + 2;
     if (cost > within) continue;
     units = Math.max(units, cost);
     break;
   }
-  v.goal = Math.round(Math.max(2, units) * 10) / 10;
+  v.goal = Math.max(v.usual, Math.round(units * 10) / 10);
 }
-export const goalGold = (m: Mind): number => (m.v.goal ?? 3) * m.gold;
+export const goalGold = (m: Mind): number => m.v.goal! * m.gold;
 
 function train(m: Mind, role: ShopRole, priority = false): boolean {
   const cost = unitCost(m.p, role);
@@ -188,29 +174,27 @@ export function leadArmy(m: Mind): void {
     return;
   }
   if (sc.popFree < 1 || p.queue.length > QUEUE_MAX - 3) return;
-  if (sc.danger > talent.alarm) {
-    // Des renforts achetés un par un meurent un par un et enrichissent l'ennemi : tant que les murs tiennent,
-    // une bonne IA réunit d'abord de quoi renverser la situation.
-    const view = outlook(m);
-    const last = view.stance === 'last';
-    const chest = last ? p.gold - (m.v.drawer ?? 0) : spare(m);
-    if (view.price > 0 && (last || chest >= view.price * talent.composure)) {
-      launch(m, compose(m, view.options, chest, sc.popFree, QUEUE_MAX - p.queue.length));
-    }
+  const near = sc.danger > talent.alarm;
+  if (near && outlook(m).stance === 'last') {
+    launch(m, compose(m, outlook(m).options, p.gold - (m.v.drawer ?? 0), sc.popFree, QUEUE_MAX - p.queue.length));
     return;
   }
-  // Une armée qui gagne se nourrit par petits groupes ; un terrain vide se remplit sans attendre des heures.
-  const ahead = sc.ally > sc.enemy * 1.25 && sc.allies >= 3;
+  if (near && talent.composure < 1) {
+    // Les nerveux envoient ce qu'ils ont dès qu'ils l'ont : leurs renforts meurent un par un et enrichissent l'ennemi.
+    const enough = Math.max(m.gold, goalGold(m) * talent.composure);
+    if (spare(m) - Math.max(0, purse(m, 'def')) >= enough) launch(m, compose(m, outlook(m).options, enough * 1.35, sc.popFree, QUEUE_MAX - p.queue.length));
+    return;
+  }
   const rest = (m.s.tick - (m.v.waveAt ?? 0)) / TICK_RATE;
-  if (ahead && sc.lead > 0.6 && rest < talent.mercy) return;
-  const bored = rest / talent.boredom;
-  const goal = goalGold(m) * Math.max(0.5, Math.min(ahead ? talent.feed : 1, 1.35 - 0.5 * bored));
+  if (rest < talent.mercy && sc.lead > 0.6 && sc.allies >= 3 && sc.ally > sc.enemy * 1.25) return;
+  // Assez attendu le champion ou le géant : une vague ordinaire fera l'affaire.
+  const goal = (rest > talent.boredom ? m.v.usual! : m.v.goal!) * m.gold;
   if (purse(m, 'army') < goal * 0.75 || spare(m) < goal || forgets(m)) return;
   const budget = Math.min(spare(m), Math.max(goal * 1.35, purse(m, 'army')));
   const wave = compose(m, outlook(m).options, budget, sc.popFree, QUEUE_MAX + 2);
   // Trop faible pour sortir : on garde l'or au chaud, il servira devant nos tourelles.
   const strength = sc.ally + wave.reduce((n, o) => n + o.cost * o.worth, 0);
-  if (sc.target && strength < sc.enemy * m.temper.nerve && spare(m) < goalGold(m) * 2) return;
+  if (sc.target && !near && timeLeft(m) > 0 && strength < sc.enemy * m.temper.nerve && spare(m) < goalGold(m) * 2) return;
   launch(m, wave);
 }
 

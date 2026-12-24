@@ -10,7 +10,9 @@ export class Updater {
   private readonly auto: () => AppUpdater;
 
   /** `load` n'est appelé que dans le jeu installé : electron-updater suppose qu'il l'est. */
-  constructor(private readonly packaged: boolean, load: () => AppUpdater, private readonly checkMs = CHECK_MS) {
+  constructor(
+    private readonly packaged: boolean, load: () => AppUpdater, private readonly checkMs = CHECK_MS, private readonly platform: string = process.platform,
+  ) {
     let auto: AppUpdater | null = null;
     this.auto = () => {
       if (auto) return auto;
@@ -31,7 +33,11 @@ export class Updater {
       const found = await Promise.race([this.auto().checkForUpdates(), late]);
       if (!found?.isUpdateAvailable) return null;
       const { version, releaseNotes, files } = found.updateInfo;
-      return { version, notes: plainNotes(releaseNotes), size: Math.round((files[0]?.size ?? 0) / 1e5) / 10 };
+      return {
+        version, notes: plainNotes(releaseNotes), size: Math.round((files[0]?.size ?? 0) / 1e5) / 10,
+        // macOS refuse qu'une application non certifiée se remplace elle-même.
+        ...(this.platform === 'darwin' ? { manual: true } : {}),
+      };
     } catch {
       return null;
     } finally {

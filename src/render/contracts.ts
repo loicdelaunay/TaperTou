@@ -1,5 +1,5 @@
 import type { Container } from 'pixi.js';
-import type { DamageType, MatchConfig, SimEvent, SimState, Team, Unit, UnitDef, WeaponFx } from '../sim/types';
+import type { DamageType, EffectKind, MatchConfig, SimEvent, SimState, Team, Unit, UnitDef, WeaponFx } from '../sim/types';
 import type { Settings } from '../app/contracts';
 
 /**
@@ -25,6 +25,11 @@ export interface UnitView {
   readonly shadow?: Container;
   /** Hauteur visible, pour placer barre de vie, étoiles et chiffres. */
   readonly height: number;
+  /**
+   * États que la vue montre elle-même sur la figure ('shield' = bulle du bouclier) : la couche d'effets ne les habille pas
+   * une deuxième fois. Les autres (flammes, filet, cible...) lui reviennent.
+   */
+  readonly wears?: ReadonlySet<EffectKind | 'shield'>;
   /** Après chaque tick : l'unité a changé d'action, d'orientation, d'effets... */
   sync(u: Unit): void;
   /** À chaque image. dt en secondes ; speed = vitesse réelle de déplacement à l'écran (px-monde/s), pour caler la marche. */
@@ -53,6 +58,11 @@ export interface FxLayer {
   /** Derrière les unités (décalcomanies, cercles au sol) et devant (étincelles, texte). */
   readonly back: Container;
   readonly front: Container;
+  /**
+   * Chiffres, mots et pancartes, dans le repère du monde : à afficher par-dessus les barres de vie, qui les rayeraient.
+   * Tant que l'hôte ne leur donne pas de parent, ils restent dans front.
+   */
+  readonly signs?: Container;
   /** Tenue quand les planches d'effets et les polices sont prêtes ; à attendre pendant le chargement. Avant, rien ne s'affiche. */
   readonly ready?: Promise<void>;
   onEvents(state: SimState, events: readonly SimEvent[], view: FxHost): void;
@@ -170,9 +180,15 @@ export interface BattleRenderer {
   resize(): void;
   destroy(): void;
   readonly units: UnitViewFactory;
-  /** Rideau : ouvert par défaut. Tenues quand le mouvement est fini. closeCurtain(true) le ferme d'un coup (avant le lever). */
+  /**
+   * Rideau. Il est fermé pendant load() ; openCurtain(), appelé avant la première image, le lève, sinon il s'efface.
+   * closeCurtain() le fait tomber avec un écriteau « FIN », closeCurtain(true) le ferme d'un coup. Les promesses sont tenues
+   * quand le mouvement est fini.
+   */
   openCurtain?(): Promise<void>;
   closeCurtain?(instant?: boolean): Promise<void>;
   /** Abscisse du combat principal, null quand tout est calme (touche « aller au combat »). */
   readonly hotspot?: number | null;
+  /** Partie déjà commencée (reconnexion) : après load(), attend les images de tout ce qui est en jeu. Immédiat sinon. */
+  prepare?(state: SimState): Promise<void>;
 }

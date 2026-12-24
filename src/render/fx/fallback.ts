@@ -140,45 +140,59 @@ const gear = (R: number): Path2D => {
   return poly(pts);
 };
 const BONE = 'M-15 -3C-21 -10 -26 -2 -21 0C-26 2 -21 10 -15 3L15 3C21 10 26 2 21 0C26 -2 21 -10 15 -3Z';
-const board = (g: Pen, seed: number, c: string): void => cut(g, chip(seed, 17), c, { margin: 1.4 });
+/** Dans l'ordre de la planche livrée, qui n'est pas tout à fait celui de sa description. */
 const debris: Piece[] = [
-  piece(40, 32, (g) => board(g, 3, KRAFT)),
-  piece(40, 32, (g) => board(g, 9, '#a87a48')),
-  piece(40, 32, (g) => board(g, 17, '#c99a63')),
-  piece(46, 12, (g) => cut(g, poly([[-22, -3], [12, -5], [22, 0], [8, 4], [-20, 3]]), '#a06a3a')),
-  piece(46, 12, (g) => cut(g, poly([[-22, 0], [-6, -4], [21, -3], [12, 4], [-18, 4]]), '#8a5a30')),
-  piece(26, 30, (g) => {
-    cut(g, poly([[-2, 0], [2, 0], [5, 14], [0, 5], [-5, 14]]), '#b98a2c');
-    cut(g, disc(8, 0, -5), '#e2b13c', { lift: 1 });
+  piece(42, 42, (g) => (cut(g, chip(3, 20), KRAFT, { margin: 1.4 }), cut(g, chip(9, 12), '#c99a63', { lift: 1 }))),
+  piece(46, 34, (g) => {
+    at(g, 0, 0, 0.5, () => cut(g, poly([[-22, -4], [12, -5], [22, 0], [8, 5], [-20, 4]]), '#8a5a30'));
+    at(g, 0, 0, -0.5, () => cut(g, poly([[-22, 0], [-6, -5], [21, -3], [12, 5], [-18, 4]]), '#b07a45', { lift: 1 }));
   }),
-  piece(36, 36, (g) => (cut(g, gear(17), '#8f98a6'), cut(g, disc(6), '#4a4f5c', { lift: 1 }))),
-  piece(32, 32, (g) => (cut(g, gear(15), '#c98a3a'), cut(g, disc(5), '#6d4617', { lift: 1 }))),
-  piece(40, 18, (g) => {
-    cut(g, strip(30, 7, 5, -12), STEEL);
-    cut(g, poly([[-19, -5], [-14, -8], [-9, -5], [-9, 5], [-14, 8], [-19, 5]]), '#8f98a6', { lift: 1 });
+  piece(26, 34, (g) => {
+    cut(g, poly([[-2, 0], [2, 0], [6, 16], [0, 6], [-6, 16]]), '#b98a2c');
+    cut(g, disc(10, 0, -5, 0.7), '#e2b13c', { lift: 1 });
   }),
-  piece(28, 28, (g) => (cut(g, poly([[-12, 0], [-6, -11], [6, -11], [12, 0], [6, 11], [-6, 11]]), '#8f98a6'), cut(g, disc(5), '#4a4f5c', { lift: 1 }))),
-  piece(46, 20, (g) => at(g, 0, 0, 0, () => (g.scale(0.88, 0.88), cut(g, drawn(BONE), '#efe6d2', { margin: 1 })))),
-  piece(20, 26, (g) => cut(g, drawn('M-8 -10C-2 -13 2 -13 8 -10C10 -2 5 0 4 11C1 11 1 3 0 3C-1 3 -1 11 -4 11C-5 0 -10 -2 -8 -10Z'), WHITE, { margin: 1 })),
-  piece(40, 36, (g) => cut(g, drawn('M-10 -16L4 -16L4 2C12 4 18 6 18 14L-10 14Z'), '#6b4326', { margin: 1.4 })),
-  piece(42, 30, (g) => {
-    cut(g, drawn('M-17 8C-17 -18 17 -18 17 8Z'), '#7f8896', { margin: 1.4 });
-    cut(g, strip(40, 6, 4, -20, 6), '#596170', { lift: 1 });
+  piece(42, 42, (g) => (cut(g, gear(20), '#c98a3a'), cut(g, disc(7), '#6d4617', { lift: 1 }))),
+  piece(40, 40, (g) => at(g, 0, 0, -0.9, () => {
+    cut(g, strip(30, 9, 5, -14), '#8f98a6');
+    cut(g, poly([[8, -9], [16, -9], [16, 9], [8, 9]]), '#a8683f', { lift: 1 });
+  })),
+  piece(44, 44, (g) => at(g, 0, 0, -0.8, () => (g.scale(0.92, 1.1), cut(g, drawn(BONE), '#efe6d2', { margin: 1 })))),
+  piece(26, 38, (g) => (g.scale(1.5, 1.5), cut(g, drawn('M-8 -10C-2 -13 2 -13 8 -10C10 -2 5 0 4 11C1 11 1 3 0 3C-1 3 -1 11 -4 11C-5 0 -10 -2 -8 -10Z'), WHITE, { margin: 1 }))),
+  piece(42, 38, (g) => cut(g, drawn('M-14 -17L2 -17L4 1C12 3 19 6 19 15L-15 15Z'), '#6b4326', { margin: 1.4 })),
+  piece(44, 34, (g) => {
+    cut(g, drawn('M-19 9C-19 -19 19 -19 19 9Z'), '#7f8896', { margin: 1.4 });
+    cut(g, strip(42, 6, 4, -21, 7), '#596170', { lift: 1 });
   }),
-  piece(24, 40, (g) => {
-    g.lineWidth = 3.4;
+  piece(26, 42, (g) => {
+    g.lineWidth = 3.6;
     g.strokeStyle = STEEL;
-    g.stroke(drawn('M-7 -17L7 -13L-7 -8L7 -3L-7 2L7 7L-7 12L7 16'));
+    g.stroke(drawn('M-9 -18L9 -13L-9 -8L9 -3L-9 2L9 7L-9 12L9 17'));
   }),
-  piece(30, 26, (g) => cut(g, rough(13, 7, 5, 0.85), STONE)),
-  piece(24, 22, (g) => cut(g, rough(10, 6, 25, 0.85), '#7f8188')),
-  piece(36, 18, (g) => cut(g, drawn('M-16 -4L-12 -7L-10 -2L6 -1C10 0 12 4 15 7L12 8C9 5 7 3 4 3L-11 2L-13 6L-16 4Z'), '#7d8794')),
-  piece(44, 18, (g) => {
-    cut(g, drawn('M-20 2C-8 -9 12 -8 21 -2C10 6 -6 8 -14 4L-20 7Z'), CREAM);
-    g.strokeStyle = 'rgba(26,17,38,0.3)';
-    g.stroke(drawn('M-18 4C-4 0 8 -2 19 -2'));
-  }),
-  piece(30, 30, (g) => (cut(g, rough(13, 9, 8), CREAM), cut(g, rough(7, 6, 19), '#dcd6cc', { lift: 1 }))),
+  piece(42, 36, (g) => (cut(g, rough(20, 8, 5, 0.86), '#7f8188'), cut(g, rough(12, 6, 25, 0.8), STONE, { lift: 1 }))),
+  piece(42, 40, (g) => at(g, 0, 0, -0.7, () => cut(g, drawn('M-20 -3L-4 -4L4 -1L14 -3L14 -9L20 -8L20 9L14 9L14 3L4 5L-4 2Z'), '#8d6a55'))),
+  piece(42, 42, (g) => at(g, 0, 0, -0.8, () => (cut(g, drawn('M-22 1C-10 -11 12 -10 23 0C12 10 -8 9 -14 5L-22 4Z'), CREAM), cut(g, drawn('M10 -7C16 -6 20 -3 23 0C18 5 14 6 9 7Z'), '#33476b', { lift: 0.8 })))),
+  piece(40, 40, (g) => (cut(g, rough(19, 11, 8), CREAM), cut(g, rough(12, 7, 19), '#dcd6cc', { lift: 1 }), cut(g, rough(6, 5, 23), WHITE, { lift: 1 }))),
+  piece(46, 40, (g) => at(g, 0, 0, -0.7, () => {
+    for (let i = 0; i < 4; i++) cut(g, poly([[-9 + i * 6, -9 + i], [-6 + i * 6, -9 + i], [-4 + i * 6, 9 - i], [-7 + i * 6, 9 - i]]), CREAM);
+    cut(g, strip(32, 3.4, 3, -16), CREAM);
+    cut(g, poly([[10, -8], [23, 0], [10, 8]]), CREAM);
+    cut(g, poly([[-14, 0], [-23, -8], [-20, 0], [-23, 8]]), CREAM);
+  })),
+  piece(40, 40, (g) => at(g, 0, 0, -0.8, () => {
+    cut(g, strip(26, 4.6, 3, -18), '#b98a2c');
+    cut(g, drawn('M4 0A9 9 0 1 1 22 0A9 9 0 1 1 4 0Z'), '#b98a2c');
+    cut(g, disc(4.4, 13), '#5a3f10', { lift: 0.6 });
+    cut(g, poly([[-18, 1], [-10, 1], [-10, 8], [-13, 5], [-18, 8]]), '#b98a2c');
+  })),
+  piece(40, 40, (g) => (cut(g, gear(19), '#a3a9b3'), cut(g, disc(10), '#5b616c', { lift: 1 }))),
+  piece(46, 46, (g) => at(g, 0, 0, -0.75, () => {
+    cut(g, strip(18, 3, 3, -24, 0), '#a06a3a');
+    cut(g, strip(18, 3, 5, 2, -4), '#a06a3a');
+    cut(g, poly([[18, -8], [28, -2], [18, 4]]), STEEL);
+    cut(g, poly([[-26, -5], [-16, 0], [-26, 7], [-23, 1]]), RED);
+  })),
+  piece(36, 42, (g) => (cut(g, poly([[-14, -8], [12, -8], [12, 19], [-14, 19]]), '#a3a9b3', { margin: 1 }), cut(g, disc(9, 8, -13, 0.7), STEEL, { lift: 1 }))),
+  piece(42, 42, (g) => (cut(g, chip(41, 20), '#b0574a', { margin: 1 }), cut(g, chip(47, 11), '#c98a5a', { lift: 1 }))),
 ];
 
 const slash: Piece[] = Array.from({ length: 8 }, (_, i) => {
@@ -391,10 +405,10 @@ const props: Piece[] = [
   piece(170, 260, (g) => {
     g.strokeStyle = 'rgba(26,17,38,0.8)';
     g.lineWidth = 2;
-    for (const x of [-72, -26, 26, 72]) g.stroke(drawn(`M${x} -46L${Math.sign(x) * 26} 52`));
+    for (const x of [-72, -26, 26, 72]) g.stroke(drawn(`M${x} -46L${Math.sign(x) * 34} 40`));
     cut(g, drawn('M-82 -44C-78 -146 78 -146 82 -44C70 -58 52 -58 42 -44C32 -58 10 -58 0 -44C-10 -58 -32 -58 -42 -44C-52 -58 -70 -58 -82 -44Z'), CREAM);
     cut(g, drawn('M-42 -44C-38 -124 -14 -126 0 -126C14 -126 38 -124 42 -44C32 -58 10 -58 0 -44C-10 -58 -32 -58 -42 -44Z'), RED, { lift: 2 });
-    at(g, 0, 86, 0, () => (cut(g, poly([[-37, -34], [37, -35], [38, 36], [-37, 36]]), KRAFT, { margin: 3 }), cut(g, strip(68, 14, 3, -34, -8), '#a87a48', { lift: 1 })));
+    at(g, 0, 81, 0, () => (cut(g, poly([[-46, -43], [46, -44], [47, 43], [-46, 43]]), KRAFT, { margin: 3 }), cut(g, strip(86, 17, 3, -43, -9), '#a87a48', { lift: 1 })));
   }),
   piece(260, 130, (g) => {
     cut(g, drawn('M-116 -6L-124 -52L-96 -50L-70 -16Z'), GREEN, { margin: 3 });

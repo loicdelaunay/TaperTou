@@ -12,56 +12,33 @@
  * tick      avance rapide sans image jusqu'à ce tick (20 par seconde) avant d'afficher
  * x, zoom   caméra ; x = « fight » suit le combat principal
  * crowd     remplit le champ de bataille jusqu'à ce nombre de troupes (mesure de performance)
- * bars      always, hurt, never · quality low, medium, high · gore 0 à 2
+ * bars      always, hurt, never · quality low, medium, high · gore 0 à 2 · shake 0 à 1 · lang fr, en
  * me        joueur local, -1 = spectateur (défaut)
  * play      1 = joue en temps réel (molette, glisser, flèches) ; sinon tout est figé et l'on avance par __dev
+ * curtain   1 = commence par le lever de rideau
  * zones     1 = montre la place de l'interface
+ * missing   préfixes d'images à faire disparaître, pour voir les dessins de secours : missing=map_,icons
  *
  * Capture : node tools/shot.mjs "/dev/scene.html?tick=4000&x=fight" sortie.png 1920 1080 200 "__dev.advance(1500)"
  * __dev.advance(ms, { every }) attend le chargement, joue ms millisecondes à pas fixe et ne dessine que la dernière
  * image (ou une sur `every`). __dev.renderer, __dev.state, __dev.ready et __dev.bench(n) sont aussi disponibles.
  */
-import 'pixi.js/unsafe-eval';
-import { DEFAULT_SETTINGS } from '../src/app/store';
+import '@fontsource/protest-strike/latin-400.css';
+import '@fontsource/bangers/latin-400.css';
+import '@fontsource/barlow-semi-condensed/latin-700.css';
+import { loadManifests } from '../src/app/assets';
 import type { Settings } from '../src/app/contracts';
+import { DEFAULT_SETTINGS, settings as saved } from '../src/app/store';
 import {
-  createMatch, spawnUnit, step, TICK_RATE, UNITS, LANE_DEPTH, RACE_IDS, unitFor, SHOP_ROLES,
+  createMatch, LANE_DEPTH, SHOP_ROLES, spawnUnit, step, TICK_RATE, unitFor,
   type AgeId, type Difficulty, type MapId, type MatchConfig, type MutatorId, type Pace, type RaceId, type SimEvent, type SimState,
 } from '../src/sim/index';
-import { Engine } from '../src/render/world/engine';
-import type { Parts } from '../src/render/world/parts';
-import { standIns } from './scene-stand-ins';
+import { createRenderer } from '../src/render/index';
+import type { Engine } from '../src/render/world/engine';
 
 const q = new URLSearchParams(location.search);
 const num = (key: string, base: number): number => (q.has(key) && Number.isFinite(Number(q.get(key))) ? Number(q.get(key)) : base);
 const text = <T extends string>(key: string, base: T): T => (q.get(key) ?? base) as T;
-
-/** Les vrais modules dès qu'ils existent et se chargent, sinon les doublures. */
-async function parts(): Promise<{ parts: Parts; missing: string[] }> {
-  const files = import.meta.glob(['../src/render/units/index.ts', '../src/render/fx/index.ts', '../src/render/bases/index.ts']);
-  const forced = new Set((q.get('standin') ?? '').split(','));
-  const missing: string[] = [];
-  const pick = async (name: string): Promise<Partial<Parts>> => {
-    const load = files[`../src/render/${name}/index.ts`];
-    try {
-      if (load && !forced.has(name)) return (await load()) as Partial<Parts>;
-    } catch (e) {
-      console.warn(`module ${name} illisible, doublure utilisée`, e);
-    }
-    missing.push(name);
-    return {};
-  };
-  const [units, fx, bases] = await Promise.all([pick('units'), pick('fx'), pick('bases')]);
-  return {
-    missing,
-    parts: {
-      createUnitFactory: units.createUnitFactory ?? standIns.createUnitFactory,
-      createFxLayer: fx.createFxLayer ?? standIns.createFxLayer,
-      createBaseView: bases.createBaseView ?? standIns.createBaseView,
-      createOutpostView: bases.createOutpostView ?? standIns.createOutpostView,
-    },
-  };
-}
 
 function matchConfig(): MatchConfig {
   const size = Math.min(3, Math.max(1, num('size', 1)));
@@ -99,7 +76,10 @@ function crowd(s: SimState, n: number): void {
 
 const settings: Settings = {
   ...DEFAULT_SETTINGS, quality: text('quality', 'high'), healthBars: text('bars', 'hurt'), gore: num('gore', 2) as Settings['gore'], shake: num('shake', 1),
+  lang: text('lang', 'fr'),
 };
+// Les marionnettes lisent les réglages de l'application.
+saved.value = settings;
 
 interface Counters { draws: number }
 /** Compte les appels de dessin sans rien changer au rendu. */
@@ -115,13 +95,47 @@ function countDraws(gl: WebGL2RenderingContext): Counters {
   return c;
 }
 
+/**
+ * Travaux de fond en cours : téléchargements, décodages, calculs découpés en tranches (setTimeout très courts). Le temps
+ * de la page est figé entre deux pas : sans cette attente, une image demandée pendant une avance rapide n'arriverait
+ * qu'après la capture.
+ */
+let pending = 0;
+const watch = <A extends unknown[], R>(fn: (...a: A) => Promise<R>) => (...a: A): Promise<R> => {
+  pending++;
+  return fn(...a).finally(() => {
+    pending--;
+  });
+};
+globalThis.fetch = watch(globalThis.fetch.bind(globalThis));
+globalThis.createImageBitmap = watch(globalThis.createImageBitmap.bind(globalThis) as (...a: unknown[]) => Promise<ImageBitmap>) as typeof createImageBitmap;
+const later = globalThis.setTimeout.bind(globalThis);
+const slices = new Set<number>();
+globalThis.setTimeout = ((fn: (...a: unknown[]) => void, ms = 0, ...a: unknown[]): number => {
+  if (ms > 40) return later(fn, ms, ...a) as unknown as number;
+  const id = later(() => {
+    if (slices.delete(id)) pending--;
+    fn(...a);
+  }, ms) as unknown as number;
+  slices.add(id);
+  pending++;
+  return id;
+}) as unknown as typeof setTimeout;
+const forget = globalThis.clearTimeout.bind(globalThis);
+globalThis.clearTimeout = ((id?: number): void => {
+  if (id !== undefined && slices.delete(id)) pending--;
+  forget(id);
+}) as typeof clearTimeout;
+async function idle(): Promise<void> {
+  for (let calm = 0; calm < 3; calm = pending === 0 ? calm + 1 : 0) await new Promise((resolve) => later(resolve, 8));
+}
+
 const TICK_MS = 1000 / TICK_RATE;
 
 class Dev {
   state!: SimState;
   renderer!: Engine;
-  missing: string[] = [];
-  readonly ready: Promise<void>;
+  ready: Promise<void>;
   private counters!: Counters;
   private acc = 0;
   private follow = q.get('x') === 'fight';
@@ -131,9 +145,12 @@ class Dev {
   }
 
   private async boot(): Promise<void> {
-    const found = await parts();
-    this.missing = found.missing;
-    const engine = await Engine.create(document.getElementById('scene')!, settings, found.parts);
+    const manifests = await loadManifests();
+    for (const prefix of q.get('missing')?.split(',').filter(Boolean) ?? []) {
+      for (const table of [manifests.art, manifests.units]) for (const name of Object.keys(table)) if (name.startsWith(prefix)) delete table[name];
+    }
+    // L'entrée du vrai jeu, avec en plus l'accès aux rouages dont les captures ont besoin.
+    const engine = (await createRenderer(document.getElementById('scene')!, settings)) as Engine;
     this.renderer = engine;
     this.counters = countDraws(engine.renderer.gl as WebGL2RenderingContext);
     const s = createMatch(matchConfig());
@@ -145,14 +162,23 @@ class Dev {
     while (s.tick < start - warm && s.winner === null) step(s);
     const n = num('crowd', 0);
     if (n > 0) crowd(s, n);
+    await engine.prepare(s);
     engine.onTick(s, []);
     if (q.has('zoom')) engine.camera.zoom = num('zoom', 1);
     if (q.has('x') && !this.follow) engine.camera.moveTo(num('x', s.width / 2), true);
     engine.drawing = false;
-    this.run(warm * TICK_MS, 25);
+    await this.run(warm * TICK_MS, 25);
     engine.drawing = true;
     if (this.follow) this.toFight();
+    if (q.get('curtain') === '1') void engine.openCurtain();
     engine.frame(0, 0);
+  }
+
+  /** Relance toute la page d'essai dans un nouveau moteur, sans recharger : vérifie qu'une partie finie ne laisse rien. */
+  reboot(): Promise<void> {
+    this.acc = 0;
+    this.ready = this.boot();
+    return this.ready;
   }
 
   private toFight(): void {
@@ -177,9 +203,13 @@ class Dev {
     return events;
   }
 
-  /** Avance de ms millisecondes d'images de `dt`, sans toucher à l'horloge. */
-  private run(ms: number, dt: number): void {
-    for (let t = 0; t < ms - 0.01; t += dt) this.frame(dt);
+  private async run(ms: number, dt: number): Promise<void> {
+    this.frame(dt);
+    await idle();
+    for (let t = dt; t < ms - 0.01; t += dt) {
+      this.frame(dt);
+      if (pending > 0) await idle();
+    }
   }
   private frame(dt: number): void {
     this.acc += dt;
@@ -193,11 +223,13 @@ class Dev {
   /** Joue ms millisecondes à pas fixe et ne dessine que la dernière image, ou une image sur `every`. */
   async advance(ms: number, o: { dt?: number; every?: number } = {}): Promise<number> {
     await this.ready;
+    await this.renderer.prepare(this.state);
     const dt = o.dt ?? 1000 / 60;
     const n = Math.max(1, Math.round(ms / dt));
     for (let i = 1; i <= n; i++) {
       this.renderer.drawing = i === n || (o.every !== undefined && i % o.every === 0);
       this.frame(dt);
+      if (pending > 0) await idle();
     }
     this.renderer.drawing = true;
     if (this.follow) {
@@ -296,14 +328,10 @@ if (q.get('play') === '1') {
       const ms = performance.now() - t0;
       if (now - shown > 400) {
         shown = now;
-        info.textContent = `${(1000 / Math.max(1, dt)).toFixed(0)} i/s  ${ms.toFixed(1)} ms js  ${dev.draws} dessins  ${dev.state.units.length} troupes  tick ${dev.state.tick}`
-          + (dev.missing.length ? `\ndoublures : ${dev.missing.join(', ')}` : '');
+        info.textContent = `${(1000 / Math.max(1, dt)).toFixed(0)} i/s  ${ms.toFixed(1)} ms js  ${dev.draws} dessins  ${dev.state.units.length} troupes  tick ${dev.state.tick}`;
       }
       requestAnimationFrame(loop);
     };
     requestAnimationFrame(loop);
   });
 }
-
-// Les identifiants connus, pratiques depuis la console.
-Object.assign(dev, { UNITS, RACE_IDS });

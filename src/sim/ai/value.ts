@@ -1,6 +1,7 @@
 import type { AgeId, PlayerState, ShopRole, TurretDef, Unit, UnitDef, WeaponDef } from '../types';
 import { ARMOR_K, DAMAGE_TABLE } from '../constants';
 import { AGES } from '../data/ages';
+import { getUnit } from '../data/index';
 import { RACES } from '../data/races';
 import { ricochetChance } from '../fight';
 import { shopUnit, unitCost } from '../queries';
@@ -103,9 +104,10 @@ function study(def: UnitDef, age: AgeId, meleeOnly: boolean): Profile {
       case 'net': p.tough *= 1 + 0.4 * uptime(k.dur, k.cd); p.support += 0.04; break;
       case 'emp': burst(k.cd, k.dmg, k.radius); p.support += 0.35 * uptime(k.stun, k.cd); break;
       case 'summon': case 'raise': {
-        // Les bras en plus valent à peu près une unité de mêlée fragile chacun.
-        const max = k.id === 'summon' ? k.max : k.count * 2;
-        p.support += (0.05 * Math.min(max, (k.count * k.life) / k.cd)) / 1.5;
+        // Des bras en plus ; relever des morts suppose qu'il y en ait.
+        const body = worthOf(getUnit(k.unit), age) / (SQUAD * 50 * scale.costMul);
+        const max = k.id === 'summon' ? k.max : k.count * 1.5;
+        p.support += body * Math.min(max, (k.count * k.life) / k.cd) * (k.id === 'summon' ? 0.8 : 0.5);
         break;
       }
       case 'heal': p.support += (k.amount * k.count * BRAWL) / (k.cd * SQUAD); break;

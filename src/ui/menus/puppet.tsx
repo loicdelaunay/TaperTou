@@ -1,8 +1,8 @@
-import type { JSX } from 'preact';
-import { useLayoutEffect, useRef } from 'preact/hooks';
+import type { CSSProperties, JSX } from 'preact';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { signal } from '@preact/signals';
-import { POSE, assetUrl, unitSheet, type Frame, type UnitSheet } from '../../app/assets';
-import { PLAYER_COLORS, type RaceId } from '../../sim/index';
+import { POSE, art, assetUrl, unitSheet, type Frame, type UnitSheet } from '../../app/assets';
+import { PLAYER_COLORS, type AgeId, type RaceId } from '../../sim/index';
 
 /**
  * Marionnettes dans les menus : la même image que sur scène, avec son tissu teint, sans démarrer le moteur WebGL.
@@ -10,6 +10,9 @@ import { PLAYER_COLORS, type RaceId } from '../../sim/index';
  */
 
 export type Pose = keyof typeof POSE;
+
+/** Teinte de présentation, quand la marionnette ne représente aucun joueur : la même pour chaque peuple partout. */
+export const RACE_TINT: Readonly<Record<RaceId, number>> = { humans: 0, reptiles: 3, machines: 4, undead: 8 };
 
 const loading = new Map<string, Promise<HTMLImageElement>>();
 const loaded = new Map<string, HTMLImageElement>();
@@ -45,7 +48,8 @@ const raceOf = (unit: string): RaceId => unit.split('_')[0] as RaceId;
 const width = signal(typeof innerWidth === 'number' ? innerWidth : 1920);
 if (typeof addEventListener === 'function') addEventListener('resize', () => (width.value = innerWidth));
 
-let dye: CanvasRenderingContext2D | null = null;
+/** Toile de travail partagée, pour teindre et découper. */
+const dye = typeof document === 'undefined' ? null : document.createElement('canvas').getContext('2d');
 
 /** Dessine une pose dans `cv`, dont l'origine correspond au point (ox, oy) de la pose et l'échelle à `s`. */
 function paint(cv: HTMLCanvasElement, img: HTMLImageElement, f: Frame, color: string, ox: number, oy: number, s: number): void {
@@ -57,7 +61,6 @@ function paint(cv: HTMLCanvasElement, img: HTMLImageElement, f: Frame, color: st
   g.drawImage(img, f[0], f[1], f[2], f[3], ...box);
   if (f.length !== 10) return;
   const [, , , , , , cx, cy, cw, ch] = f;
-  dye ??= document.createElement('canvas').getContext('2d');
   if (!dye) return;
   dye.canvas.width = cw;
   dye.canvas.height = ch;
@@ -71,7 +74,7 @@ function paint(cv: HTMLCanvasElement, img: HTMLImageElement, f: Frame, color: st
   g.drawImage(dye.canvas, 0, 0, cw, ch, ...box);
 }
 
-function usePaint(sheet: UnitSheet | null, draw: (cv: HTMLCanvasElement, img: HTMLImageElement) => void, deps: unknown[]): { current: HTMLCanvasElement | null } {
+function usePaint(sheet: { file: string } | null, draw: (cv: HTMLCanvasElement, img: HTMLImageElement) => void, deps: unknown[]): { current: HTMLCanvasElement | null } {
   const ref = useRef<HTMLCanvasElement>(null);
   useLayoutEffect(() => {
     if (!sheet) return;
@@ -93,8 +96,12 @@ const cloth = (color: number): string => PLAYER_COLORS[color] ?? PLAYER_COLORS[0
 const dpr = (): number => Math.min(2, globalThis.devicePixelRatio || 1);
 
 /** Marionnette en pied, posée sur ses deux jambes au bas de sa boîte. */
-export function Puppet({ unit, color, pose = 'idle', flip = false, class: cls = '' }: {
-  unit: string; color: number; pose?: Pose; flip?: boolean; class?: string;
+export function Puppet({ unit, color, pose = 'idle', flip = false, shade = false, fit = false, class: cls = '' }: {
+  unit: string; color: number; pose?: Pose; flip?: boolean;
+  /** Compte l'arme levée dans la hauteur : la pose entière tient dans sa boîte, même immense. */
+  fit?: boolean;
+  /** Découpée dans du carton noir, bordée de blanc : on devine sans voir. */
+  shade?: boolean; class?: string;
 }): JSX.Element {
   const sheet = sheetOf(unit);
   const f = sheet?.frames[POSE[pose]];
@@ -103,16 +110,36 @@ export function Puppet({ unit, color, pose = 'idle', flip = false, class: cls = 
     cv.width = Math.max(1, Math.round(f![2] * s));
     cv.height = Math.max(1, Math.round(f![3] * s));
     paint(cv, img, f!, cloth(color), 0, 0, s);
-  }, [color, pose]);
-  const body = sheet ? sheet.h * sheet.k : 1;
+    if (shade) blacken(cv);
+  }, [color, pose, shade]);
+  const body = !sheet || !f ? 1 : fit ? Math.max(f[3], f[2] * 1.1) : sheet.h * sheet.k;
   const h = (px: number): string => `calc(var(--h) * ${(px / body).toFixed(4)})`;
   return (
     <span class={`m-pantin ${flip ? 'miroir' : ''} ${cls}`} aria-hidden="true">
       {f
         ? <canvas ref={ref} style={{ width: h(f[2]), height: h(f[3]), left: `calc(50% - ${h(f[4])})`, bottom: h(f[5] - f[3]) }} />
-        : <Dummy race={raceOf(unit)} color={cloth(color)} />}
+        : <Dummy race={raceOf(unit)} color={shade ? INK : cloth(color)} />}
     </span>
   );
+}
+
+const INK = '#2d2140';
+/** Remplit la silhouette d'encre et garde un liseré clair, comme la tranche des autres découpes. */
+function blacken(cv: HTMLCanvasElement): void {
+  const g = cv.getContext('2d')!;
+  dye!.canvas.width = cv.width;
+  dye!.canvas.height = cv.height;
+  dye!.drawImage(cv, 0, 0);
+  dye!.globalCompositeOperation = 'source-in';
+  dye!.fillStyle = INK;
+  dye!.fillRect(0, 0, cv.width, cv.height);
+  g.globalCompositeOperation = 'source-in';
+  g.fillStyle = '#fbfaf4';
+  g.fillRect(0, 0, cv.width, cv.height);
+  g.globalCompositeOperation = 'source-atop';
+  const m = Math.max(1.5, cv.height * 0.009);
+  g.drawImage(dye!.canvas, m, m, cv.width - 2 * m, cv.height - 2 * m);
+  g.globalCompositeOperation = 'source-over';
 }
 
 /** Portrait carré, cadré comme dans la boutique de la bataille. Le côté est fixé par la feuille de style. */
@@ -127,6 +154,54 @@ export function Face({ unit, color, class: cls = '' }: { unit: string; color: nu
   return (
     <span class={`m-visage ${cls}`} aria-hidden="true">
       {sheet ? <canvas ref={ref} /> : <Dummy race={raceOf(unit)} color={cloth(color)} bust />}
+    </span>
+  );
+}
+
+/** Affiche d'un peuple à un âge donné, drapeaux et étoffes à la couleur du joueur. */
+export function EraPoster({ race, age, color, class: cls = '' }: { race: RaceId; age: AgeId; color: number; class?: string }): JSX.Element | null {
+  const e = art(`era_${race}_${age}`);
+  const ref = usePaint(e, (cv, img) => {
+    const s = Math.min(1, ((cv.clientWidth || e!.w!) * dpr()) / e!.w!);
+    cv.width = Math.round(e!.w! * s);
+    cv.height = Math.round(e!.h! * s);
+    const [cx, cy, cw, ch] = e!.c ?? [0, 0, 0, 0];
+    paint(cv, img, cw ? [0, 0, e!.w!, e!.h!, 0, 0, cx, cy, cw, ch] : [0, 0, e!.w!, e!.h!, 0, 0], cloth(color), 0, 0, s);
+  }, [color]);
+  return e?.w ? <canvas ref={ref} class={cls} aria-hidden="true" /> : null;
+}
+
+/** Bâtiment d'un joueur, tourné vers l'adversaire. Rien si l'image manque : le combattant suffit. */
+export function Building({ race, age, color, flip = false, class: cls = '', style }: {
+  race: RaceId; age: AgeId; color: number; flip?: boolean; class?: string; style?: CSSProperties;
+}): JSX.Element | null {
+  const e = art(`base_${race}_${age}`);
+  const f = e?.frames?.[0];
+  const ref = usePaint(f ? e : null, (cv, img) => {
+    const s = Math.min(1, ((cv.clientWidth || f![2]) * dpr()) / f![2]);
+    cv.width = Math.round(f![2] * s);
+    cv.height = Math.round(f![3] * s);
+    paint(cv, img, f!, cloth(color), 0, 0, s);
+  }, [color]);
+  return f ? <canvas ref={ref} class={`${flip ? 'miroir' : ''} ${cls}`} aria-hidden="true" {...(style ? { style } : {})} /> : null;
+}
+
+const ANYONE: readonly RaceId[] = ['humans', 'reptiles', 'machines', 'undead'];
+const TURN_MS = 1100;
+
+/** Peuple surprise : les silhouettes des quatre champions défilent, comme une feuille qu'on retourne. */
+export function Mystery({ class: cls = '', flip = false, start = 0 }: { class?: string; flip?: boolean; start?: number }): JSX.Element {
+  const [i, setI] = useState(start);
+  useEffect(() => {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const timer = setInterval(() => setI((n) => n + 1), TURN_MS);
+    return () => clearInterval(timer);
+  }, []);
+  const race = ANYONE[i % 4]!;
+  return (
+    <span class={`m-mystere ${cls}`} aria-hidden="true">
+      <Puppet key={race} unit={`${race}_champion`} color={0} flip={flip} shade />
+      <b>?</b>
     </span>
   );
 }

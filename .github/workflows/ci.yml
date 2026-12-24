@@ -3,6 +3,7 @@ name: Vérifications
 on:
   push:
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -34,3 +35,48 @@ jobs:
         run: npx vite build
       - name: Construction du processus principal
         run: node tools/build-main.mjs
+
+  # Long, donc seulement à la demande : lancement manuel, ou « [paquets] » dans le message du dernier commit.
+  paquets:
+    name: Vrai jeu sur ${{ matrix.nom }}
+    needs: verifier
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[paquets]')
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { nom: Windows, machine: windows-latest, option: --win, jeu: release/win-unpacked/TaperTou.exe }
+          - { nom: Linux, machine: ubuntu-latest, option: --linux, jeu: release/linux-unpacked/tapertou }
+          - { nom: Mac, machine: macos-latest, option: --mac, jeu: release/mac-universal/TaperTou.app/Contents/MacOS/TaperTou }
+    runs-on: ${{ matrix.machine }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npx electron-builder ${{ matrix.option }} --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      # Les machines Ubuntu récentes interdisent le bac à sable de Chromium à un programme non installé.
+      - if: matrix.nom == 'Linux'
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Lancer le jeu
+        run: node tools/electron-smoke.mjs --no-build --app ${{ matrix.jeu }} --shot release/essai.png
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: essai-${{ matrix.nom }}
+          path: |
+            release/essai.png
+            release/TaperTou-*.exe
+            release/TaperTou-*.dmg
+            release/TaperTou-*.AppImage
+            release/TaperTou-*.deb
+            release/latest*.yml
+          retention-days: 7

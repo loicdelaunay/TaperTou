@@ -1,7 +1,8 @@
 import type { ComponentChildren, CSSProperties, HTMLAttributes, JSX } from 'preact';
 import { useId, useMemo } from 'preact/hooks';
-import { art, assetUrl } from '../../app/assets';
-import { grainUrl, hash, uiSound, wobble } from '../kit/index';
+import { art, assetUrl, icon } from '../../app/assets';
+import { Icon, grainUrl, hash, uiSound, wobble } from '../kit/index';
+import { useFocus } from './keys';
 
 /**
  * Grandes feuilles des menus : affiches, programmes, cartes. Le kit suffit pour les étiquettes ; ici le papier est une
@@ -76,9 +77,10 @@ export function Btn({ children, onClick, sheet = 'bulle', size = '', disabled = 
   label?: string;
 }): JSX.Element {
   const id = useId();
+  const ref = useFocus<HTMLButtonElement>(autoFocus);
   return (
     <button
-      type="button" class={`m-papier m-btn ${sheet} ${size} ${cls}`} disabled={disabled} autoFocus={autoFocus} {...(label ? { 'aria-label': label } : {})}
+      ref={ref} type="button" class={`m-papier m-btn ${sheet} ${size} ${cls}`} disabled={disabled} {...(label ? { 'aria-label': label } : {})}
       onMouseEnter={() => !disabled && uiSound.play('hover')}
       onClick={() => {
         uiSound.play(sound);
@@ -114,6 +116,19 @@ export function Sprite({ name, frame, class: cls = '', style }: { name: string; 
     <svg class={cls} viewBox={`${f[0]} ${f[1]} ${f[2]} ${f[3]}`} aria-hidden="true" {...(style ? { style } : {})}>
       <image href={assetUrl(e.file)} />
     </svg>
+  );
+}
+
+/** Icône du jeu, en rem : elle grandit avec la fenêtre comme le texte voisin. Décorative, le texte porte le sens. */
+export function Glyph({ name, size, class: cls = '' }: { name: string; size: number; class?: string }): JSX.Element {
+  const i = icon(name);
+  if (!i) return <Icon name={name} size={size * 16} class={cls} />;
+  const k = size / i.size;
+  return (
+    <i class={`icone ${cls}`} aria-hidden="true" style={{
+      width: `${size}rem`, height: `${size}rem`, backgroundImage: `url(${i.url})`, backgroundSize: `${i.w * k}rem ${i.h * k}rem`,
+      backgroundPosition: `${-i.x * k}rem ${-i.y * k}rem`,
+    }} />
   );
 }
 

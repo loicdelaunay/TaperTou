@@ -1,0 +1,268 @@
+/* ═════════════ Carte de la tournée ═════════════ */
+.m-tournee .m-contenu {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 1.1rem;
+  padding: 1.1rem 2.4rem 1.6rem;
+  color: var(--bulle);
+  background: linear-gradient(rgb(26 17 38 / 0.5), rgb(26 17 38 / 0.35)), #6b4a33 var(--tex-wood, var(--grain));
+  background-size: auto, 44rem;
+}
+.m-voyage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 35rem;
+  gap: 2rem;
+  min-height: 0;
+}
+.m-carte {
+  container-type: size;
+}
+/* Plis de la carte dépliée. */
+.m-carte::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(90deg, transparent 33%, rgb(26 17 38 / 0.13) 33.3%, rgb(255 255 255 / 0.35) 33.5%, transparent 34.4%, transparent 66%, rgb(26 17 38 / 0.13) 66.3%, rgb(255 255 255 / 0.35) 66.5%, transparent 67.4%),
+    linear-gradient(transparent 49.4%, rgb(26 17 38 / 0.13) 50%, rgb(255 255 255 / 0.35) 50.3%, transparent 51.4%);
+}
+.m-region {
+  position: absolute;
+  width: 48.5%;
+  height: 46.5%;
+}
+.m-region::before,
+.m-region::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--terre) var(--tex-paper, var(--grain));
+  background-blend-mode: multiply;
+  clip-path: polygon(2% 11%, 9% 4%, 21% 6%, 33% 1%, 47% 5%, 61% 2%, 74% 6%, 88% 2%, 97% 9%, 99% 25%, 96% 41%, 100% 58%, 97% 77%, 99% 90%, 90% 97%, 76% 94%, 63% 99%, 48% 95%, 35% 98%, 20% 94%, 8% 98%, 1% 88%, 4% 70%, 0 52%, 3% 32%);
+}
+.m-region::before {
+  background: var(--encre);
+  opacity: 0.3;
+  translate: 0.25rem 0.4rem;
+}
+.m-region.humans { --terre: #f0c98d; }
+.m-region.reptiles { --terre: #a5cf92; }
+.m-region.machines { --terre: #dba277; }
+.m-region.undead { --terre: #93bbb5; }
+.m-region.reptiles::before, .m-region.reptiles::after { scale: -1 1; }
+.m-region.machines::before, .m-region.machines::after { scale: -1 -1; }
+.m-region.undead::before, .m-region.undead::after { scale: 1 -1; }
+.m-region h3 {
+  position: absolute;
+  z-index: 1;
+  left: 5%;
+  padding: 0.25rem 0.9rem 0.35rem;
+  font-size: 1.5rem;
+}
+.m-region h3 .m-ombre {
+  transform: translate(0.14rem, 0.2rem);
+}
+.m-region.humans h3,
+.m-region.reptiles h3 {
+  top: 6.5%;
+  rotate: -1deg;
+}
+.m-region.machines h3,
+.m-region.undead h3 {
+  bottom: 6%;
+  rotate: 0.8deg;
+}
+.m-monument {
+  position: absolute;
+  height: 21.5cqh;
+  translate: -50% -100%;
+}
+.m-monument.lointain {
+  filter: brightness(0.32) saturate(0.4);
+  opacity: 0.55;
+}
+.m-guide {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+.m-guide .m-pantin {
+  --h: 17cqh;
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  translate: -50% 0;
+}
+.m-route {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.m-route path {
+  fill: none;
+  vector-effect: non-scaling-stroke;
+  stroke-linecap: round;
+}
+.m-route .trace {
+  stroke: rgb(26 17 38 / 0.5);
+  stroke-width: 0.3rem;
+  stroke-dasharray: 0.1rem 0.9rem;
+}
+.m-route .faite {
+  stroke: var(--baffe);
+  stroke-width: 0.34rem;
+  stroke-dasharray: 1rem 0.75rem;
+}
+.m-etapes {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.m-etapes li {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+.m-etape {
+  position: absolute;
+  translate: -50% -50%;
+  display: grid;
+  place-items: center;
+  width: 3.5rem;
+  height: 3.5rem;
+  transition: scale 120ms ease-out;
+}
+.m-etape b {
+  font: 400 2rem/1 var(--titre);
+}
+.m-etape.faite {
+  --fond: var(--recit);
+}
+.m-etape.ouverte {
+  --fond: var(--baffe);
+  color: var(--bulle);
+}
+.m-etape.fermee {
+  --fond: #b9b3bf;
+}
+.m-etape .m-ombre {
+  transform: translate(0.18rem, 0.28rem);
+}
+.m-etape:hover,
+.choisie .m-etape {
+  scale: 1.16;
+}
+.m-etape:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+.choisie .m-etape .m-tranche {
+  inset: -0.42rem;
+  background: var(--encre);
+}
+.m-ecriteau {
+  position: absolute;
+  left: 0;
+  top: 2.4rem;
+  translate: -50% 0;
+  display: grid;
+  justify-items: center;
+  width: max-content;
+  max-width: 11.5rem;
+  padding: 0.12rem 0.6rem 0.2rem;
+  font: 700 1.05rem/1.15 var(--texte);
+  text-align: center;
+  pointer-events: none;
+}
+.m-ecriteau .m-ombre {
+  transform: translate(0.1rem, 0.16rem);
+}
+.m-roulotte {
+  position: absolute;
+  z-index: 1;
+  left: -3.2rem;
+  bottom: 2.1rem;
+  width: 6.4rem;
+  overflow: visible;
+  pointer-events: none;
+  animation: m-cahote 1.7s ease-in-out infinite;
+  transform-origin: 50% 100%;
+}
+@keyframes m-cahote {
+  0%, 100% { rotate: -2.5deg; }
+  50% { rotate: 2.5deg; translate: 0 -0.2rem; }
+}
+
+.m-briefing {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 1rem;
+  padding: 1.1rem 1.2rem 1.4rem;
+  animation: m-pose 240ms cubic-bezier(0.2, 1.2, 0.5, 1);
+}
+.m-tableau {
+  height: 26vh;
+}
+.m-tableau .m-pantin {
+  --h: 19vh;
+  position: absolute;
+  bottom: 5%;
+}
+.m-tableau .heros { left: 14%; }
+.m-tableau .ennemi { right: 15%; }
+.m-tableau .e1 { right: 1%; bottom: 10%; --h: 16vh; }
+.m-tableau .e2 { right: 32%; bottom: 13%; --h: 15vh; }
+.m-briefing.fermee .m-tableau {
+  filter: grayscale(0.9) brightness(0.8);
+}
+.m-texte {
+  overflow-y: auto;
+  padding: 0 0.5rem;
+  font-size: 1.15rem;
+  line-height: 1.42;
+}
+.m-texte > * + * {
+  margin-top: 0.8rem;
+}
+.m-texte h2 {
+  font-size: 2.35rem;
+}
+.m-texte .m-lieu {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  margin-top: 0.2rem;
+  font-weight: 700;
+}
+.m-trois {
+  padding: 0.8rem 0 0;
+  border-top: 0.16rem dashed rgb(26 17 38 / 0.3);
+  list-style: none;
+}
+.m-trois li {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.12rem 0;
+  font-weight: 700;
+}
+.m-verrouillee {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+}
+.m-briefing .m-boutons {
+  margin: 0;
+  padding-inline: 0.4rem;
+}
+.m-briefing .m-boutons .gros {
+  flex: 1 0 100%;
+}
+.m-briefing .m-boutons :not(.gros).m-btn {
+  flex: 1;
+}

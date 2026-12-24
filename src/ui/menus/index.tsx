@@ -1,8 +1,23 @@
 import type { JSX } from 'preact';
-import './menus.css';
+import './styles/base.css';
+import './styles/affiche.css';
+import './styles/salon.css';
+import './styles/palissade.css';
+import './styles/tournee.css';
+import './styles/programme.css';
+import './styles/loge.css';
+import './styles/regie.css';
+import './styles/mouvement.css';
 import { route } from '../../app/store';
+import { Browse } from './browse';
+import { Campaign } from './campaign';
+import { Career } from './career';
+import { Credits } from './credits';
+import { End } from './end';
 import { Home } from './home';
 import { Keys } from './keys';
+import { LanLobby, LocalLobby } from './lobby';
+import { Options } from './options';
 import { textures } from './paper';
 import { updateOpen } from './update';
 
@@ -20,6 +35,14 @@ export function Menus(): JSX.Element | null {
     <div class="menus" style={textures()} inert={updateOpen.value}>
       <Keys />
       {k === 'menu' && <Home />}
+      {(k === 'skirmish' || k === 'survival') && <LocalLobby key={k} mode={k} />}
+      {k === 'browse' && <Browse />}
+      {k === 'campaign' && <Campaign />}
+      {k === 'profile' && <Career />}
+      {k === 'options' && <Options />}
+      {k === 'credits' && <Credits />}
+      {k === 'end' && <End />}
+      {k === 'lobby' && <LanLobby />}
     </div>
   );
 }

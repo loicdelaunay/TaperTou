@@ -67,12 +67,19 @@ jobs:
       - run: npm run typecheck
       - run: npm test
 
-  installeur:
-    name: Installeur Windows
+  installeurs:
+    name: ${{ matrix.nom }}
     needs: version
     if: needs.version.outputs.nouvelle == 'true'
-    runs-on: windows-latest
-    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { nom: Windows, machine: windows-latest, option: --win }
+          - { nom: Linux, machine: ubuntu-latest, option: --linux }
+          - { nom: Mac, machine: macos-latest, option: --mac }
+    runs-on: ${{ matrix.machine }}
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
         with:
@@ -86,22 +93,28 @@ jobs:
       - name: Notes de version
         run: node build/release-notes.ts release/notes.md
       - run: npm run build
-      # Les notes sont aussi écrites dans latest.yml, où le jeu les lit pour proposer la mise à jour.
-      - run: npx electron-builder --win --publish never -c.releaseInfo.releaseNotesFile=release/notes.md
+      # Les notes sont aussi écrites dans latest*.yml, où le jeu les lit pour proposer la mise à jour.
+      - run: npx electron-builder ${{ matrix.option }} --publish never -c.releaseInfo.releaseNotesFile=release/notes.md
+        env:
+          # Pas de certificat : on ne cherche pas dans le trousseau de la machine.
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
       - uses: actions/upload-artifact@v7
         with:
-          name: installeur
+          name: installeur-${{ matrix.nom }}
           path: |
-            release/TaperTou-Setup-*.exe
-            release/TaperTou-Setup-*.exe.blockmap
-            release/latest.yml
-            release/notes.md
+            release/TaperTou-*.exe
+            release/TaperTou-*.dmg
+            release/TaperTou-*.AppImage
+            release/TaperTou-*.deb
+            release/TaperTou-*.blockmap
+            release/latest*.yml
+            ${{ matrix.nom == 'Windows' && 'release/notes.md' || '' }}
           if-no-files-found: error
           retention-days: 7
 
   publication:
     name: Publication
-    needs: [version, tests, installeur]
+    needs: [version, tests, installeurs]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     # Seule étape qui peut écrire dans le dépôt ; elle n'exécute aucun code venu de lui.
@@ -113,18 +126,25 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
-          name: installeur
+          pattern: installeur-*
+          merge-multiple: true
           path: fichiers
       - name: Vérifier les fichiers
         working-directory: fichiers
         run: |
-          installeur="TaperTou-Setup-$VERSION.exe"
-          for fichier in "$installeur" "$installeur.blockmap" latest.yml notes.md; do
+          # Pour chaque système : le jeu à télécharger, et le fichier que le jeu installé consulte pour se mettre à jour.
+          for duo in "TaperTou-Setup-$VERSION.exe latest.yml" "TaperTou-$VERSION-linux.AppImage latest-linux.yml" "TaperTou-$VERSION-mac.dmg latest-mac.yml"; do
+            read -r jeu annonce <<< "$duo"
+            for fichier in "$jeu" "$annonce"; do
+              test -s "$fichier" || { echo "::error::$fichier est absent ou vide."; exit 1; }
+            done
+            grep -qx "version: $VERSION" "$annonce" || { echo "::error::$annonce n'annonce pas la version $VERSION."; exit 1; }
+            grep -qF "url: $jeu" "$annonce" || { echo "::error::$annonce ne désigne pas $jeu."; exit 1; }
+          done
+          for fichier in "TaperTou-Setup-$VERSION.exe.blockmap" "TaperTou-$VERSION-linux.deb" notes.md; do
             test -s "$fichier" || { echo "::error::$fichier est absent ou vide."; exit 1; }
           done
-          grep -qx "version: $VERSION" latest.yml || { echo "::error::latest.yml n'annonce pas la version $VERSION."; exit 1; }
-          grep -qx "path: $installeur" latest.yml || { echo "::error::latest.yml ne désigne pas $installeur."; exit 1; }
-      # La publication reste un brouillon, invisible, jusqu'à ce que ses trois fichiers soient en place.
+      # La publication reste un brouillon, invisible, jusqu'à ce que tous ses fichiers soient en place.
       - name: Préparer le brouillon
         working-directory: fichiers
         run: |
@@ -133,10 +153,11 @@ jobs:
             echo "Un brouillon incomplet d'un essai précédent est supprimé."
             gh api --method DELETE "repos/$GH_REPO/releases/$id"
           done
-          gh release create "v$VERSION" --draft --target "$GITHUB_SHA" --title "TaperTou $VERSION" --notes-file notes.md \
-            "TaperTou-Setup-$VERSION.exe" "TaperTou-Setup-$VERSION.exe.blockmap" latest.yml
+          shopt -s nullglob
+          livraison=(TaperTou-* latest*.yml)
+          gh release create "v$VERSION" --draft --target "$GITHUB_SHA" --title "TaperTou $VERSION" --notes-file notes.md "${livraison[@]}"
           prets=$(gh release view "v$VERSION" --json assets --jq '[.assets[] | select(.state == "uploaded")] | length')
-          test "$prets" = 3 || { echo "::error::$prets fichiers en ligne au lieu de 3 : la publication reste un brouillon."; exit 1; }
+          test "$prets" = "${#livraison[@]}" || { echo "::error::$prets fichiers en ligne au lieu de ${#livraison[@]} : la publication reste un brouillon."; exit 1; }
       - name: Publier
         run: gh release edit "v$VERSION" --draft=false --latest
       # Exactement ce que fera le jeu chez les joueurs, sans compte GitHub.

@@ -1,10 +1,11 @@
 /*
  * Menus : chaque écran est un objet imprimé du théâtre de papier (docs/STYLE.md).
  * Toutes les tailles sont en rem, et le rem suit la fenêtre tant qu'un menu est affiché : 16 px à 1080p, 12,7 px à
- * 720p, 19 px à 1440p. Une mise en page unique tient ainsi de 1024x640 au très grand écran.
+ * 720p, 19 px à 1440p. Une mise en page unique tient ainsi de 1024x640 au très grand écran. La taille d'interface choisie
+ * par le joueur s'applique tant que l'écran garde au moins 90 rem sur 55 : au-delà, des boutons sortiraient du cadre.
  */
 :root:has(.menus) {
-  font-size: calc((6px + min(0.926vh, 0.5208vw)) * var(--ui));
+  font-size: min(calc((6px + min(0.926vh, 0.5208vw)) * var(--ui)), 1.8vh, 1.11vw);
 }
 .menus {
   position: fixed;
@@ -39,6 +40,10 @@
   position: absolute;
   inset: 0;
 }
+/* Une seule colonne, jamais plus large que l'écran : un titre trop long se coupe au lieu d'élargir la page. */
+.m-contenu {
+  grid-template-columns: minmax(0, 1fr);
+}
 .m-cache {
   position: absolute;
   width: 1px;
@@ -52,6 +57,7 @@
   position: relative;
   isolation: isolate;
   --fond: var(--bulle);
+  color: var(--encre);
 }
 .m-ombre,
 .m-tranche,
@@ -145,7 +151,6 @@
 /* ── Accessoires ── */
 .m-bout {
   position: absolute;
-  overflow: visible;
   pointer-events: none;
   z-index: 2;
 }
@@ -213,17 +218,40 @@
   height: 100%;
 }
 
+.m-mystere {
+  position: relative;
+  display: block;
+}
+.m-mystere .m-pantin {
+  animation: m-tourne 1.1s ease-in-out;
+}
+.m-mystere .miroir {
+  scale: -1 1;
+  transform: none;
+}
+.m-mystere b {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--h) * 0.3);
+  translate: -50% 0;
+  font: 400 calc(var(--h) * 0.42) / 1 var(--titre);
+  color: var(--recit);
+  -webkit-text-stroke: calc(var(--h) * 0.035) var(--encre);
+  paint-order: stroke fill;
+}
+@keyframes m-tourne {
+  0%, 100% { transform: scaleX(0); }
+  14%, 86% { transform: scaleX(1); }
+}
+
 /* ── Décors ── */
 .m-decor {
+  container-type: size;
   position: relative;
   overflow: hidden;
 }
-.m-ciel,
-.m-plan {
-  position: absolute;
-  left: 50%;
-}
 .m-ciel {
+  position: absolute;
   inset: 0;
   background-size: cover;
   background-position: 50% 30%;
@@ -238,11 +266,15 @@
   box-shadow: 0 0 0 0.35rem rgb(251 250 244 / 0.7);
 }
 .m-plan {
-  min-width: 100%;
+  position: absolute;
+  left: 50%;
   max-width: none;
-  object-fit: cover;
-  object-position: 50% 100%;
   transform: translateX(-50%);
+}
+/* Un plan garde ses proportions et couvre toute la largeur, quelle que soit la forme de la boîte. */
+.m-plan:not(.dessin) {
+  width: max(100cqw, calc(var(--p) * var(--r)));
+  height: auto;
 }
 .m-plan.dessin {
   width: 100%;
@@ -250,19 +282,19 @@
   bottom: 0;
 }
 .m-plan.far:not(.dessin) {
-  height: 56%;
+  --p: 56cqh;
   bottom: 24%;
 }
 .m-plan.mid:not(.dessin) {
-  height: 58%;
+  --p: 58cqh;
   bottom: 20%;
 }
 .m-plan.ground:not(.dessin) {
-  height: 32%;
+  --p: 32cqh;
   bottom: 0;
 }
 .m-plan.front:not(.dessin) {
-  height: 17%;
+  --p: 17cqh;
   bottom: -1%;
 }
 .m-rideau {
@@ -334,6 +366,9 @@
   right: 1.8rem;
   rotate: 5deg;
 }
+.m-petite {
+  max-width: 38rem;
+}
 .m-boutons {
   display: flex;
   flex-wrap: wrap;
@@ -357,7 +392,7 @@
 .m-choix {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  gap: 0.7rem 0.75rem;
 }
 .m-choix > button {
   padding: 0.42em 0.85em 0.5em;
@@ -399,6 +434,12 @@
   font: 400 1.6rem/1.2 var(--titre);
   color: var(--encre);
   user-select: text;
+}
+.m-champ input:focus-visible {
+  outline: none;
+  box-shadow: none;
+  background: rgb(251 250 244 / 0.75);
+  border-bottom-color: var(--baffe);
 }
 .m-champ input::placeholder {
   color: rgb(26 17 38 / 0.5);
@@ -459,388 +500,118 @@
   cursor: not-allowed;
 }
 
-/* ═════════════ Affiche ═════════════ */
-.m-spectacle {
-  --mx: 0;
-  --my: 0;
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
+/* ── En-tête, interrupteurs, pas à pas ── */
+.m-entete > * {
+  flex: none;
 }
-.m-fond {
-  position: absolute;
-  inset: -3%;
-  animation: m-derive 26s ease-in-out infinite alternate;
-}
-.m-fond img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  transform: translate(calc(var(--mx) * -1.4%), calc(var(--my) * -1.4%));
-  transition: transform 500ms ease-out;
-}
-@keyframes m-derive {
-  from {
-    transform: translate(-0.7%, 0.3%) scale(1);
-  }
-  to {
-    transform: translate(0.9%, -0.5%) scale(1.025);
-  }
-}
-.m-spectacle > .m-cadre {
-  inset: -1%;
-  width: 102%;
-  height: 102%;
-  transform: translate(calc(var(--mx) * 1%), calc(var(--my) * 1%));
-  transition: transform 500ms ease-out;
-}
-.m-projecteur {
-  position: absolute;
-  top: -12%;
-  width: 34%;
-  height: 130%;
-  background: linear-gradient(rgb(255 236 178 / 0.5), rgb(255 236 178 / 0.04) 85%);
-  clip-path: polygon(44% 0, 56% 0, 100% 100%, 0 100%);
-  mix-blend-mode: soft-light;
-  transform-origin: 50% 0;
-  animation: m-balaye 13s ease-in-out infinite alternate;
-}
-.m-projecteur.g {
-  left: 34%;
-}
-.m-projecteur.d {
-  right: 2%;
-  animation-delay: -7s;
-  animation-direction: alternate-reverse;
-}
-@keyframes m-balaye {
-  from {
-    transform: rotate(9deg);
-  }
-  to {
-    transform: rotate(-11deg);
-  }
-}
-.m-confettis i {
-  --d: calc(9s + var(--i) * 0.7s);
-  position: absolute;
-  top: -3%;
-  left: calc(36% + mod(var(--i) * 37, 63) * 1%);
-  width: 0.55rem;
-  height: 0.85rem;
-  background: var(--recit);
-  animation: m-tombe var(--d) linear calc(var(--i) * -1.9s) infinite;
-}
-.m-confettis i:nth-child(4n + 1) {
-  background: var(--baffe);
-}
-.m-confettis i:nth-child(4n + 2) {
-  background: var(--lagon);
-  width: 0.8rem;
-  height: 0.5rem;
-}
-.m-confettis i:nth-child(4n + 3) {
-  background: var(--bulle);
-}
-@keyframes m-tombe {
-  to {
-    transform: translate(5vw, 108vh) rotate(980deg) rotateY(1440deg);
-  }
-}
-
-/* Scène montée avec les décors et les marionnettes, quand l'affiche peinte n'est pas là. */
-.m-diorama,
-.diorama .m-decor {
-  position: absolute;
-  inset: 0;
-}
-.diorama .m-plan {
-  transition: transform 500ms ease-out;
-}
-.diorama .m-plan.far {
-  transform: translate(calc(-50% + var(--mx) * -0.6rem), 0);
-}
-.diorama .m-plan.mid {
-  transform: translate(calc(-50% + var(--mx) * -1.4rem), 0);
-}
-.diorama .m-plan.front {
-  transform: translate(calc(-50% + var(--mx) * 3rem), calc(var(--my) * 1rem));
-}
-.m-troupe {
-  position: absolute;
-  inset: 0;
-  transform: translate(calc(var(--mx) * 1.2rem), 0);
-  transition: transform 500ms ease-out;
-}
-.m-troupe .m-pantin {
-  --h: 34vh;
-  position: absolute;
-  bottom: 13%;
-  animation: m-sautille 2.6s ease-in-out infinite;
-  transform-origin: 50% 100%;
-}
-.m-troupe .p0 { left: 40%; bottom: 23%; --h: 29vh; animation-delay: -0.3s; }
-.m-troupe .p1 { left: 43%; bottom: 10%; --h: 27vh; animation-delay: -0.8s; }
-.m-troupe .p2 { left: 52%; bottom: 14%; }
-.m-troupe .p3 { left: 84%; bottom: 22%; --h: 30vh; animation-delay: -1.9s; }
-.m-troupe .p4 { left: 85%; bottom: 8%; --h: 34vh; animation-delay: -0.5s; }
-.m-troupe .p5 { left: 71%; animation-delay: -1.1s; }
-.m-troupe .miroir { scale: -1 1; transform: none; }
-.m-choc {
-  position: absolute;
-  left: 63%;
-  bottom: 27%;
-  width: 19vh;
-}
-@keyframes m-sautille {
-  0%, 100% { rotate: -1.6deg; translate: 0 0; }
-  50% { rotate: 1.6deg; translate: 0 -0.35rem; }
-}
-
-/* ── Les enseignes ── */
-.m-enseignes {
-  position: absolute;
-  top: 0;
-  bottom: 3.4rem;
-  left: 6vw;
-  width: 33rem;
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  justify-content: center;
-}
-.m-logo {
-  position: relative;
-  align-self: center;
-  margin-bottom: 0.4rem;
-}
-.m-logo img {
-  display: block;
-  height: 31vh;
-  max-width: none;
-  margin-inline: -4rem;
-}
-.m-logo.dessin {
-  display: flex;
-  padding: 3vh 0 2vh;
-  font: 400 15vh/0.9 var(--titre);
-}
-.m-logo.dessin b {
-  font-weight: 400;
-  color: var(--recit);
-  -webkit-text-stroke: 0.5rem var(--bulle);
-  paint-order: stroke fill;
-  filter: drop-shadow(0.25rem 0.35rem 0 var(--encre));
-  rotate: calc((mod(var(--i) * 5, 7) - 3) * 2deg);
-}
-.m-logo.dessin b:nth-child(2n) {
-  color: var(--baffe);
-}
-.m-enseigne {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  align-items: center;
-  column-gap: 1rem;
-  margin-top: 1.15rem;
-  padding: 0.62rem 1.5rem 0.8rem 1.7rem;
-  color: var(--encre);
-  transform-origin: 50% -1.2rem;
-  transition: rotate 220ms cubic-bezier(0.3, 1.8, 0.5, 1), translate 120ms ease-out;
-}
-/* Les deux ficelles qui la tiennent à celle du dessus. */
-.m-enseigne::before {
-  content: '';
-  position: absolute;
-  z-index: -2;
-  inset: -1.6rem 3.4rem auto;
-  height: 2.4rem;
-  border: solid #cdb58a;
-  border-width: 0 0.17rem;
-}
-.m-enseigne strong {
-  font: 400 2.65rem/1 var(--titre);
-}
-.m-enseigne small {
-  grid-column: 1;
-  font: 600 1.15rem/1.25 var(--texte);
-}
-.m-total {
-  grid-area: 1 / 2 / 3 / 3;
+.m-entete {
   display: flex;
   align-items: center;
-  gap: 0.35rem;
-  font: 700 1.2rem/1 var(--texte);
+  gap: 1rem 1.6rem;
+  min-height: 3.4rem;
 }
-.m-enseigne:focus {
-  --fond: var(--recit);
-  outline: none;
-  box-shadow: none;
-  color: var(--encre);
-  rotate: -1.1deg;
-  translate: 0.7rem 0;
+.m-entete > .m-titre {
+  flex: 1 1 0;
+  min-width: 0;
 }
-.m-enseigne:active {
-  translate: 0.9rem 0.2rem;
+.m-titre.double h1 {
+  font-size: 2.2rem;
 }
-.m-petites {
-  display: flex;
-  justify-content: center;
-  gap: 1rem;
-  margin-top: 1.5rem;
-}
-
-.m-plaque {
-  position: absolute;
-  top: 2.6rem;
-  right: 5vw;
-  display: grid;
-  grid-template: 'f n l' auto 'f t t' auto 'f g g' auto / auto 1fr auto;
-  gap: 0.15rem 0.9rem;
-  align-items: center;
-  width: 23rem;
-  padding: 0.75rem 1.1rem 0.85rem 0.85rem;
-  transition: translate 120ms ease-out;
-}
-.m-plaque:hover {
-  translate: 0 0.25rem;
-}
-.m-plaque .m-visage {
-  grid-area: f;
-  width: 5rem;
-}
-.m-plaque strong {
-  grid-area: n;
-  font: 400 1.5rem/1.1 var(--titre);
+.m-entete h1 {
+  font-size: 2.9rem;
+  line-height: 1.12;
+  color: var(--bulle);
+  text-shadow: 0 0.18rem 0 rgb(26 17 38 / 0.55);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.m-plaque span:not(.m-visage) {
-  grid-area: t;
+.m-fleche {
+  width: 1.15em;
+  height: 1.15em;
+  margin: -0.1em 0;
 }
-.m-plaque em {
-  grid-area: l;
-  font-style: normal;
-  font-weight: 700;
-  color: var(--recit);
-  white-space: nowrap;
-}
-.m-plaque .jauge {
-  grid-area: g;
-  height: 0.7rem;
-}
-.m-vedettes {
-  position: absolute;
-  right: 5vw;
-  bottom: 2.6rem;
-  padding: 0.55rem 1.3rem 0.7rem;
-  font: 600 1.15rem/1.2 var(--texte);
-}
-.m-vedettes b {
-  font: 400 1.5rem/1.2 var(--titre);
-  color: var(--recit);
-}
-.m-version {
-  position: absolute;
-  left: 6vw;
-  bottom: 1.5rem;
+.m-bascule {
   display: flex;
-  gap: 0.9rem;
+  align-items: center;
+  gap: 0.7rem;
+  text-align: left;
+}
+.m-bascule .m-nom,
+.m-bascule .m-nom small {
+  display: block;
+}
+.m-nom small {
+  font-weight: 500;
+}
+.m-levier {
+  position: relative;
+  flex: none;
+  width: 4.4rem;
+  height: 2rem;
+  background: var(--encre);
+  box-shadow: inset 0 0 0 0.16rem var(--bulle);
+}
+.m-levier i {
+  position: absolute;
+  inset: 0.32rem auto 0.32rem 0.32rem;
+  width: 1.5rem;
+  background: var(--encre-3);
+  transition: translate 130ms ease-out, background-color 130ms;
+}
+.m-levier b {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-items: center;
+  padding: 0 0.55rem;
+  text-align: right;
+  font-size: 1rem;
   color: var(--bulle);
-  text-shadow: 0 0.1rem 0 var(--encre);
 }
-.m-version button {
-  color: var(--recit);
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
-  text-shadow: inherit;
+.m-bascule[aria-checked='true'] .m-levier i {
+  translate: 2.26rem 0;
+  background: var(--recit);
 }
-
-/* ── Première visite ── */
-.m-bienvenue {
-  max-width: none;
-  width: 62rem;
+.m-bascule[aria-checked='true'] .m-levier b {
+  text-align: left;
 }
-.m-bienvenue > .m-papier {
+.m-bascule:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+.m-pasapas {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.m-pasapas output {
   display: grid;
-  grid-template-columns: 19rem 1fr;
-  gap: 2.4rem;
-  padding: 2.6rem 2.8rem 2.6rem 2.4rem;
+  text-align: center;
+  font: 700 1.12rem/1.15 var(--texte);
 }
-.m-bienvenue .m-langue {
-  position: absolute;
-  top: 1.5rem;
-  right: 1.8rem;
+.m-pasapas output span {
+  grid-area: 1 / 1;
 }
-.m-bienvenue h2 {
-  margin-right: 13rem;
-  font-size: 2.6rem;
+.m-pasapas .autre {
+  visibility: hidden;
 }
-.m-essayage > .m-papier {
-  height: 100%;
-  min-height: 27rem;
-}
-.m-essayage .m-pantin {
-  --h: 20rem;
-  position: absolute;
-  left: 50%;
-  bottom: 2.4rem;
-  translate: -50% 0;
-}
-.m-formulaire {
+.m-pas {
+  width: 2.1rem;
+  height: 2.1rem;
   display: grid;
-  align-content: center;
-  gap: 1.1rem;
+  place-items: center;
 }
-.m-formulaire h2 {
-  margin-bottom: 0;
+.m-pas .m-ombre {
+  transform: translate(0.12rem, 0.18rem);
 }
-.m-nomscene {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  align-items: end;
-  gap: 1rem;
+.m-pas svg {
+  width: 1.4rem;
 }
-.m-bienvenue .m-nuancier {
-  grid-template-columns: repeat(12, 1fr);
-  gap: 0.5rem;
+.m-pas:disabled {
+  cursor: default;
+  opacity: 0.35;
 }
-.m-lecon {
-  padding-top: 1rem;
-  border-top: 0.16rem dashed rgb(26 17 38 / 0.3);
-}
-.m-formulaire .m-boutons {
-  margin-top: 0;
-}
-
-/* ── Mise à jour ── */
-.m-maj {
-  width: 44rem;
-}
-.m-notes {
-  margin-top: 1rem;
-  max-height: 40vh;
-  overflow-y: auto;
-  padding: 0.9rem 1.1rem;
-  white-space: pre-line;
-  user-select: text;
-  font: 500 1.08rem/1.45 var(--texte);
-  background: rgb(26 17 38 / 0.07);
-  border-left: 0.35rem solid var(--recit);
-}
-.m-telechargement {
-  position: absolute;
-  right: 2rem;
-  bottom: 1.8rem;
-  width: 24rem;
-  padding: 0.9rem 1.2rem 1rem;
-  pointer-events: auto;
-}
-.m-telechargement .jauge {
-  margin: 0.45rem 0;
-}
-.m-chiffres {
-  display: flex;
-  justify-content: space-between;
-  font-variant-numeric: tabular-nums;
+.m-pas:hover:not(:disabled) {
+  --fond: var(--recit);
 }

@@ -59,7 +59,7 @@ uniform vec4 uVeil;
 uniform vec4 uShadow;
 uniform vec4 uTint;
 vec4 pick(vec2 uv) {
-  return texture(uTexture, uv) * step(0.0, uv.y) * step(uv.y, 1.0);
+  return texture(uTexture, uv) * step(0.0, uv.y) * step(uv.y, uShadow.w);
 }
 void main() {
   vec4 c = pick(vUv);
@@ -68,8 +68,14 @@ void main() {
   finalColor = (c + vec4(vec3(0.102, 0.067, 0.149) * s, s) * (1.0 - c.a)) * uTint.a * vFade;
 }`;
 
-type Vec4 = Float32Array;
-const vec4 = (x = 0, y = 0, z = 0, w = 0): Vec4 => new Float32Array([x, y, z, w]);
+const vec4 = (x = 0, y = 0, z = 0, w = 0): Float32Array => new Float32Array([x, y, z, w]);
+/** Remplit un vecteur sans rien allouer : appelé des dizaines de fois par image. */
+export function put(v: Float32Array, x: number, y: number, z: number, w: number): void {
+  v[0] = x;
+  v[1] = y;
+  v[2] = z;
+  v[3] = w;
+}
 
 let shared: Geometry | null = null;
 let users = 0;
@@ -84,8 +90,8 @@ export class Flat {
   readonly sway = vec4();
   /** Papier calque posé devant : couleur et opacité. Éloigne les plans du fond. */
   readonly veil = vec4(1, 1, 1, 0);
-  /** Décalage de l'ombre en u, v, et opacité. */
-  readonly shadow = vec4();
+  /** Décalage de l'ombre en u, v, et opacité ; puis bas de l'image en v (au-delà de 1, elle continue en miroir). */
+  readonly shadow = vec4(0, 0, 0, 1);
   /** Lumière (rvb) et opacité générale. */
   readonly tint = vec4(1, 1, 1, 1);
   /** Opacité par colonne. */

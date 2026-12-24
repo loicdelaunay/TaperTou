@@ -2,6 +2,7 @@ import {
   type BatchableElement, Batcher, BatcherPipe, type BatcherOptions, type BLEND_MODES, Buffer, BufferUsage, ExtensionType, extensions, Geometry,
   getBatchSamplersUniformGroup, GlProgram, type InstructionSet, type Matrix, type Renderer, type RenderPipe, Shader, type Texture, ViewContainer,
 } from 'pixi.js';
+import type { UvRect } from './sheets';
 
 /**
  * Le papier : un lot de rendu maison pour PixiJS. Toutes les marionnettes à l'écran partent dans le même envoi à la carte
@@ -11,14 +12,6 @@ import {
 
 /** Mots de 32 bits par sommet : x, y, u, v, teinte, papier, repère du bruit. Le lot y ajoute le numéro de texture. */
 const WORDS = 7;
-
-/** Rectangle dans une texture, en coordonnées 0..1. */
-export interface UvRect {
-  u: number;
-  v: number;
-  du: number;
-  dv: number;
-}
 
 /** Morceau de feuille prêt à être posé : positions à l'écran, place dans le dessin (0..1), lumière et brûlure par sommet. */
 export interface Shape {
@@ -261,13 +254,13 @@ void main(void) {
   c.rgb = l < 1.0 ? c.rgb * l : mix(c.rgb, vec3(c.a), (l - 1.0) * 0.8);
   vec4 tint = vColor;
   if (vPaper.z > 0.004) {
-    // Papier qui brûle : braise au bord du trou, puis une bande roussie, puis le dessin.
-    float b = vPaper.z * 1.5 - 0.25 + (noise(vGrain * 2.6) * 0.5 + noise(vGrain * 7.0) * 0.3 + noise(vGrain * 19.0) * 0.2 - 0.5) * 0.6;
-    float gone = smoothstep(0.985, 1.0, b);
-    float char = smoothstep(0.52, 0.93, b);
-    float ember = smoothstep(0.88, 0.97, b);
-    vec3 hot = mix(mix(vec3(1.0, 0.30, 0.06), vec3(1.0, 0.86, 0.32), smoothstep(0.93, 0.985, b)), vec3(0.55, 1.0, 0.35), vPaper.w);
-    c.rgb = mix(c.rgb, vec3(0.10, 0.065, 0.06) * c.a, char * 0.94);
+    // Papier qui brûle : braise au bord du trou, puis une bande roussie, puis le dessin. Le bruit découpe un front irrégulier.
+    float b = vPaper.z + (noise(vGrain * 1.3) * 0.6 + noise(vGrain * 3.4) * 0.28 + noise(vGrain * 9.0) * 0.12 - 0.5) * 0.44;
+    float gone = smoothstep(0.715, 0.725, b);
+    float char = smoothstep(0.42, 0.62, b);
+    float ember = smoothstep(0.645, 0.675, b);
+    vec3 hot = mix(mix(vec3(0.96, 0.27, 0.05), vec3(1.0, 0.85, 0.30), smoothstep(0.67, 0.715, b)), vec3(0.55, 1.0, 0.35), vPaper.w);
+    c.rgb = mix(c.rgb, vec3(0.13, 0.08, 0.07) * c.a, char * 0.9);
     c.rgb = mix(c.rgb, hot * c.a, ember);
     tint.rgb = mix(tint.rgb, vec3(tint.a), ember);
     c *= 1.0 - gone;
@@ -322,6 +315,11 @@ class PaperBatcher extends Batcher {
       u32[o + 6] = raw[i + 6]!;
       u32[o + 7] = id;
     }
+  }
+
+  override packIndex(element: BatchableElement, indexBuffer: Uint16Array | Uint32Array, index: number, offset: number): void {
+    const { idx, indexSize } = element as Layer;
+    for (let i = 0; i < indexSize; i++) indexBuffer[index + i] = offset + idx[i]!;
   }
 
   override packQuadAttributes(): void {

@@ -5,7 +5,7 @@ import { AGES } from '../data/ages';
 import { getUnit, unitFor } from '../data/index';
 import { TURRETS } from '../data/turrets';
 import { dirOf } from '../layout';
-import { buildWave, type Wave } from '../modes/waves';
+import { buildWave } from '../modes/waves';
 import { popCap } from '../queries';
 import { type Fighter, fighterOf, type Profile, profileOf, trade, turretBite } from './value';
 
@@ -21,7 +21,6 @@ export interface Foe {
  * vraiment face à celles d'en face (voir trade). Deux armées de même valeur font match nul.
  */
 export interface Scout {
-  dir: 1 | -1;
   meleeOnly: boolean;
   /** Prix d'un fantassin type à mon âge : l'échelle de toutes les sommes. */
   one: number;
@@ -153,7 +152,7 @@ export function scout(c: Ctx, p: PlayerState): Scout {
   const lane = target ? Math.max(1, Math.abs(target.base.gate - gate)) : s.width * 0.6;
   const contact = foeHead < 1e9 ? (allyHead > 0 ? (allyHead + foeHead) / 2 : foeHead) : allyHead;
   return {
-    dir, meleeOnly, one, home, target, front: home.id === p.id, seen: theirs,
+    meleeOnly, one, home, target, front: home.id === p.id, seen: theirs,
     crowd, enemy, ally, allies, threat, guard,
     danger: felt < one * 0.8 ? 0 : felt / (guard + one * 0.6),
     ram, holdout: (home.base.hp + home.base.shield + home.base.wall.hp) / Math.max(1, ram),
@@ -202,8 +201,8 @@ export function recall(s: SimState, p: PlayerState, sc: Scout, vars: Record<stri
   // Tant qu'on n'a presque rien vu, on s'attend à une armée ordinaire de l'âge d'en face.
   if (target) for (const [role, k] of USUAL) add(paper(unitFor(target.race, age, role).id, age, meleeOnly), one * k);
   // En survie, la prochaine vague est annoncée à tout le monde : autant s'y préparer.
-  const next = s.survival?.phase === 'prep' ? announced(s) : null;
-  if (next) {
+  if (s.survival?.phase === 'prep') {
+    const next = buildWave(s.config, s.survival.wave + 1, s.players.filter((q) => q.team === p.team && q.alive).length);
     for (const q of next.units) {
       const f = paper(q.def, next.age, meleeOnly);
       add(f, f.prof.cost * q.count);
@@ -220,16 +219,6 @@ const USUAL: readonly (readonly [Exclude<ShopRole, 'champion'>, number])[] = [['
 
 /** Une unité telle qu'écrite sur sa fiche, sans bonus. */
 const paper = (id: string, age: AgeId, meleeOnly: boolean): Fighter => ({ prof: profileOf(getUnit(id), age, meleeOnly), q: 1 });
-
-/** Prochaine vague de survie. Calcul pur de la configuration : on garde le dernier résultat. */
-let lastWave: { key: string; wave: Wave } | null = null;
-function announced(s: SimState): Wave {
-  const allies = s.players.filter((q) => q.team === 0 && q.alive).length;
-  const n = s.survival!.wave + 1;
-  const key = `${s.config.seed}/${s.config.startAge}/${s.config.maxAge}/${s.config.pace}/${n}/${allies}`;
-  if (lastWave?.key !== key) lastWave = { key, wave: buildWave(s.config, n, allies) };
-  return lastWave.wave;
-}
 
 /** Ce que vaut une troupe à moi face à l'armée attendue : or ennemi détruit par pièce dépensée. */
 export function worthAgainst(foes: readonly Foe[], crowd: number, f: Fighter): number {

@@ -1,39 +1,84 @@
 import { CanvasSource, ImageSource, type Renderer, Texture, type TextureSource } from 'pixi.js';
-import { assetUrl, type Frame, loadManifests, type Manifests, unitSheet, type UnitSheet } from '../../app/assets';
+import { assetUrl, loadManifests, type UnitSheet } from '../../app/assets';
 import type { Settings } from '../../app/contracts';
 import { UNITS } from '../../sim/index';
 import type { UnitDef } from '../../sim/types';
 import { drawDoll } from './doll';
-import { MIRRORED } from './fixes';
-import type { UvRect } from './paper';
-
-/** Une pose découpée : sa place dans la texture et sa taille en px-monde autour de l'ancre, y vers le haut. */
-export interface Figure {
-  uv: UvRect;
-  cloth: UvRect | null;
-  x0: number;
-  x1: number;
-  y0: number;
-  y1: number;
-}
+import type { Sheet } from './drape';
+import { Mask } from './mask';
+import { type Figure, figureOf, HUMAN, MIRRORED, sheetFor } from './sheets';
 
 /** Planche d'une unité, partagée par tous les joueurs : le tissu est teinté au moment d'afficher. */
-export interface Costume {
-  readonly id: string;
+export class Costume {
   /** null tant que l'image n'est pas prête. */
-  texture: Texture | null;
-  figures: readonly Figure[];
-  /** Hauteur du corps et bouche de l'arme, en px-monde. */
-  h: number;
-  muzzle: readonly [number, number];
+  texture: Texture | null = null;
+  figures: readonly Figure[] = [];
+  /** Bouche de l'arme, en px-monde. */
+  muzzle: readonly [number, number] = [40, 60];
+  /** Où il y a vraiment du papier dans la planche. */
+  mask: Mask = Mask.FULL;
   /** Marionnettes qui le portent en ce moment, et dernière utilisation. */
-  users: number;
-  last: number;
-  loading: Promise<void> | null;
+  users = 0;
+  last = 0;
+  loading: Promise<void> | null = null;
+  private chests: ([number, number] | undefined)[] = [];
+  private readonly hearts = new Map<number, Float32Array>();
+  private foot: { x: number; half: number } | null = null;
+
+  /** h : hauteur du corps en px-monde. */
+  constructor(readonly id: string, readonly h: number) {}
+
+  /** Endroit du torse où épingler une décoration dans une pose, 0..1 depuis le coin haut gauche du dessin. */
+  chest(frame: number): [number, number] {
+    const f = this.figures[frame] ?? this.figures[0]!;
+    return (this.chests[frame] ??= this.mask.flesh(f, 0, this.h * 0.57, this.h * 0.1));
+  }
+
+  /** Ce qui touche le sol dans la pose de repos : milieu et demi-largeur, en px-monde. Donne sa taille à l'ombre. */
+  get footing(): { x: number; half: number } {
+    if (!this.foot) {
+      const f = this.figures[0]!;
+      let low = 1;
+      let high = 0;
+      for (let s = 0.01; s < 1; s += 0.02) {
+        if (Math.max(this.mask.at(f, s, 0.97), this.mask.at(f, s, 0.93), this.mask.at(f, s, 0.88)) < 0.5) continue;
+        low = Math.min(low, s);
+        high = Math.max(high, s);
+      }
+      if (high <= low) [low, high] = [0.25, 0.75];
+      const w = f.x1 - f.x0;
+      this.foot = { x: f.x0 + ((low + high) / 2) * w, half: ((high - low) / 2) * w };
+    }
+    return this.foot;
+  }
+
+  /** Épaisseur de papier autour de chaque sommet d'une feuille, 0..1 : le feu prend d'abord là où il y en a peu. */
+  heart(frame: number, sheet: Sheet): Float32Array {
+    const key = frame * 100000 + sheet.n;
+    let h = this.hearts.get(key);
+    if (!h) {
+      const f = this.figures[frame] ?? this.figures[0]!;
+      h = Float32Array.from({ length: sheet.n }, (_, i) => this.mask.around(f, sheet.st[i * 2]!, sheet.st[i * 2 + 1]!, this.h * 0.16));
+      this.hearts.set(key, h);
+    }
+    return h;
+  }
+
+  /** Les poses viennent d'être (re)chargées. */
+  fit(texture: Texture, figures: readonly Figure[], muzzle: readonly [number, number], mask: Mask): void {
+    this.texture = texture;
+    this.figures = figures;
+    this.muzzle = muzzle;
+    this.mask = mask;
+    this.chests = [];
+    this.hearts.clear();
+    this.foot = null;
+  }
 }
 
 interface Loaded {
   source: TextureSource;
+  mask: Mask;
   /** Taille de l'image d'origine, en pixels. */
   w: number;
   h: number;
@@ -43,48 +88,6 @@ interface Loaded {
 const DETAIL: Record<Settings['quality'], number> = { low: 0.5, medium: 0.75, high: 1 };
 /** Planches sans porteur gardées prêtes : deux âges complets pour quatre peuples. Au-delà, les plus anciennes sont rendues. */
 const SPARE = 48;
-const HUMAN = 120;
-
-/** Planche à utiliser : la bonne, sinon une cousine de même gabarit, sinon le repli général. */
-export function sheetFor(def: UnitDef, known: Manifests['units']): UnitSheet | null {
-  const own = known[def.id];
-  if (own) return own;
-  let best: UnitSheet | null = null;
-  let gap = 1e9;
-  for (const [id, sheet] of Object.entries(known)) {
-    const d = UNITS[id];
-    if (!d || d.race !== def.race || d.look.rig !== def.look.rig) continue;
-    const far = Math.abs(d.age - def.age) + Math.abs(d.look.scale - def.look.scale) * 2 + (d.role === def.role ? 0 : 1.5);
-    if (far < gap) {
-      gap = far;
-      best = sheet;
-    }
-  }
-  return best ?? unitSheet(def.id);
-}
-
-/** Range une pose dans l'espace du jeu. `mirror` retourne un dessin tourné du mauvais côté. */
-export function figureOf(f: Frame, k: number, scale: number, w: number, h: number, mirror: boolean): Figure {
-  const [x, y, fw, fh, ax, ay] = f;
-  // On rogne un cheveu : au bord exact, le lissage irait chercher la pose voisine dans la planche.
-  const e = Math.min(1.25, fw / 8, fh / 8);
-  const s = scale / k;
-  const uv: UvRect = { u: (x + e) / w, v: (y + e) / h, du: (fw - 2 * e) / w, dv: (fh - 2 * e) / h };
-  const cloth: UvRect | null = f.length === 10
-    ? { u: (f[6] + (e * f[8]) / fw) / w, v: (f[7] + (e * f[9]) / fh) / h, du: (f[8] - (2 * e * f[8]) / fw) / w, dv: (f[9] - (2 * e * f[9]) / fh) / h }
-    : null;
-  let x0 = (e - ax) * s;
-  let x1 = (fw - e - ax) * s;
-  if (mirror) {
-    [x0, x1] = [-x1, -x0];
-    for (const r of [uv, cloth]) {
-      if (!r) continue;
-      r.u += r.du;
-      r.du = -r.du;
-    }
-  }
-  return { uv, cloth, x0, x1, y0: (ay - fh + e) * s, y1: (ay - e) * s };
-}
 
 /** La penderie : charge les planches à la demande, les partage, et rend la mémoire de celles qui ne servent plus. */
 export class Wardrobe {
@@ -102,7 +105,7 @@ export class Wardrobe {
   get(def: UnitDef): Costume {
     let c = this.all.get(def.id);
     if (!c) {
-      c = { id: def.id, texture: null, figures: [], h: HUMAN * def.look.scale, muzzle: [40, 60], users: 0, last: 0, loading: null };
+      c = new Costume(def.id, HUMAN * def.look.scale);
       this.all.set(def.id, c);
     }
     c.last = ++this.clock;
@@ -123,7 +126,7 @@ export class Wardrobe {
     else {
       const { canvas, sheet: drawn } = drawDoll(def);
       const source = new CanvasSource({ resource: canvas, autoGenerateMipmaps: true, scaleMode: 'linear', label: `pantin ${def.id}` });
-      this.fit(c, def, drawn, { source, w: canvas.width, h: canvas.height });
+      this.fit(c, def, drawn, { source, mask: Mask.of(canvas, canvas.width, canvas.height), w: canvas.width, h: canvas.height });
     }
     c.loading = null;
     this.tidy();
@@ -133,9 +136,8 @@ export class Wardrobe {
     // La planche d'une cousine est remise à la taille de l'unité qui l'emprunte.
     const scale = (HUMAN * def.look.scale) / sheet.h;
     const flipped = MIRRORED[sheet.file.slice(6, -5)] ?? [];
-    c.figures = sheet.frames.map((f, i) => figureOf(f, sheet.k, scale, image.w, image.h, flipped.includes(i)));
-    c.muzzle = [sheet.muzzle[0] * scale, sheet.muzzle[1] * scale];
-    c.texture = new Texture({ source: image.source });
+    const figures = sheet.frames.map((f, i) => figureOf(f, sheet.k, scale, image.w, image.h, flipped.includes(i)));
+    c.fit(new Texture({ source: image.source }), figures, [sheet.muzzle[0] * scale, sheet.muzzle[1] * scale], image.mask);
   }
 
   private async fetch(sheet: UnitSheet): Promise<Loaded> {
@@ -146,6 +148,7 @@ export class Wardrobe {
     let bitmap = await createImageBitmap(blob, { premultiplyAlpha: 'premultiply' });
     // Les coordonnées du manifeste sont celles de l'image d'origine, même si on la réduit.
     const { width: w, height: h } = bitmap;
+    const mask = Mask.of(bitmap, w, h);
     if (detail < 1) {
       const small = await createImageBitmap(bitmap, {
         premultiplyAlpha: 'premultiply', resizeWidth: Math.round(w * detail), resizeHeight: Math.round(h * detail), resizeQuality: 'high',
@@ -157,7 +160,7 @@ export class Wardrobe {
       resource: bitmap, alphaMode: 'premultiplied-alpha', autoGenerateMipmaps: true, scaleMode: 'linear', autoGarbageCollect: false, label: sheet.file,
     });
     await this.upload(source, bitmap);
-    return { source, w, h };
+    return { source, mask, w, h };
   }
 
   /** Envoie l'image à la carte graphique puis rend la copie en mémoire vive : elle pèse autant que la texture. */

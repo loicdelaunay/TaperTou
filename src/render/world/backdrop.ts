@@ -1,11 +1,12 @@
-import { Container, type Texture, TilingSprite } from 'pixi.js';
-import { art } from '../../app/assets';
+import { Container, type Texture, type TextureSource, TilingSprite } from 'pixi.js';
+import { art, assetUrl } from '../../app/assets';
 import type { Settings } from '../../app/contracts';
 import type { MapId } from '../../sim/types';
 import type { Camera } from './camera';
-import { COLS, Flat } from './flat';
-import { drawEdge, drawPanel, drawPlane, PLANES, type PlaneId, THEMES } from './scenery';
+import { COLS, Flat, put } from './flat';
+import { drawPlane, PLANES, type PlaneId, THEMES } from './scenery';
 import { discard, loadBitmap, sheet } from './textures';
+import { drawEdge, drawPanel } from './woodwork';
 
 /** Réglages d'un plan. */
 interface Plane {
@@ -30,12 +31,10 @@ const SETUP: Record<Exclude<PlaneId, 'sky'>, Plane> = {
   front: { drift: 1.15, zoom: 0.6, size: 0.46, foot: 3, veil: 0, shadow: [0, 0, 0] },
 };
 
-const SKY = { drift: 0.06, veil: 0.2 };
+const SKY = { drift: 0.06, veil: 0.15 };
 
 /** Rebord de la scène, en fraction de la hauteur : le premier plan y est collé, l'interface est punaisée dessous. */
 const LIP = 0.8;
-/** Épaisseur du carton ondulé du rebord, en px-monde au zoom 1. */
-const EDGE = 21;
 
 /** Profondeur de la déchirure en haut du sol, en pixels d'image : au-dessous, c'est plein partout. */
 function tearDepth(image: CanvasImageSource, w: number, h: number): number {
@@ -70,22 +69,27 @@ export class Backdrop {
   private tear = 60;
   private time = 0;
   private world = 3860;
-  /** Opacité du premier plan par tranche de terrain, fournie par la carte des combats. */
-  clearing: ((x: number) => number) | null = null;
+  /** Taille des images chargées par rapport aux originales. */
+  private scale = 1;
+  private gone = false;
+  /** Présence de troupes derrière le premier plan, par colonne d'écran, 0..1 : il s'efface devant elles. */
+  private readonly crowd = new Float32Array(COLS + 1);
 
-  async load(map: MapId, worldWidth: number, quality: Settings['quality'], progress: (p: number) => void): Promise<void> {
+  /** `upload` envoie une texture à la carte graphique : fait pendant le chargement, le premier lever de rideau ne saccade pas. */
+  async load(map: MapId, worldWidth: number, quality: Settings['quality'], upload: (s: TextureSource) => void, progress: (p: number) => void): Promise<void> {
     this.world = worldWidth;
     const shrink = quality === 'low' ? 0.5 : 1;
     let done = 0;
     const images = await Promise.all(PLANES.map(async (id) => {
       const entry = art(`map_${map}_${id}`);
-      const image = (entry && (await loadBitmap(entry.file, shrink))) || drawPlane(map, id, shrink);
+      const image = (entry && (await loadBitmap(assetUrl(entry.file), shrink))) || drawPlane(map, id, shrink);
       progress(++done / PLANES.length);
-      return { id, image, scale: entry ? shrink : shrink };
+      return { id, image };
     }));
-    for (const { id, image, scale } of images) {
-      if (id === 'ground') this.tear = tearDepth(image, image.width, image.height) / scale;
-      const texture = sheet(image, { wrapU: 'mirror-repeat' });
+    for (const { id, image } of images) {
+      if (this.gone) return;
+      if (id === 'ground') this.tear = tearDepth(image, image.width, image.height) / shrink;
+      const texture = sheet(image, { wrapU: 'mirror-repeat', wrapV: id === 'ground' ? 'mirror-repeat' : 'clamp-to-edge' });
       this.textures.push(texture);
       const flat = new Flat(texture);
       this.flats.set(id, flat);
@@ -93,20 +97,24 @@ export class Backdrop {
       flat.veil.set(theme.haze);
       flat.veil[3] = (id === 'sky' ? SKY.veil : SETUP[id].veil) * theme.veil;
       if (id !== 'front') this.back.addChild(flat.mesh);
+      upload(texture.source);
+      // Une image à la fois : l'écran de chargement reste fluide.
+      await new Promise((resolve) => setTimeout(resolve));
     }
     this.scale = shrink;
     await this.buildFront();
   }
-  private scale = 1;
 
   /** Façade sombre, rebord en carton ondulé, puis les accessoires du premier plan, collés dessus. */
   private async buildFront(): Promise<void> {
     const dark = art('tex_dark');
-    const panel = sheet((dark && (await loadBitmap(dark.file))) || drawPanel(), { wrapU: 'repeat', wrapV: 'repeat' });
+    const image = (dark && (await loadBitmap(assetUrl(dark.file)))) || drawPanel();
+    if (this.gone) return;
+    const panel = sheet(image, { wrapU: 'repeat', wrapV: 'repeat' });
     const edge = sheet(drawEdge(), { wrapU: 'repeat' });
     this.textures.push(panel, edge);
     this.panel = new TilingSprite({ texture: panel, width: 64, height: 64 });
-    this.edge = new TilingSprite({ texture: edge, width: 64, height: EDGE });
+    this.edge = new TilingSprite({ texture: edge, width: 64, height: 64 });
     this.front.addChild(this.panel, this.edge);
     const props = this.flats.get('front');
     if (props) this.front.addChild(props.mesh);
@@ -114,6 +122,7 @@ export class Backdrop {
 
   update(dt: number, cam: Camera, still: boolean): void {
     this.time += dt;
+    this.reveal(dt);
     for (const [id, flat] of this.flats) {
       if (id === 'sky') this.placeSky(flat, cam, still);
       else this.place(id, flat, SETUP[id], cam);
@@ -122,7 +131,7 @@ export class Backdrop {
       const { front } = SETUP;
       const y = Math.round(this.lip(cam));
       const k = cam.base / 2;
-      const slide = -((cam.x - this.world / 2) * front.drift + 0) * cam.base * (cam.scale / cam.base) ** front.zoom + cam.offX * front.drift;
+      const slide = -(cam.x - this.world / 2) * front.drift * cam.base * (cam.scale / cam.base) ** front.zoom + cam.offX * front.drift;
       this.edge.position.set(0, y);
       this.edge.width = this.panel.width = cam.width;
       this.edge.height = this.edge.texture.height * k;
@@ -148,10 +157,10 @@ export class Backdrop {
     const room = Math.max(0, iw - w / s);
     const at = Math.min(1, Math.max(0, (cam.x - cam.span / 2) / travel));
     const u = room * at - (cam.offX * SKY.drift) / s;
-    const bottom = cam.horizon + 40 * cam.base;
-    f.quad.set([0, 0, w, bottom]);
-    f.map.set([u / iw, 0, w / s / iw, bottom / s / ih]);
-    f.sway.set(still ? [0, 0, 0, 0] : [2.6 / iw, this.time * 0.5, 1.2 / ih, 0]);
+    const bottom = cam.horizon + cam.offY + 40 * cam.base;
+    put(f.quad, 0, 0, w, bottom);
+    put(f.map, u / iw, 0, w / s / iw, bottom / s / ih);
+    put(f.sway, still ? 0 : 4.2 / iw, this.time * 0.55, still ? 0 : 1.6 / ih, 0);
   }
 
   private place(id: PlaneId, f: Flat, p: Plane, cam: Camera): void {
@@ -167,10 +176,29 @@ export class Backdrop {
     const bottom = (id === 'front' ? this.lip(cam) : cam.horizon + cam.offY * p.drift) + foot * k;
     const pad = Math.max(0, -p.shadow[1] * k) + 2;
     const top = bottom - ih * s - pad;
-    f.quad.set([0, top, w, bottom - top]);
-    f.map.set([x0 / iw, -pad / (ih * s), w / s / iw, (bottom - top) / (ih * s)]);
-    f.shadow.set([(p.shadow[0] * k) / (iw * s), (p.shadow[1] * k) / (ih * s), p.shadow[2], 0]);
-    if (id === 'front' && this.clearing) for (let c = 0; c <= COLS; c++) f.fade[c] = this.clearing(cam.toWorld((c / COLS) * w, 0).x);
+    // Vu de loin, l'image du sol n'atteint pas le rebord de la scène : ses dernières strates continuent en miroir.
+    const end = id === 'ground' ? Math.max(bottom, this.lip(cam) + 4) : bottom;
+    put(f.quad, 0, top, w, end - top);
+    put(f.map, x0 / iw, -pad / (ih * s), w / s / iw, (end - top) / (ih * s));
+    put(f.shadow, (p.shadow[0] * k) / (iw * s), (p.shadow[1] * k) / (ih * s), p.shadow[2], id === 'ground' ? 9 : 1);
+  }
+
+  /** Nouveau relevé des troupes : le premier plan revient partout où personne n'est signalé. */
+  cover(): void {
+    this.crowd.fill(0);
+  }
+  /** Annonce une troupe qui passerait derrière le premier plan. x et rayon en pixels CSS. */
+  uncover(x: number, reach: number, w: number): void {
+    const from = Math.max(0, Math.ceil(((x - reach) / w) * COLS));
+    const to = Math.min(COLS, Math.floor(((x + reach) / w) * COLS));
+    for (let c = from; c <= to; c++) this.crowd[c] = 1;
+  }
+
+  private reveal(dt: number): void {
+    const f = this.flats.get('front');
+    if (!f) return;
+    const ease = 1 - Math.exp(-7 * dt);
+    for (let c = 0; c <= COLS; c++) f.fade[c]! += (1 - 0.86 * this.crowd[c]! - f.fade[c]!) * ease;
   }
 
   private footOf(id: PlaneId, p: Plane, imageHeight: number): number {
@@ -180,6 +208,7 @@ export class Backdrop {
   }
 
   destroy(): void {
+    this.gone = true;
     for (const f of this.flats.values()) f.destroy();
     for (const t of this.textures) discard(t);
     this.flats.clear();

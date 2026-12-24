@@ -1,5 +1,4 @@
 import { ImageSource, Texture, type WRAP_MODE } from 'pixi.js';
-import { assetUrl } from '../../app/assets';
 
 /**
  * Images du décor : grandes, propres à une carte, libérées à la fin de la partie. On les charge donc à la main plutôt
@@ -25,10 +24,10 @@ export function sheet(resource: ImageBitmap | HTMLCanvasElement | OffscreenCanva
   });
 }
 
-/** null si le fichier manque ou est illisible : l'appelant dessine alors un décor de secours. */
-export async function loadBitmap(file: string, shrink = 1): Promise<ImageBitmap | null> {
+/** null si l'image manque ou est illisible : l'appelant dessine alors quelque chose à la place. */
+export async function loadBitmap(url: string, shrink = 1): Promise<ImageBitmap | null> {
   try {
-    const r = await fetch(assetUrl(file));
+    const r = await fetch(url);
     if (!r.ok) return null;
     const blob = await r.blob();
     const full = await createImageBitmap(blob, { premultiplyAlpha: 'premultiply' });

@@ -3,9 +3,10 @@ import { TICK_RATE } from '../constants';
 import { defOf, touchable } from '../ctx';
 import { AGES } from '../data/ages';
 import { POWERS } from '../data/powers';
+import { dirOf } from '../layout';
 import { powerReady } from '../queries';
 import { rand } from '../rng';
-import { act, forgets, type Mind } from './mind';
+import { act, forgets, type Mind, timeLeft } from './mind';
 import { profileOf } from './value';
 
 /** Une cible possible : où elle sera à l'impact, et ce qu'on gagne à la toucher (en fantassins). */
@@ -50,7 +51,12 @@ export function usePowers(m: Mind): void {
     const calm = 1.35 - 0.7 * Math.min(1, waited / talent.power.patience);
     const need = WORTHY * talent.power.need * calm * (m.sc.danger > 1 ? 0.65 : 1);
     const def = POWERS[p.race][slot];
-    const aim = aimAt(m, def);
+    let aim = aimAt(m, def);
+    if ((!aim || aim.score < need) && def.kind === 'strike' && m.sc.target && timeLeft(m) <= 0) {
+      // Mort subite : les murs fondent. Faute de troupes à viser, le ciel tombe sur la base, juste derrière la porte.
+      const { base, team } = m.sc.target;
+      aim = { x: base.gate - dirOf(team) * 100, score: need };
+    }
     if (!aim || aim.score < need || forgets(m)) continue;
     const x = aim.x + (rand(s) - 0.5) * 2 * talent.power.miss;
     if (act(m, { k: 'power', slot, x: Math.round(x) })) {

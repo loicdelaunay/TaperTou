@@ -161,7 +161,7 @@ function ageCurve(config: MatchConfig, n: number): number {
  */
 function strength(n: number): number {
   let q = 3;
-  for (let k = 1; k < n; k++) q *= k < 5 ? 1.27 : k < 10 ? 1.36 : k < 15 ? 1.28 : k < 20 ? 1.15 : 1.075;
+  for (let k = 1; k < n; k++) q *= k < 5 ? 1.27 : k < 10 ? 1.38 : k < 15 ? 1.3 : k < 20 ? 1.17 : 1.08;
   return q;
 }
 

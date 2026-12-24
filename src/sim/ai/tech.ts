@@ -62,6 +62,9 @@ function incomeGain(m: Mind, mod: TechMod): number {
   }
 }
 
+/** Ce qu'a coûté un piège à chaque niveau, en fantassins. */
+const TRAP_WORTH = [0, 1.6, 5, 10];
+
 /** Valeur immédiate d'un bonus de défense. */
 function wallGain(m: Mind, mod: TechMod, need: number): number {
   const p = m.p;
@@ -77,8 +80,8 @@ function wallGain(m: Mind, mod: TechMod, need: number): number {
     case 'turretRange': return more * guns * 0.95 * need;
     case 'turretPen': return more * guns * 0.3 * need;
     case 'sockets': return m.gold * 3 * need;
-    case 'trapDmg': return p.base.trap.level > 0 ? more * m.gold * 2 * need : 0;
-    case 'trapCd': return p.base.trap.level > 0 ? -more * m.gold * 2 * need : 0;
+    case 'trapDmg': return more * m.gold * TRAP_WORTH[p.base.trap.level]! * need;
+    case 'trapCd': return (1 / mod.value - 1) * m.gold * TRAP_WORTH[p.base.trap.level]! * need;
     default: return 0;
   }
 }
@@ -153,6 +156,12 @@ function* nextSteps(p: PlayerState): Generator<TechDef> {
 }
 const BRANCHES: readonly TechBranch[] = ['war', 'race', 'economy', 'defense'];
 
+/** Petite préférence propre à la partie, de 0,82 à 1,18 : deux options proches ne se départagent pas toujours pareil. */
+function fancy(m: Mind, t: TechDef): number {
+  const mix = t.tier * 37 + (t.choice === 'B' ? 53 : 0) + BRANCHES.indexOf(t.branch) * 29 + m.v.pet! * 61 + Math.round(m.v.mood! * 100) * 17;
+  return 0.82 + (mix % 100) * 0.0036;
+}
+
 /** Meilleure recherche possible maintenant, ou null (labo occupé, tout est fait, âge trop jeune). */
 export function bestTech(m: Mind, n: Needs, hunch: () => number): { tech: TechDef; cost: number; roi: number } | null {
   const p = m.p;
@@ -160,7 +169,7 @@ export function bestTech(m: Mind, n: Needs, hunch: () => number): { tech: TechDe
   let best: { tech: TechDef; cost: number; roi: number } | null = null;
   for (const t of nextSteps(p)) {
     const cost = techCost(p, t);
-    const roi = (techWorth(m, t, n) / cost) * m.temper.branch[t.branch] * hunch();
+    const roi = (techWorth(m, t, n) / cost) * m.temper.branch[t.branch] * fancy(m, t) * hunch();
     if (!best || roi > best.roi) best = { tech: t, cost, roi };
   }
   return best;

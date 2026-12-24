@@ -1,4 +1,4 @@
-import type { ComponentChildren, JSX } from 'preact';
+import type { ComponentChildren, CSSProperties, JSX } from 'preact';
 import { art, assetUrl } from '../../app/assets';
 import type { MapId } from '../../sim/index';
 import { hash, wobble } from '../kit/index';
@@ -36,7 +36,7 @@ export function Scenery({ map, class: cls = '', children }: { map: MapId; class?
         const real = art(`map_${map}_${plane}`);
         const [base, amp] = SHAPE[plane];
         return real
-          ? <img key={plane} class={`m-plan ${plane}`} src={assetUrl(real.file)} alt="" decoding="async" draggable={false} />
+          ? <img key={plane} class={`m-plan ${plane}`} src={assetUrl(real.file)} alt="" decoding="async" draggable={false} style={{ '--r': (real.w ?? 6) / (real.h ?? 1) } as CSSProperties} />
           : (
             <svg key={plane} class={`m-plan dessin ${plane}`} viewBox="0 0 200 100" preserveAspectRatio="none" aria-hidden="true">
               <path d={hills(hash(map + plane), base - 2.2, amp)} fill="#fbfaf4" opacity=".75" />

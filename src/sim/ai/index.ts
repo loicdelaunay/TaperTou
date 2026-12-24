@@ -3,9 +3,9 @@ import { TICK_RATE } from '../constants';
 import type { Ctx } from '../ctx';
 import { SHOP_ROLES } from '../data/index';
 import { randInt, randRange } from '../rng';
-import { goalGold, leadArmy, nextGoal, outlook, type Stance } from './army';
+import { goalGold, leadArmy, nextGoal, outlook, PETS, type Stance } from './army';
 import { type AgePlan, agePlan, bestDefense, bestGrowth, HABIT, needsOf, type Offer } from './build';
-import { buy, forgets, type Goals, makeMind, type Mind, purse, settle, spare } from './mind';
+import { buy, forgets, type Goals, makeMind, type Mind, purse, settle, spare, timeLeft } from './mind';
 import { usePowers } from './powers';
 import { TALENTS } from './profiles';
 import { scout } from './scout';
@@ -30,7 +30,10 @@ export function tickAi(c: Ctx): void {
 function wakeUp(c: Ctx, p: PlayerState): AiMemory {
   return {
     nextThink: c.s.tick + 4 + randInt(c.s, 16), plan: '', save: 0,
-    vars: { at: c.s.tick, earned: p.stats.goldEarned, xp: p.xp, mood: Math.round(randRange(c.s, 0.85, 1.18) * 100) / 100 },
+    vars: {
+      at: c.s.tick, earned: p.stats.goldEarned, xp: p.xp,
+      mood: Math.round(randRange(c.s, 0.85, 1.18) * 100) / 100, pet: randInt(c.s, PETS.length),
+    },
   };
 }
 
@@ -57,8 +60,10 @@ function manage(m: Mind): void {
   if (!v.goal) nextGoal(m);
   const { stance } = outlook(m);
   const needs = needsOf(m);
-  const growth = bestGrowth(m, needs);
-  const shelter = bestDefense(m, needs);
+  // Mort subite : les murs fondent et rien n'aura le temps de rapporter. Tout pour la troupe.
+  const over = timeLeft(m) <= 0;
+  const growth = over ? null : bestGrowth(m, needs);
+  const shelter = over ? null : bestDefense(m, needs);
   const age = agePlan(m);
   settle(m, goals(m, stance, growth, shelter, age));
   m.ai.save = Math.round(Math.max(0, purse(m, 'age')));
@@ -75,8 +80,7 @@ function manage(m: Mind): void {
   if (shelter && (rich || (pressed ? shelter.roi > 1.1 : purse(m, 'def') >= shelter.cost * RIPE)) && !forgets(m)) {
     if (buy(m, shelter.cmd, shelter.cost, 'def') && shelter.cmd.k === 'upgradeWall') v.mason = m.s.tick + m.talent.mason * TICK_RATE;
   }
-  const investing = stance === 'calm' || stance === 'siege';
-  if (growth && (rich || (investing && purse(m, 'grow') >= growth.cost * RIPE)) && !forgets(m)) buy(m, growth.cmd, growth.cost, 'grow');
+  if (growth && stance !== 'last' && (rich || purse(m, 'grow') >= growth.cost * RIPE) && !forgets(m)) buy(m, growth.cmd, growth.cost, 'grow');
 }
 
 /** Met à jour ce que l'IA sait de ses revenus, de son expérience et de ses habitudes. */
@@ -91,20 +95,21 @@ function observe(m: Mind): void {
   v.xp = p.xp;
   v.at = m.s.tick;
   // Une attaque laisse des traces : on continue à se fortifier un moment après.
-  const alert = m.sc.front || !m.sc.target ? Math.min(1, m.sc.danger * 0.7) : 0;
+  const alert = m.sc.front ? Math.min(1, m.sc.danger * 0.7) : 0;
   v.siege = Math.max(alert, (v.siege ?? 0) * Math.max(0, 1 - dt / 50));
   for (const role of SHOP_ROLES) if (v[`use:${role}`]) v[`use:${role}`]! *= Math.max(0, 1 - dt / HABIT);
   m.income = Math.max(1, v.income);
 }
 
 /** Part de la croissance selon la posture : on n'ouvre pas une mine quand l'ennemi arrive avec un bélier. */
-const INVEST: Record<Stance, number> = { calm: 0.75, brace: 0.05, siege: 0.45, last: 0 };
+const INVEST: Record<Stance, number> = { calm: 0.75, siege: 0.45, last: 0 };
 
 function goals(m: Mind, stance: Stance, growth: Offer | null, shelter: Offer | null, age: AgePlan): Goals {
   const { temper: t, sc } = m;
   const army = t.army * m.talent.brawl;
   // Plus un investissement rapporte, plus on y met : une mine qui se rembourse en une minute passe avant tout.
-  const grow = growth ? t.grow * Math.min(3.2, Math.max(0, growth.roi - 0.85) * INVEST[stance]) : 0;
+  const opening = m.v.waves ? 1 : t.opening;
+  const grow = growth ? t.grow * opening * Math.min(3.2, Math.max(0, growth.roi - 0.85) * INVEST[stance]) : 0;
   // Même la plus insouciante finit par poser une première tourelle.
   const least = sc.front ? army * (m.p.base.sockets.some((q) => q) ? 0.06 : 0.22) : 0;
   const def = shelter ? Math.min(1.6, Math.max(least, (shelter.roi - 0.35) * 0.4)) : 0;

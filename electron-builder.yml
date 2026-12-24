@@ -1,7 +1,7 @@
-# Installeur Windows et mises à jour. La publication est faite par .github/workflows/release.yml.
+# Jeux installables pour Windows, Linux et Mac, et mises à jour. La publication est faite par .github/workflows/release.yml.
 appId: fr.tapertou.game
 productName: TaperTou
-copyright: TaperTou, licence MIT
+copyright: Copyright © 2026 TaperTou
 
 directories:
   output: release
@@ -32,7 +32,11 @@ publish:
   owner: loicdelaunay
   repo: TaperTou
 
-# L'icône est build/icon.ico (win) ; si elle manque, celle d'Electron est utilisée.
+toolsets:
+  # Lanceur AppImage récent : il marche sans installer FUSE, y compris sur Steam Deck.
+  appimage: 1.0.3
+
+# L'icône est build/icon.ico (Windows) et build/icon.png (Linux, Mac) ; si elle manque, celle d'Electron est utilisée.
 win:
   target:
     - target: nsis
@@ -47,7 +51,41 @@ nsis:
   deleteAppDataOnUninstall: false
   installerLanguages: [fr_FR, en_US]
 
-# Essais sans Windows : node tools/electron-smoke.mjs --app release/linux-unpacked/tapertou
+# Un seul fichier pour les Mac Intel et Apple Silicon.
+mac:
+  target:
+    - target: dmg
+      arch: universal
+  artifactName: TaperTou-${version}-mac.${ext}
+  category: public.app-category.strategy-games
+  # Sans certificat Apple (payant), signature « ad hoc » : obligatoire pour démarrer sur Apple Silicon, mais macOS
+  # demande une confirmation au premier lancement, et la mise à jour se télécharge à la main (voir electron/updater.ts).
+  identity: '-'
+  hardenedRuntime: false
+  notarize: false
+  extendInfo:
+    NSLocalNetworkUsageDescription: TaperTou cherche les parties de tes amis sur le réseau local.
+
+dmg:
+  title: TaperTou ${version}
+
+# AppImage : un fichier à lancer, qui se met à jour tout seul. deb : pour Ubuntu et Debian, où le bac à sable
+# de Chromium a besoin d'un profil AppArmor que seule une vraie installation peut poser.
 linux:
-  target: dir
+  target:
+    - target: AppImage
+      arch: x64
+    - target: deb
+      arch: x64
+  artifactName: TaperTou-${version}-linux.${ext}
+  executableName: tapertou
   category: Game
+  maintainer: TaperTou <loicdelaunay@users.noreply.github.com>
+  synopsis: Bagarre de marionnettes en papier, de la préhistoire au futur
+  desktop:
+    entry:
+      Name: TaperTou
+      Comment: Bagarre de marionnettes en papier, de la préhistoire au futur
+      Categories: Game;StrategyGame;
+deb:
+  packageCategory: games

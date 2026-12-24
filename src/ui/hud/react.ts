@@ -1,6 +1,7 @@
-import { TECH_BY_ID, check, currentWave, getUnit, type SimEvent, type SimState } from '../../sim/index';
+import { TECH_BY_ID, check, currentWave, getUnit, type AgeId, type SimEvent, type SimState } from '../../sim/index';
 import { int, name, say } from './format';
 import type { HudModel } from './model';
+import { warm } from './pictures';
 
 /** Traduit les événements de la partie en annonces, avis et secousses. Renvoie true s'il faut relire l'état tout de suite. */
 
@@ -29,7 +30,7 @@ export function react(hud: HudModel, s: SimState, events: readonly SimEvent[]): 
       case 'evolve':
         wake = true;
         if (e.player === me || (me < 0 && e.player === hud.follow.value)) {
-          hud.mended.value++;
+          if (e.player === me) hud.mend();
           hud.announce({ k: 'era', player: e.player, age: e.age }, 70, 'era');
         } else {
           hud.note({
@@ -64,8 +65,7 @@ export function react(hud: HudModel, s: SimState, events: readonly SimEvent[]): 
         if (e.player === me) {
           hud.stopAim();
           hud.socket.value = null;
-          // On suit d'office un allié encore debout.
-          hud.follow.value = (s.players.find((p) => p.alive && p.team === hud.side) ?? s.players.find((p) => p.alive))?.id ?? 0;
+          hud.followSomeone();
         }
         break;
       case 'gold':
@@ -75,9 +75,15 @@ export function react(hud: HudModel, s: SimState, events: readonly SimEvent[]): 
         wake = true;
         break;
       case 'build':
-      case 'evolveStart':
         if (e.player === me) wake = true;
         break;
+      case 'evolveStart': {
+        // Le changement de décor dure quelques secondes : juste assez pour préparer les images du prochain âge.
+        const p = s.players[e.player]!;
+        if (e.player === me || me < 0) warm(hud.view, p.race, Math.min(5, p.age + 1) as AgeId, hud.color(e.player));
+        wake = true;
+        break;
+      }
       case 'wave': {
         wake = true;
         const w = currentWave(s);

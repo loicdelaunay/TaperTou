@@ -246,8 +246,11 @@ function act(c: Ctx, k: CampaignState, a: Action, n: number): void {
       const p = foes(s)[a.foe ?? 0];
       const age = s.config.mutators.includes('ageLock') && a.age > s.config.maxAge ? s.config.maxAge : a.age;
       if (!p || p.age >= age) return;
+      // Les dégâts déjà faits à sa base restent acquis : un siège ne revient pas en arrière.
+      const left = p.base.hp / p.base.maxHp;
       p.age = age;
       refreshPlayer(s, p);
+      p.base.hp = left * p.base.maxHp;
       c.ev.push({ k: 'evolve', player: p.id, age: p.age });
       return;
     }
@@ -282,7 +285,7 @@ function act(c: Ctx, k: CampaignState, a: Action, n: number): void {
     case 'field': {
       const p = foes(s)[a.foe];
       if (!p) return;
-      if (a.up) p.base.portal = { line: place(s, 0.5) };
+      if (a.up) p.base.portal = { line: place(s, 0.5), field: true };
       else delete p.base.portal;
       return;
     }

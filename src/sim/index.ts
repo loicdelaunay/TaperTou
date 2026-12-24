@@ -1,7 +1,7 @@
 /** Point d'entrée public de la simulation. Le reste de l'application n'importe que d'ici. */
 export * from './types';
 export * from './constants';
-export { createMatch, refreshPlayer, spawnUnit } from './state';
+export { computeStats, createMatch, refreshPlayer, spawnUnit } from './state';
 export { step } from './step';
 export { hashState } from './rng';
 export * from './queries';

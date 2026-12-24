@@ -1,7 +1,9 @@
+import { favouriteRace } from '../../app/profile';
 import { lobby, profile, route } from '../../app/store';
 import { createLobby, joinLobby, leaveLobby, lobbyToConfig, reduceLobby, type Identity, type LobbyAction, type LobbyState } from '../../net/lobby';
-import { getMission, type GameMode, type RaceId } from '../../sim/index';
+import { PLAYER_COLORS, type GameMode } from '../../sim/index';
 import { actions } from './actions';
+import { missionOptions } from './missions';
 import { tr } from './text';
 
 /**
@@ -22,31 +24,29 @@ export const seatOf = (l: LobbyState, client: string): number => l.slots.findInd
 /** Dernier salon de chaque mode : on retrouve ses réglages après une partie ou un détour par le menu. */
 const kept = new Map<GameMode, LobbyState>();
 
-/** Peuple le plus joué, sinon les Humains : un premier choix lisible vaut mieux que le hasard. */
-function usualRace(): RaceId {
-  const by = Object.entries(profile.value.stats.byRace).sort((a, b) => b[1].games - a[1].games)[0];
-  return (by?.[0] as RaceId | undefined) ?? 'humans';
-}
-
 function fresh(mode: GameMode): LobbyState {
   let l = createLobby(ME, identity());
-  l.slots[0]!.race = usualRace();
+  l.slots[0]!.race = favouriteRace(profile.value);
   // Sur ce PC personne ne peut arriver : une place est à une IA, ou à personne.
   l.slots.forEach((s) => s.id > 0 && (s.kind = 'closed'));
   if (mode === 'skirmish') l = reduceLobby(l, ME, { k: 'slotKind', slot: 3, kind: 'ai' });
   return { ...l, mode, teamSize: mode === 'skirmish' ? 1 : 3 };
 }
 
+/** Habille le joueur à sa couleur. Une IA qui la portait en prend une autre. */
+function wear(l: LobbyState, color: number): LobbyState {
+  const rival = l.slots.find((s) => s.kind === 'ai' && s.color === color);
+  const free = rival ? reduceLobby(l, ME, { k: 'ai', slot: rival.id, color: (color + 1) % PLAYER_COLORS.length }) : l;
+  return reduceLobby(free, ME, { k: 'color', color });
+}
+
 export function openLobby(mode: GameMode, missionId: string | null = null): void {
-  const l = structuredClone(kept.get(mode) ?? fresh(mode));
+  // Le nom, le titre et la couleur ont pu changer dans le profil depuis la dernière fois.
+  const { name, title, color } = identity();
+  const l = structuredClone(wear(kept.get(mode) ?? fresh(mode), color));
   const me = l.slots.find((s) => s.clientId === ME);
-  // Le nom, le titre et la couleur ont pu changer dans le profil entre-temps.
-  if (me) {
-    const { name, title } = identity();
-    Object.assign(me, { name, title });
-  }
-  l.missionId = mode === 'campaign' ? missionId ?? l.missionId : null;
-  if (me && l.missionId) me.race = getMission(l.missionId).race;
+  if (me) Object.assign(me, { name, title });
+  if (missionId) Object.assign(l, missionOptions(missionId));
   lobby.value = l;
 }
 

@@ -1,11 +1,12 @@
 import type { CSSProperties, JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { artAny, assetUrl } from '../../app/assets';
-import { campaignStars, levelInfo, titleText } from '../../app/profile';
+import { campaignStars, favouriteRace, levelInfo, titleText } from '../../app/profile';
 import { appVersion, patchProfile, patchSettings, profile, route, settings, update, type Route } from '../../app/store';
 import { CHAMPIONS, RACE_IDS } from '../../sim/index';
 import { Gauge, uiSound } from '../kit/index';
-import { useBack } from './keys';
+import { useBack, useFocus } from './keys';
+import { leaveRoom, trouble } from './lan';
 import { startMission } from './local';
 import { Btn, Craft, Cutout, Paper, Sprite, Stars } from './paper';
 import { Face, Puppet } from './puppet';
@@ -20,7 +21,14 @@ export function Home(): JSX.Element {
   const [leaving, setLeaving] = useState(false);
   const first = profile.value.name === '';
   // Depuis l'affiche, « retour » propose de quitter le jeu ; dans un navigateur il n'y a rien à fermer.
-  useBack(() => window.tapertou && setLeaving(true));
+  useBack(() => {
+    if (window.tapertou && !first) setLeaving(true);
+  });
+  // Quitter une partie en cours ramène ici sans passer par le salon : la connexion est à fermer de ce côté aussi.
+  useEffect(() => {
+    leaveRoom();
+    trouble.value = null;
+  }, []);
   const go = (k: Route['k']) => (): void => {
     route.value = { k } as Route;
   };
@@ -31,7 +39,7 @@ export function Home(): JSX.Element {
       <Show />
       <nav class="m-enseignes" aria-label={tr('home.menu')}>
         <Logo />
-        <Sign sheet="baffe" seed={3} label={tr('home.skirmish')} note={tr('home.skirmish.note')} onClick={go('skirmish')} autoFocus />
+        <Sign sheet="baffe" seed={3} label={tr('home.skirmish')} note={tr('home.skirmish.note')} onClick={go('skirmish')} autoFocus={!first} />
         <Sign seed={8} label={tr('home.campaign')} note={tr('home.campaign.note')} onClick={go('campaign')}
           extra={stars > 0 ? <span class="m-total"><Stars n={1} max={1} label="" />{tr('home.stars', { n: stars })}</span> : null} />
         <Sign seed={14} label={tr('home.survival')} note={wave > 0 ? tr('home.record', { n: wave }) : tr('home.survival.note')} onClick={go('survival')} />
@@ -53,9 +61,10 @@ export function Home(): JSX.Element {
 function Sign({ label, note, onClick, sheet = 'bulle', seed, extra, autoFocus = false }: {
   label: string; note: string; onClick: () => void; sheet?: 'bulle' | 'baffe'; seed: number; extra?: JSX.Element | null; autoFocus?: boolean;
 }): JSX.Element {
+  const ref = useFocus<HTMLButtonElement>(autoFocus);
   return (
     <button
-      type="button" class={`m-papier m-enseigne ${sheet}`} autoFocus={autoFocus}
+      ref={ref} type="button" class={`m-papier m-enseigne ${sheet}`}
       // Le survol prend le focus : une seule enseigne allumée, que l'on joue à la souris ou au clavier.
       onMouseEnter={(e) => {
         uiSound.play('hover');
@@ -96,19 +105,13 @@ function Nameplate({ onClick }: { onClick: () => void }): JSX.Element {
       }}
     >
       <Cutout seed={27} />
-      <Face unit={`${favourite()}_champion`} color={p.color} />
+      <Face unit={`${favouriteRace(p)}_champion`} color={p.color} />
       <strong>{p.name}</strong>
       <span>{say(titleText(p.title))}</span>
       <em>{tr('profile.level', { n: level })}</em>
       <Gauge value={into} max={need} color="var(--recit)" label={tr('profile.xp', { n: num(into), max: num(need) })} />
     </button>
   );
-}
-
-/** Peuple le plus joué : c'est lui qui pose pour le portrait. */
-export function favourite(): (typeof RACE_IDS)[number] {
-  const by = profile.value.stats.byRace;
-  return [...RACE_IDS].sort((a, b) => (by[b]?.games ?? 0) - (by[a]?.games ?? 0))[0]!;
 }
 
 /** Les vedettes, au bas de l'affiche. */
@@ -146,9 +149,9 @@ const CAST: readonly { unit: string; color: number; pose?: 'strike' | 'windup' |
 function Show(): JSX.Element {
   const box = useRef<HTMLDivElement>(null);
   const cover = artAny('cover_b', 'cover_a');
+  const plain = settings.value.quality === 'low';
   useEffect(() => {
-    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (calm || settings.value.quality === 'low') return;
+    if (plain || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     // Les plans glissent selon leur profondeur ; le lissage est laissé aux transitions CSS.
     const move = (e: PointerEvent): void => {
       box.current?.style.setProperty('--mx', (e.clientX / innerWidth - 0.5).toFixed(3));
@@ -156,12 +159,18 @@ function Show(): JSX.Element {
     };
     addEventListener('pointermove', move);
     return () => removeEventListener('pointermove', move);
-  }, []);
+  }, [plain]);
   return (
     <div ref={box} class={`m-spectacle ${cover ? '' : 'diorama'}`} aria-hidden="true">
       {cover
-        ? <div class="m-fond"><img src={assetUrl(cover.file)} alt="" draggable={false} /></div>
-        : (
+        ? (
+          <>
+            <div class="m-fond"><img src={assetUrl(cover.file)} alt="" draggable={false} /></div>
+            {!plain && <><i class="m-projecteur g" /><i class="m-projecteur d" /></>}
+            {/* Les rideaux de la même image, redécoupés : ils glissent devant la scène. */}
+            {cover.file.includes('cover_b') && <div class="m-fond devant"><img src={assetUrl(cover.file)} alt="" draggable={false} /></div>}
+          </>
+        ) : (
           <Scenery map="canyon">
             <div class="m-troupe">
               {CAST.map((c, i) => <Puppet key={c.unit} unit={c.unit} color={c.color} pose={c.pose ?? 'idle'} flip={c.right === true} class={`p${i}`} />)}
@@ -169,11 +178,8 @@ function Show(): JSX.Element {
             </div>
           </Scenery>
         )}
-      <i class="m-projecteur g" /><i class="m-projecteur d" />
-      {settings.value.quality !== 'low' && (
-        <div class="m-confettis">{Array.from({ length: 16 }, (_, i) => <i key={i} style={{ '--i': i } as CSSProperties} />)}</div>
-      )}
-      <StageFrame />
+      {!plain && <div class="m-confettis">{Array.from({ length: 16 }, (_, i) => <i key={i} style={{ '--i': i } as CSSProperties} />)}</div>}
+      {!cover && <StageFrame />}
     </div>
   );
 }

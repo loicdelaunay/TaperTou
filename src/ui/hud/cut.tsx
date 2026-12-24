@@ -118,10 +118,12 @@ export interface CutProps {
   shadow?: number;
   /** false : reste neuve quoi qu'il arrive à la base. */
   worn?: boolean;
+  /** Bord le long duquel se lit un texte : on n'y colle pas de scotch. */
+  quiet?: 'top' | 'bottom';
 }
 
 /** Fond d'une étiquette de taille fixe, en pixels de maquette (1080p). À placer dans un conteneur en position relative. */
-export function Cut({ w, h, seed, tone = 'encre', fill, skew = 5, margin = 3, shadow = 4, worn = true }: CutProps): JSX.Element {
+export function Cut({ w, h, seed, tone = 'encre', fill, skew = 5, margin = 3, shadow = 4, worn = true, quiet = 'bottom' }: CutProps): JSX.Element {
   const hud = useHud();
   const damage = worn ? hud.wear.value : 0;
   const id = useId();
@@ -133,8 +135,13 @@ export function Cut({ w, h, seed, tone = 'encre', fill, skew = 5, margin = 3, sh
     const open = tears.filter((t) => damage > t.from);
     return { face, rim, flesh, open };
   }, [seed, w, h, skew, margin, damage]);
-  // Une déchirure sur deux est rafistolée ; les plus récentes attendent encore leur bout de scotch.
-  const tapes = shape.open.filter((_, i) => i % 2 === 0).slice(0, 3);
+  // On rafistole les premières déchirures, jamais par-dessus un texte : ni le long du bord écrit, ni en haut et en bas
+  // des étiquettes basses, ni sur les toutes petites.
+  const silent = quiet === 'top' ? 0 : 180;
+  const tapes = Math.min(w, h) < 36 ? [] : shape.open.filter((t) => {
+    const { a } = edgeAt(t.s, w, h);
+    return a !== silent && (h >= 64 || a === 90 || a === 270);
+  }).slice(0, 3);
   const burnt = damage > 0.55 ? edgeAt(shape.open[1]?.s ?? 0.1, w, h) : null;
   return (
     <svg class="cut" viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" aria-hidden="true">
@@ -157,7 +164,7 @@ export function Cut({ w, h, seed, tone = 'encre', fill, skew = 5, margin = 3, sh
       {tapes.map((t) => {
         const e = edgeAt(t.s, w, h);
         const turn = e.a + 90 + wobble(seed, 700 + Math.round(t.s * 100)) * 34;
-        return <TapeStrip key={t.s} x={e.x} y={e.y} turn={turn} long={Math.min(44, Math.max(26, t.half * 2.1))} />;
+        return <TapeStrip key={t.s} x={e.x} y={e.y} turn={turn} long={h < 64 ? 26 : Math.min(44, Math.max(28, t.half * 2.1))} />;
       })}
     </svg>
   );

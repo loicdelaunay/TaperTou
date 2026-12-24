@@ -29,13 +29,11 @@ export interface Talent {
   wave: number;
   /** Secondes d'économies acceptées pour offrir un géant ou le champion à la vague suivante. */
   saving: number;
-  /** Quand l'armée domine, taille des renforts (x une vague). */
-  feed: number;
   /** Secondes de répit laissées à un adversaire dominé, armée à sa porte, avant la vague suivante. */
   mercy: number;
-  /** Secondes sans vague avant de s'impatienter. */
+  /** Secondes sans vague avant de renoncer à attendre le champion ou un géant. */
   boredom: number;
-  /** Assiégée : part de la contre-attaque idéale à réunir avant de la lancer. 0 = envoie ses troupes une par une. */
+  /** Assiégée : part d'une vague à réunir avant d'envoyer des renforts. 1 = garde son calme, 0 = panique. */
   composure: number;
   /** Importance donnée à la défense : 1 = tout ce qu'il faut, moins = « bah, ça ira ». */
   caution: number;
@@ -54,23 +52,23 @@ export interface Talent {
 
 export const TALENTS: Record<Difficulty, Talent> = {
   easy: {
-    think: [60, 80], clicks: 1, counter: 0, cheap: 1, noise: 1, slip: 0.4, drawer: 0.35, horizon: 60, dawdle: 75, brawl: 3, wave: 0.4,
-    saving: 30, feed: 1, mercy: 75, boredom: 25, composure: 0, caution: 0.35, mason: 120, alarm: 1.7,
+    think: [60, 80], clicks: 1, counter: 0, cheap: 1, noise: 1, slip: 0.4, drawer: 0.42, horizon: 50, dawdle: 75, brawl: 3, wave: 0.4,
+    saving: 30, mercy: 75, boredom: 25, composure: 0, caution: 0.35, mason: 120, alarm: 1.7,
     power: { need: 0.6, miss: 190, lead: 0, patience: 30, nap: 45 }, generous: false,
   },
   normal: {
-    think: [24, 34], clicks: 2, counter: 1.5, cheap: 0.2, noise: 0.4, slip: 0.12, drawer: 0.18, horizon: 150, dawdle: 12, brawl: 1.1, wave: 0.85,
-    saving: 45, feed: 0.8, mercy: 20, boredom: 60, composure: 0.2, caution: 0.65, mason: 35, alarm: 1.15,
+    think: [24, 34], clicks: 2, counter: 1.5, cheap: 0.9, noise: 0.4, slip: 0.12, drawer: 0.17, horizon: 100, dawdle: 12, brawl: 1.9, wave: 0.75,
+    saving: 45, mercy: 20, boredom: 60, composure: 0.15, caution: 0.65, mason: 40, alarm: 1.3,
     power: { need: 1, miss: 45, lead: 0.6, patience: 25, nap: 8 }, generous: true,
   },
   hard: {
     think: [11, 16], clicks: 2, counter: 5, cheap: 0, noise: 0.06, slip: 0, drawer: 0, horizon: 340, dawdle: 0, brawl: 1, wave: 0.8,
-    saving: 75, feed: 1, mercy: 0, boredom: 70, composure: 0.85, caution: 1, mason: 18, alarm: 0.85,
+    saving: 40, mercy: 0, boredom: 80, composure: 1, caution: 0.75, mason: 45, alarm: 2.5,
     power: { need: 1, miss: 8, lead: 1, patience: 30, nap: 0 }, generous: true,
   },
   brutal: {
     think: [6, 9], clicks: 3, counter: 6, cheap: 0, noise: 0.03, slip: 0, drawer: 0, horizon: 350, dawdle: 0, brawl: 1, wave: 0.85,
-    saving: 80, feed: 1, mercy: 0, boredom: 70, composure: 0.85, caution: 1, mason: 15, alarm: 0.8,
+    saving: 45, mercy: 0, boredom: 80, composure: 1, caution: 0.75, mason: 40, alarm: 2.5,
     power: { need: 0.95, miss: 0, lead: 1, patience: 30, nap: 0 }, generous: true,
   },
 };
@@ -84,6 +82,8 @@ export interface Temper {
   age: number;
   /** Taille d'une vague, en fantassins. */
   wave: number;
+  /** Place laissée à l'économie avant la première vague : 1 = les mines d'abord, 0 = la bagarre d'abord. */
+  opening: number;
   /** Rapport de force à partir duquel elle ose attaquer. */
   nerve: number;
   /** Patience envers les investissements (x l'horizon). */
@@ -96,22 +96,22 @@ export interface Temper {
 
 export const TEMPERS: Record<Personality, Temper> = {
   rusher: {
-    army: 1.35, grow: 0.95, def: 0.4, age: 1, wave: 6, nerve: 0.7, patience: 0.95, giant: 0.35,
-    taste: { melee: 1.1, fast: 1.3 },
-    branch: { war: 1.5, defense: 0.5, economy: 0.8, race: 1.15 },
+    army: 1.12, grow: 1.1, def: 0.65, age: 1.1, wave: 6.5, opening: 0.2, nerve: 0.7, patience: 1, giant: 0.45,
+    taste: { heavy: 1.1, fast: 1.1 },
+    branch: { war: 1.3, defense: 0.7, economy: 1, race: 1.1 },
   },
   turtle: {
-    army: 0.95, grow: 1.05, def: 1.2, age: 1, wave: 7.5, nerve: 1.1, patience: 1.1, giant: 0.7,
+    army: 0.95, grow: 1.05, def: 1, age: 1, wave: 7.5, opening: 1, nerve: 1.1, patience: 1.1, giant: 0.7,
     taste: { heavy: 1.2, ranged: 1.15, fast: 0.7, giant: 1.3 },
     branch: { war: 0.9, defense: 1.5, economy: 1, race: 1 },
   },
   economist: {
-    army: 0.9, grow: 1.4, def: 0.6, age: 1.2, wave: 7, nerve: 1.05, patience: 1.2, giant: 0.45,
+    army: 0.9, grow: 1.4, def: 0.6, age: 1.2, wave: 7, opening: 1, nerve: 1.05, patience: 1.2, giant: 0.45,
     taste: { special: 1.15, heavy: 1.1 },
     branch: { war: 0.9, defense: 0.7, economy: 1.6, race: 1 },
   },
   balanced: {
-    army: 1, grow: 1.1, def: 0.65, age: 1, wave: 7, nerve: 0.9, patience: 1, giant: 0.45,
+    army: 1, grow: 1.1, def: 0.65, age: 1, wave: 7, opening: 0.9, nerve: 0.9, patience: 1, giant: 0.45,
     taste: {},
     branch: { war: 1.1, defense: 0.8, economy: 1, race: 1.1 },
   },

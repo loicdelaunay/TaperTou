@@ -1,0 +1,216 @@
+/* ═════════════ La loge ═════════════ */
+.m-loge .m-contenu,
+.m-regie .m-contenu {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 1.3rem;
+  padding: 1.1rem 2.4rem 1.6rem;
+  color: var(--bulle);
+  background:
+    linear-gradient(rgb(26 17 38 / 0.12), rgb(26 17 38 / 0.5)),
+    repeating-linear-gradient(90deg, rgb(26 17 38 / 0.2) 0 2.6rem, transparent 0 3.1rem, rgb(255 207 51 / 0.16) 0 3.25rem, transparent 0 5.6rem),
+    #8e2737 var(--tex-paper, var(--grain));
+  background-blend-mode: normal, normal, multiply;
+  background-size: auto, auto, 26rem;
+}
+.m-coulisses {
+  display: grid;
+  grid-template-columns: 29rem minmax(27rem, 3fr) minmax(36rem, 4.4fr);
+  gap: 2.2rem;
+  min-height: 0;
+}
+.m-miroir-loge {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  min-height: 0;
+}
+.m-glace {
+  position: relative;
+  container-type: size;
+  margin: 0.4rem 1.2rem 0;
+  background: #6f4122 var(--tex-wood, var(--grain));
+  background-size: 30rem;
+  box-shadow: 0 0 0 0.25rem var(--bulle), 0.4rem 0.6rem 0 0.25rem rgb(26 17 38 / 0.5);
+}
+.m-reflet {
+  position: absolute;
+  inset: 2.6rem;
+  overflow: hidden;
+  background: linear-gradient(115deg, transparent 38%, rgb(255 255 255 / 0.5) 38.3% 44%, transparent 44.3% 47%, rgb(255 255 255 / 0.35) 47.3% 50%, transparent 50.3%), linear-gradient(#cfe3e2, #9fbfc2);
+}
+.m-reflet .m-pantin {
+  --h: min(66cqh, 23rem);
+  position: absolute;
+  left: 50%;
+  bottom: 5.4rem;
+  translate: -50% 0;
+}
+.m-ampoule {
+  --side: mod(var(--i), 2);
+  position: absolute;
+  top: calc(4% + round(down, var(--i) / 2, 1) * 13%);
+  left: calc(var(--side) * (100% - 2.6rem) + 0.45rem);
+  width: 1.7rem;
+  height: 1.7rem;
+  border-radius: 50%;
+  background: radial-gradient(circle at 38% 34%, #fff, #ffe9a3 45%, #f0b93c);
+  box-shadow: 0 0 0 0.16rem #5d361e, 0 0 1.3rem 0.25rem rgb(255 226 130 / 0.55);
+}
+.m-modeles {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 3.1rem;
+  display: flex;
+  justify-content: center;
+  gap: 0.7rem;
+}
+.m-modeles .m-visage {
+  width: 3.7rem;
+  box-shadow: 0 0 0 0.18rem var(--bulle), 0.15rem 0.25rem 0 0.18rem rgb(26 17 38 / 0.45);
+}
+.m-modeles [aria-checked='true'] .m-visage {
+  box-shadow: 0 0 0 0.3rem var(--recit), 0.15rem 0.25rem 0 0.3rem rgb(26 17 38 / 0.45);
+}
+.m-fiche {
+  z-index: 1;
+  margin-top: -1.5rem;
+  display: grid;
+  gap: 0.75rem;
+  padding: 1.2rem 1.5rem 1.4rem;
+}
+.m-fiche .m-champ input {
+  font-size: 2rem;
+}
+.m-titre-porte {
+  font-size: 1.2rem;
+}
+.m-fiche .m-nuancier {
+  grid-template-columns: repeat(6, 1fr);
+  gap: 0.55rem;
+}
+.m-fiche .m-tissu {
+  height: 2.3rem;
+}
+.m-palmares {
+  display: grid;
+  align-content: start;
+  gap: 2rem;
+  min-height: 0;
+  padding-top: 0.4rem;
+}
+.m-palmares > .m-papier {
+  padding: 1.5rem 1.8rem 1.8rem;
+}
+.m-palmares .pin {
+  top: -0.7rem;
+  left: 50%;
+}
+.m-palmares h2,
+.m-titres h2 {
+  font-size: 2rem;
+}
+.m-palmares h2 {
+  margin-bottom: 0.7rem;
+}
+.m-conduite {
+  margin: 0;
+  font-size: 1.25rem;
+}
+.m-conduite div {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  padding: 0.26rem 0;
+}
+/* Points de conduite des programmes imprimés. */
+.m-conduite div::before {
+  content: '';
+  order: 1;
+  flex: 1;
+  border-bottom: 0.16rem dotted rgb(26 17 38 / 0.5);
+}
+.m-conduite dd {
+  order: 2;
+  margin: 0;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.m-peuple-bilan {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.m-peuple-bilan li {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 0.15rem 0.8rem;
+  font-size: 1.12rem;
+}
+.m-peuple-bilan .m-visage {
+  grid-row: span 2;
+  width: 3.1rem;
+}
+.m-peuple-bilan .jauge {
+  grid-column: 2 / 4;
+}
+.m-titres {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 0.9rem;
+  min-height: 0;
+}
+.m-billets {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-content: start;
+  grid-auto-rows: max-content;
+  gap: 1rem 1.2rem;
+  margin: -0.4rem -0.8rem 0 -0.4rem;
+  padding: 0.4rem 1rem 1rem 0.4rem;
+  overflow-y: auto;
+}
+.m-billet {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-content: center;
+  gap: 0.1rem 0.6rem;
+  min-height: 4.3rem;
+  padding: 0.45rem 1rem 0.6rem;
+  transition: translate 90ms ease-out;
+}
+.m-billet .m-ombre {
+  transform: translate(0.18rem, 0.28rem);
+}
+.m-billet strong {
+  grid-column: 1;
+  font: 400 1.32rem/1.1 var(--titre);
+}
+.m-billet span {
+  grid-column: 1;
+  font-size: 1.05rem;
+}
+.m-billet .icone {
+  grid-area: 1 / 2;
+  justify-self: end;
+}
+.m-billet em {
+  grid-area: 2 / 2;
+  font-style: normal;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.m-billet.verrou {
+  --fond: #b4adba;
+  cursor: default;
+}
+.m-billet.verrou .m-tranche {
+  background: #cfcad3;
+}
+.m-billet:hover:not(.verrou, .recit) {
+  translate: 0 -0.15rem;
+}

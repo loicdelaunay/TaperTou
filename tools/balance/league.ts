@@ -2,8 +2,8 @@
  * Ligue d'IA : joue beaucoup de parties en parallèle et résume l'équilibrage.
  *
  *   npx tsx tools/balance/league.ts [options]
- *     --games 80              parties à niveau égal
- *     --ladder 30             parties entre difficultés voisines (0 pour les sauter)
+ *     --games 48              parties à niveau égal
+ *     --ladder 24             parties entre difficultés voisines (0 pour les sauter)
  *     --size 1                joueurs par équipe (1 à 3)
  *     --races humans,undead   races en jeu (toutes par défaut)
  *     --difficulty hard       niveau des parties à niveau égal
@@ -29,16 +29,22 @@ const LADDER: readonly Difficulty[] = ['easy', 'normal', 'hard', 'brutal'];
 
 /* ───────────────────────── Programme ───────────────────────── */
 
-async function main(): Promise<void> {
-  const { values: o } = parseArgs({
-    options: {
-      games: { type: 'string', default: '80' }, ladder: { type: 'string', default: '30' }, size: { type: 'string', default: '1' },
+const options = () => {
+  try {
+    return parseArgs({ options: {
+      games: { type: 'string', default: '48' }, ladder: { type: 'string', default: '24' }, size: { type: 'string', default: '1' },
       races: { type: 'string', default: RACE_IDS.join(',') }, difficulty: { type: 'string', default: 'hard' },
       personality: { type: 'string', default: Object.keys(PERSONALITIES).join(',') }, pace: { type: 'string', default: 'normal' },
       mutators: { type: 'string', default: '' }, age: { type: 'string', default: '0' }, seed: { type: 'string', default: '1' },
       workers: { type: 'string', default: '2' }, units: { type: 'boolean', default: false }, json: { type: 'string' },
-    },
-  });
+    } }).values;
+  } catch (e) {
+    return fail(`${(e as Error).message}\nLes options sont décrites en tête de tools/balance/league.ts.`);
+  }
+};
+
+async function main(): Promise<void> {
+  const o = options();
   const size = whole('size', o.size, 1, 3);
   const races = pickFrom('races', o.races, RACE_IDS);
   const [difficulty] = pickFrom('difficulty', o.difficulty, LADDER);

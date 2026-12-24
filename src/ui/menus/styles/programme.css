@@ -1,0 +1,278 @@
+/* ═════════════ Programme de fin ═════════════ */
+.m-fin .m-contenu {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  justify-items: center;
+  padding: 3.4vh 3rem 1.6rem;
+}
+.m-fin .m-confettis i {
+  left: calc(mod(var(--i) * 37, 100) * 1%);
+  animation-delay: calc(var(--i) * -0.63s);
+}
+.m-programme {
+  display: grid;
+  grid-template-columns: minmax(0, 37fr) minmax(0, 58fr);
+  width: min(95rem, 100%);
+  align-self: center;
+  max-height: 100%;
+  animation: m-pose 420ms cubic-bezier(0.2, 1.2, 0.5, 1);
+}
+.m-page {
+  min-width: 0;
+  padding: 2.2rem 2.4rem 2.4rem;
+}
+.m-page.g {
+  display: flex;
+  flex-direction: column;
+}
+.m-page.g::after,
+.m-page.d::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent 88%, rgb(26 17 38 / 0.22));
+}
+.m-page.d::after {
+  background: linear-gradient(270deg, transparent 94%, rgb(26 17 38 / 0.2));
+}
+.m-page .split {
+  left: -0.85rem;
+}
+.m-bout.haut {
+  top: 16%;
+}
+.m-bout.bas {
+  bottom: 16%;
+}
+.m-page h1 {
+  font-size: 5.2rem;
+  line-height: 0.95;
+}
+.m-page h1.gagne {
+  color: var(--baffe-2);
+}
+.m-page .m-lieu {
+  margin-top: 0.5rem;
+  font-size: 1.25rem;
+}
+.m-bilan {
+  margin-top: 0.7rem;
+  font-size: 1.15rem;
+}
+.m-bilan p {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+.m-bilan ul {
+  margin: 0.2rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+.m-bilan li {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+.m-vedette {
+  position: relative;
+  display: grid;
+  grid-template-columns: 13rem 1fr;
+  align-items: end;
+  gap: 1.4rem;
+  margin-top: auto;
+  padding-top: 1.6rem;
+}
+.m-personne {
+  margin: auto 0;
+  max-width: 22rem;
+  font: 400 1.7rem/1.2 var(--titre);
+  text-wrap: balance;
+}
+.m-halo {
+  position: absolute;
+  left: -1rem;
+  bottom: -0.6rem;
+  width: 15rem;
+  height: 17rem;
+  background: radial-gradient(ellipse at 50% 92%, rgb(26 17 38 / 0.32) 0 22%, transparent 23%), linear-gradient(rgb(255 207 51 / 0.95), rgb(255 207 51 / 0.25));
+  background-size: 100% 26%, auto;
+  background-position: 50% 100%, 0 0;
+  background-repeat: no-repeat;
+  clip-path: polygon(36% 0, 64% 0, 100% 90%, 100% 100%, 0 100%, 0 90%);
+}
+.m-vedette .m-pantin {
+  --h: 15rem;
+  margin: 0 auto 1.1rem;
+}
+.m-vedette h2 {
+  font: 700 1.15rem/1.2 var(--texte);
+}
+.m-vedette strong {
+  display: block;
+  margin: 0.15rem 0 0.4rem;
+  font: 400 2rem/1.05 var(--titre);
+}
+.m-vedette p {
+  font-size: 1.12rem;
+  line-height: 1.35;
+  margin-top: 0.4rem;
+}
+
+.m-comptes {
+  width: 100%;
+  border-collapse: collapse;
+  font: 600 1.15rem/1.2 var(--texte);
+  font-variant-numeric: tabular-nums;
+}
+.m-comptes thead th {
+  padding: 0 0.3rem 0.5rem;
+  font: 700 1.02rem/1.2 var(--texte);
+  text-align: right;
+}
+.m-comptes thead th:first-child {
+  width: 16rem;
+  text-align: left;
+  vertical-align: bottom;
+}
+.m-comptes thead span {
+  display: block;
+}
+.m-comptes tbody {
+  border-top: 0.2rem solid var(--encre);
+}
+.m-comptes tbody tr + tr {
+  border-top: 0.1rem dashed rgb(26 17 38 / 0.3);
+}
+.m-comptes tbody th {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  height: 3.5rem;
+  text-align: left;
+  font: 400 1.35rem/1.05 var(--titre);
+}
+.m-comptes tbody th > i:first-child {
+  flex: none;
+  width: 0.8rem;
+  height: 2.5rem;
+  background: var(--c);
+  box-shadow: 0 0 0 0.1rem var(--encre);
+}
+.m-comptes tbody th span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.m-comptes tbody th .icone {
+  margin-left: auto;
+  margin-right: 0.8rem;
+}
+.m-comptes tbody small {
+  display: block;
+  margin-top: 0.15rem;
+  font: 600 1rem/1.1 var(--texte);
+}
+.m-comptes td {
+  position: relative;
+  padding: 0 0.3rem 0.55rem;
+  text-align: right;
+}
+.m-comptes td i {
+  position: absolute;
+  right: 0.3rem;
+  bottom: 0.75rem;
+  height: 0.32rem;
+  max-width: calc(100% - 0.6rem);
+  background: var(--c);
+  box-shadow: 0 0 0 1px var(--encre);
+}
+.m-comptes .meilleur {
+  font-weight: 700;
+  font-size: 1.3rem;
+}
+.m-comptes .moi {
+  background: rgb(255 207 51 / 0.38);
+}
+.m-cachet {
+  margin-top: 1.3rem;
+  padding-top: 1rem;
+  border-top: 0.2rem solid var(--encre);
+}
+.m-cachet header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.2rem 1.6rem;
+}
+.m-cachet h2 {
+  font-size: 1.9rem;
+}
+.m-cachet header p {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.3rem;
+  font-size: 1.08rem;
+}
+.m-conduite.m-detail {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 3rem;
+  margin-top: 1.9rem;
+  padding-top: 0.9rem;
+  border-top: 0.2rem solid var(--encre);
+  font-size: 1.15rem;
+}
+.m-regle {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 0.9rem;
+  margin-top: 0.6rem;
+  font-variant-numeric: tabular-nums;
+}
+.m-regle b {
+  font: 400 1.35rem/1 var(--titre);
+}
+.m-regle .jauge > i {
+  transition: width 900ms cubic-bezier(0.3, 0, 0.2, 1);
+}
+.m-gains {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.9rem 1.1rem;
+  margin: 1.1rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+.m-gains li {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0.45rem 0.9rem 0.55rem;
+  font-size: 1.1rem;
+}
+.m-gains li.baffe {
+  font: 400 1.35rem/1.1 var(--titre);
+}
+.m-gains .m-lien:disabled {
+  text-decoration: none;
+  cursor: default;
+}
+.m-pastille {
+  width: 1.5rem;
+  height: 1.5rem;
+  border: 0.13rem solid var(--encre);
+}
+.m-sorties {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1.8rem;
+  padding-top: 1.6rem;
+  color: var(--bulle);
+  font-size: 1.2rem;
+}

@@ -1,0 +1,198 @@
+import type { ComponentChildren, JSX } from 'preact';
+import { useState } from 'preact/hooks';
+import { patchSettings, settings } from '../../app/store';
+import { Btn, Case } from '../kit/index';
+import { Key } from './bits';
+import { say } from './format';
+import { powerKeys } from './input';
+import { useHud } from './model';
+import { Ico } from './pictures';
+
+/** Écrans par-dessus la partie : entracte, réglages, touches, attente d'un joueur. */
+
+function Sheet({ title, children, class: cls = '' }: { title: string; children: ComponentChildren; class?: string }): JSX.Element {
+  return (
+    <div class="veil on">
+      <Case tone="bulle" seed={95} skew={8} shadow={8} margin={0} class={`sheet ${cls}`} role="dialog" aria-label={title}>
+        <h2>{title}</h2>
+        {children}
+      </Case>
+    </div>
+  );
+}
+
+/* ───────────────────────── Entracte ───────────────────────── */
+
+export function PauseMenu(): JSX.Element {
+  const hud = useHud();
+  const [ask, setAsk] = useState<'surrender' | 'quit' | null>(null);
+  const lan = hud.session.kind === 'lan';
+  if (ask) {
+    return (
+      <Sheet title={say(ask === 'quit' ? 'hud.menu.quitAsk' : 'hud.menu.surrenderAsk')} class="confirm">
+        <p>{say(ask === 'quit' ? (lan ? 'hud.menu.quitLan' : 'hud.menu.quitText') : 'hud.menu.surrenderText')}</p>
+        <div class="row">
+          <Btn tone="bulle" sound="back" onClick={() => setAsk(null)} autoFocus>{say('hud.menu.stay')}</Btn>
+          <Btn
+            tone="baffe"
+            onClick={() => {
+              if (ask === 'quit') return hud.quit();
+              hud.session.send({ k: 'surrender' });
+              hud.close();
+            }}
+          >
+            {say(ask === 'quit' ? 'hud.menu.quit' : 'hud.menu.surrender')}
+          </Btn>
+        </div>
+      </Sheet>
+    );
+  }
+  return (
+    <Sheet title={say('hud.menu.title')} class="pause">
+      <p>{say(lan ? 'hud.menu.lanText' : 'hud.menu.text')}</p>
+      <Btn size="gros" tone="recit" onClick={() => hud.close()} autoFocus>{say('hud.menu.resume')}</Btn>
+      <Btn tone="lagon" onClick={() => hud.open('options')}>{say('hud.menu.options')}</Btn>
+      <Btn tone="lagon" onClick={() => hud.open('help')}>{say('hud.help.title')}</Btn>
+      <div class="row">
+        {hud.acting && <Btn tone="bulle" onClick={() => setAsk('surrender')}>{say('hud.menu.surrender')}</Btn>}
+        <Btn tone="baffe" onClick={() => setAsk('quit')}>{say('hud.menu.quit')}</Btn>
+      </div>
+    </Sheet>
+  );
+}
+
+/* ───────────────────────── Réglages rapides ───────────────────────── */
+
+/** Mêmes mots que l'écran d'options du menu principal : ils viennent de son dictionnaire. */
+const SLIDERS = [['master', 'options.master', 'sound'], ['music', 'options.music', 'music'], ['sfx', 'options.sfx', 'fist'], ['shake', 'options.shake', 'blast']] as const;
+const FLAGS = [['voices', 'options.voices'], ['damageNumbers', 'options.numbers'], ['onomatopoeia', 'options.words'], ['edgeScroll', 'options.edge']] as const;
+
+export function Options(): JSX.Element {
+  const hud = useHud();
+  const s = settings.value;
+  return (
+    <Sheet title={say('hud.menu.options')} class="options">
+      <div class="opt-cols">
+        <div>
+          {SLIDERS.map(([key, label, icon]) => <Slide key={key} icon={icon} label={say(label)} value={s[key]} min={0} max={1} set={(v) => patchSettings({ [key]: v })} />)}
+          {FLAGS.map(([key, label]) => (
+            <label key={key} class="opt">
+              <input type="checkbox" checked={s[key]} onChange={(e) => patchSettings({ [key]: e.currentTarget.checked })} />
+              <span>{say(label)}</span>
+            </label>
+          ))}
+        </div>
+        <div>
+          <Choose label={say('options.lang')} value={s.lang} set={(lang) => patchSettings({ lang })} options={[['fr', 'Français'], ['en', 'English']]} />
+          <Choose label={say('options.quality')} value={s.quality} set={(quality) => patchSettings({ quality })} options={(['low', 'medium', 'high'] as const).map((v) => [v, say(`options.quality.${v}`)])} />
+          <Choose label={say('options.bars')} value={s.healthBars} set={(healthBars) => patchSettings({ healthBars })} options={(['always', 'hurt', 'never'] as const).map((v) => [v, say(`options.bars.${v}`)])} />
+          <Choose label={say('options.gore')} value={s.gore} set={(gore) => patchSettings({ gore })} options={([0, 1, 2] as const).map((v) => [v, say(`options.gore.${v}`)])} />
+          <Slide icon="search" label={say('options.uiScale')} value={s.uiScale} min={0.8} max={1.2} set={(uiScale) => patchSettings({ uiScale })} />
+          <button type="button" class="opt link" onClick={() => hud.resetHints()}><Ico name="refresh" size={28} />{say('hud.opt.hints')}</button>
+        </div>
+      </div>
+      <Btn tone="recit" sound="back" onClick={() => hud.back()} autoFocus>{say('common.back')}</Btn>
+    </Sheet>
+  );
+}
+
+const Slide = ({ icon, label, value, min, max, set }: { icon: string; label: string; value: number; min: number; max: number; set: (v: number) => void }): JSX.Element => (
+  <label class="opt">
+    <Ico name={icon} size={30} /><span>{label}</span>
+    <input type="range" min={min} max={max} step={0.05} value={value} onInput={(e) => set(Number(e.currentTarget.value))} />
+    <b>{Math.round(value * 100)}</b>
+  </label>
+);
+
+function Choose<T extends string | number>({ label, value, options, set }: { label: string; value: T; options: readonly (readonly [T, string])[]; set: (v: T) => void }): JSX.Element {
+  return (
+    <div class="opt pick" role="radiogroup" aria-label={label}>
+      <span>{label}</span>
+      <span class="choices">
+        {options.map(([v, text]) => <button key={v} type="button" role="radio" aria-checked={v === value} class={v === value ? 'chosen' : ''} onClick={() => set(v)}>{text}</button>)}
+      </span>
+    </div>
+  );
+}
+
+/* ───────────────────────── Touches ───────────────────────── */
+
+export function Help(): JSX.Element {
+  const hud = useHud();
+  const lan = hud.session.kind === 'lan';
+  const [a, z, e] = powerKeys.value;
+  const rows: [ComponentChildren, string][] = [
+    [<><Key>1</Key> … <Key>7</Key></>, say('hud.help.shop')],
+    [<><Key>⇧</Key> + <Key>1</Key> … <Key>5</Key></>, say('hud.help.upgrade')],
+    [<><Key>{a}</Key> <Key>{z}</Key> <Key>{e}</Key></>, say('hud.help.powers')],
+    [<Key>M</Key>, say('hud.help.mine')],
+    [<Key>V</Key>, say('hud.help.evolve')],
+    [<Key>T</Key>, say('hud.help.tech')],
+    [<Key class="wide">Tab</Key>, say('hud.help.scores')],
+    [<><Key class="wide">{say('hud.key.space')}</Key> <Key>⇱</Key></>, say('hud.help.home')],
+    [<Key>F</Key>, say('hud.help.fight')],
+    [<><Key>←</Key> <Key>→</Key></>, say('hud.help.camera')],
+    [<Key class="wide">{say('hud.key.esc')}</Key>, say('hud.help.menu')],
+    ...(lan ? [[<Key>⏎</Key>, say('hud.help.chat')] as [ComponentChildren, string]] : []),
+  ];
+  const mouse: [string, string][] = [
+    ['hud.mouse.edges', 'hud.help.camera'], ['hud.mouse.right', 'hud.help.drag'], ['hud.mouse.wheel', 'hud.help.zoom'], ['hud.mouse.map', 'hud.help.map'], ['hud.mouse.cancel', 'hud.help.cancel'],
+    ['hud.mouse.alt', 'hud.help.ping'],
+  ].map(([m, h]) => [say(m as 'hud.mouse.edges'), say(h as 'hud.help.camera')]);
+  return (
+    <Sheet title={say('hud.help.title')} class="help">
+      <div class="help-cols">
+        <dl>{rows.map(([k, text]) => <div key={text}><dt>{k}</dt><dd>{text}</dd></div>)}</dl>
+        <dl class="mouse">
+          <Ico name="mouse" size={64} />
+          {mouse.map(([k, text]) => <div key={text}><dt>{k}</dt><dd>{text}</dd></div>)}
+        </dl>
+      </div>
+      <Btn tone="recit" sound="back" onClick={() => hud.back()} autoFocus>{say('common.back')}</Btn>
+    </Sheet>
+  );
+}
+
+/* ───────────────────────── Attentes et coupures ───────────────────────── */
+
+export function Holding(): JSX.Element | null {
+  const hud = useHud();
+  const h = hud.hold.value;
+  const [voted, setVoted] = useState(false);
+  if (!h) return null;
+  if (h.k === 'waiting') {
+    return <div class="holding"><Case tone="recit" seed={101} skew={6} shadow={6}><Ico name="hourglass" size={56} /><div><h3>{say('hud.wait.loading')}</h3><p>{h.names.join(', ')}</p></div></Case></div>;
+  }
+  if (h.k === 'hostLost') {
+    return (
+      <Sheet title={say('hud.wait.hostLost')} class="confirm">
+        <p>{say(hud.session.continueAlone ? 'hud.wait.hostLostText' : 'hud.wait.hostLostEnd')}</p>
+        <div class="row">
+          {hud.session.continueAlone && <Btn tone="recit" onClick={() => hud.continueAlone()} autoFocus>{say('hud.wait.alone')}</Btn>}
+          <Btn tone="baffe" onClick={() => hud.quit()}>{say('hud.menu.quit')}</Btn>
+        </div>
+      </Sheet>
+    );
+  }
+  const own = h.player === hud.me;
+  return (
+    <div class="holding">
+      <Case tone="recit" seed={103} skew={6} shadow={6} class="on">
+        <b class="holding-count">{h.seconds}</b>
+        <div>
+          <h3>{own ? say('hud.wait.own') : say('hud.wait.other', { name: h.name })}</h3>
+          <p>{say(own ? 'hud.wait.ownText' : 'hud.wait.otherText')}</p>
+          <Btn
+            tone="baffe" size="petit" disabled={voted && !own}
+            onClick={() => {
+              setVoted(true);
+              hud.session.skipWait();
+            }}
+          >
+            {own ? say('hud.wait.giveUp') : say('hud.wait.vote', { n: h.votes, max: h.needed })}
+          </Btn>
+        </div>
+      </Case>
+    </div>
+  );
+}

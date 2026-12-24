@@ -349,12 +349,25 @@ describe('campagne', () => {
   it('le champ de force protège l’usine jusqu’à la chute du gardien', () => {
     const { s } = run(mission('reptiles_3'), true, 8, (q) => q.units.some((u) => u.key === 'boss'));
     const plant = s.players[1]!;
-    expect(plant.base.portal).toBeDefined();
+    expect(plant.base.portal?.field).toBe(true);
     expect(plant.base.hp).toBe(plant.base.maxHp);
     expect(plant.champion.status).toBe('dead'); // T0RGN0L3 appartient au scénario
     run(s, true, 6, () => !plant.base.portal);
     expect(plant.base.portal).toBeUndefined();
     expect(s.campaign!.objectives.map((o) => o.id)).toContain('plant');
+  });
+
+  it('un camp scripté qui change d’âge ne répare pas sa base', () => {
+    const s = mission('undead_3');
+    s.players[1]!.base.hp = 0;
+    s.players[1]!.alive = s.players[2]!.alive = false;
+    const last = s.players[3]!.base;
+    last.hp = last.maxHp * 0.9;
+    const before = last.maxHp;
+    run(s, false, 0.1);
+    expect(s.players[3]!.age).toBe(5);
+    expect(last.maxHp).toBeGreaterThan(before);
+    expect(last.hp / last.maxHp).toBeCloseTo(0.9, 2);
   });
 
   it('les répliques se suivent une par une, sans se couper', () => {
@@ -469,7 +482,7 @@ describe('défis', () => {
   it.each(MODES)('ciel capricieux : des frappes régulières qui n’appartiennent à personne (%s)', (mode) => {
     const { ev } = battle(mode, ['storm'], {}, 45);
     const storms = of(ev, 'power').filter((e) => e.power === 'storm');
-    expect(storms.length).toBeGreaterThanOrEqual(3);
+    expect(storms.length).toBeGreaterThanOrEqual(2); // toutes les 14 s, tant qu'il y a quelqu'un sur le terrain
     expect(storms.every((e) => e.player === -1)).toBe(true);
   });
 

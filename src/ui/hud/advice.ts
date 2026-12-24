@@ -34,11 +34,11 @@ export function learn(id: HintId): void {
 }
 export const forget = (): void => store(new Set());
 
-/** Bulle utile à cet instant, la plus importante d'abord. `idle` = secondes depuis la dernière bulle fermée. */
+/** Bulle utile à cet instant, la plus importante d'abord. */
 export function hintFor(s: SimState, p: PlayerState, known: ReadonlySet<HintId>): HintId | null {
   const sec = s.tick / TICK_RATE;
   const rules: [HintId, () => boolean][] = [
-    ['train', () => sec > 3 && p.queue.length < 8],
+    ['train', () => sec > 3 && p.stats.trained === 0 && p.queue.length === 0],
     ['evolve', () => check(s, p, { k: 'evolve' }) === null],
     ['power', () => sec > 25 && p.powers[0] <= 0 && busiest(s, p) >= 3],
     ['mine', () => sec > 14 && p.gold >= mineCost(p) && check(s, p, { k: 'upgradeMine' }) === null],

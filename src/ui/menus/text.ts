@@ -11,8 +11,11 @@ export function typo(text: string): string {
   return s.replace(/ (?=[!?:;»%])/g, '\u00a0').replaceAll('« ', '«\u00a0').replace(/(\d) (?=\d{3}\b)/g, '$1\u00a0');
 }
 
-/** Texte des menus. */
-export const tr = (key: Key, params?: Record<string, string | number>): string => typo(t(key, params));
+/** Texte des menus. Contracte « de Le Comte » en « du Comte » quand un nom propre est inséré dans la phrase. */
+export const tr = (key: Key, params?: Record<string, string | number>): string => {
+  const s = typo(t(key, params));
+  return settings.value.lang === 'fr' ? s.replace(/\bde Le /g, 'du ') : s;
+};
 /** Texte venant des données du jeu. */
 export const say = (text: LText): string => typo(L(text));
 
@@ -22,6 +25,9 @@ export function trn(key: Counted, n: number, params?: Record<string, string | nu
   const one = settings.value.lang === 'fr' ? n < 2 : n === 1;
   return tr(`${key}.${one ? 'one' : 'many'}` as Key, { n: num(n), ...params });
 }
+
+/** Une réplique entre guillemets de la langue. */
+export const quote = (text: LText): string => (settings.value.lang === 'fr' ? `«\u00a0${say(text)}\u00a0»` : `“${say(text)}”`);
 
 export const num = (n: number, digits = 0): string =>
   n.toLocaleString(settings.value.lang, { maximumFractionDigits: digits }).replaceAll('\u202f', '\u00a0');

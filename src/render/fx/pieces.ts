@@ -25,9 +25,8 @@ const ring = (R: number, r: number, seed: number): Path2D => {
 };
 
 /** Éclair en zigzag de (0, 0) à (w, 0). */
-function zigzag(w: number, amp: number, thick: number, seed: number): Path2D {
+function zigzag(w: number, amp: number, thick: number, seed: number, n = 6): Path2D {
   const rnd = dice(seed);
-  const n = 6;
   const mid: Pt[] = Array.from({ length: n + 1 }, (_, i) => [(w * i) / n, i === 0 || i === n ? 0 : (i % 2 ? 1 : -1) * amp * (0.45 + 0.55 * rnd())]);
   const half = (i: number): number => (i === 0 || i === n ? thick * 0.3 : thick);
   return poly([
@@ -66,14 +65,17 @@ function goo(g: Pen, R: number, arms: number, seed: number, color: string, lift:
 }
 
 /** Langue de feu couchée, pointe à droite. */
-const tongue = (len: number, h: number, bend: number): Path2D =>
-  drawn(`M0 ${-h * 0.5}C${len * 0.3} ${-h} ${len * 0.5} ${-h * 0.45 + bend} ${len} ${bend}C${len * 0.72} ${h * 0.2 + bend} ${len * 0.8} ${h * 0.5} ${len * 0.66} ${h * 0.86}C${len * 0.5} ${h * 0.42} ${len * 0.32} ${h * 0.92} 0 ${h * 0.5}C${-h * 0.45} ${h * 0.2} ${-h * 0.45} ${-h * 0.2} 0 ${-h * 0.5}Z`);
+const tongue = (len: number, h: number, bend: number): Path2D => {
+  const p = (x: number, y: number): string => `${(x * len).toFixed(1)} ${(y * h + bend * x).toFixed(1)}`;
+  return drawn(`M${p(0, -0.34)}C${p(0.14, -0.6)} ${p(0.26, -0.62)} ${p(0.36, -0.44)}C${p(0.42, -0.72)} ${p(0.54, -0.86)} ${p(0.72, -0.78)}C${p(0.62, -0.56)} ${p(0.62, -0.38)} ${p(0.7, -0.26)}C${p(0.8, -0.38)} ${p(0.9, -0.24)} ${p(1, 0.06)}C${p(0.88, 0)} ${p(0.8, 0.1)} ${p(0.76, 0.32)}C${p(0.68, 0.22)} ${p(0.6, 0.28)} ${p(0.58, 0.66)}C${p(0.46, 0.76)} ${p(0.32, 0.72)} ${p(0.22, 0.52)}C${p(0.12, 0.52)} ${p(0.04, 0.42)} ${p(0, 0.32)}C${p(-0.08, 0.12)} ${p(-0.08, -0.14)} ${p(0, -0.34)}Z`);
+};
 const fire = (g: Pen, len: number, h: number, bend: number): void => {
   cut(g, tongue(len, h, bend), RED);
   g.save();
   g.translate(2, 0);
-  cut(g, tongue(len * 0.72, h * 0.68, bend * 0.6), ORANGE, { lift: 1.6 });
-  cut(g, tongue(len * 0.44, h * 0.4, bend * 0.3), YELLOW, { lift: 1.4 });
+  cut(g, tongue(len * 0.76, h * 0.7, bend * 0.7), ORANGE, { lift: 1.6 });
+  cut(g, tongue(len * 0.52, h * 0.44, bend * 0.5), YELLOW, { lift: 1.4 });
+  cut(g, tongue(len * 0.28, h * 0.22, bend * 0.3), '#fff3c4', { lift: 1 });
   g.restore();
 };
 
@@ -229,17 +231,17 @@ const PIECES = {
       cut(g, poly([[-52, -4], [-40, -4], [-40, 4], [-52, 4]]), '#7a4a2b');
     },
   },
-  crackle: piece(60, 34, (g) => {
-    g.translate(-28, 0);
-    cut(g, zigzag(56, 11, 4.6, 19), '#1c74c9', { margin: 1.6, marginColor: '#1c74c9' });
-    cut(g, zigzag(56, 11, 2.6, 19), '#e7fdff');
+  crackle: piece(72, 34, (g) => {
+    g.translate(-33, 0);
+    cut(g, zigzag(66, 11, 3.6, 19, 4), CYAN, { margin: 1.8, marginColor: '#1c74c9' });
+    cut(g, zigzag(66, 11, 1.5, 19, 4), '#f1feff');
   }),
   casing: piece(17, 8, (g) => {
     cut(g, poly([[-7, -2.6], [4, -2.6], [7, -1.6], [7, 1.6], [4, 2.6], [-7, 2.6]]), '#d9a441');
     cut(g, poly([[-8, -3.4], [-5.6, -3.4], [-5.6, 3.4], [-8, 3.4]]), '#a87420');
   }),
-  tongueA: { box: [18, 32, 92, 34], draw: (g) => fire(g, 88, 34, -5) },
-  tongueB: { box: [18, 34, 84, 36], draw: (g) => fire(g, 78, 36, 7) },
+  tongueA: { box: [14, 40, 96, 36], draw: (g) => fire(g, 92, 42, -8) },
+  tongueB: { box: [14, 34, 88, 42], draw: (g) => (g.scale(1, -1), fire(g, 84, 40, -9)) },
   bolt0: { box: [4, 30, 164, 30], draw: (g) => (cut(g, zigzag(160, 19, 8, 3), '#1c74c9'), cut(g, zigzag(160, 19, 5.6, 3), CYAN), cut(g, zigzag(160, 19, 2.6, 3), WHITE)) },
   bolt1: { box: [4, 30, 164, 30], draw: (g) => (cut(g, zigzag(160, 21, 8, 13), '#1c74c9'), cut(g, zigzag(160, 21, 5.6, 13), CYAN), cut(g, zigzag(160, 21, 2.6, 13), WHITE)) },
   bolt2: { box: [4, 30, 164, 30], draw: (g) => (cut(g, zigzag(160, 17, 8, 24), '#1c74c9'), cut(g, zigzag(160, 17, 5.6, 24), CYAN), cut(g, zigzag(160, 17, 2.6, 24), WHITE)) },

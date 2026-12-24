@@ -98,7 +98,8 @@ def grid_cells(a, cols, rows):
     """Découpe une planche en cellules sans couper ce qui déborde un peu : chaque tache va à la cellule de son centre."""
     H, W = a.shape[:2]
     cw, ch = W / cols, H / rows
-    lab, n = ndimage.label(a[..., 3] > 16, structure=np.ones((3, 3)))
+    # Seuil haut : le modèle laisse parfois un quadrillage presque invisible qui relierait toutes les cases.
+    lab, n = ndimage.label(a[..., 3] > 56, structure=np.ones((3, 3)))
     if n == 0:
         return [np.zeros((H, W), bool)] * (cols * rows)
     idx = np.arange(1, n + 1)
@@ -130,8 +131,11 @@ def grid_cells(a, cols, rows):
             continue
         owner[i + 1] = cell_of(cen[i][1], cen[i][0])
     own = owner[lab]
+    soft = a[..., 3] > 0
     for k in range(cols * rows):
         masks[k] |= own == k
+        # Les bords doux (fumée, lueurs) sont rendus à leur dessin.
+        masks[k] = ndimage.binary_dilation(masks[k], iterations=6, mask=soft | masks[k])
     return masks
 
 

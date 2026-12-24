@@ -8,7 +8,7 @@ défenses. Il ne donne **jamais** d'ordre à une unité.
 
 | Sujet | Décision |
 |---|---|
-| Plateforme | Windows. Le jeu propose la mise à jour au lancement ; on peut refuser. |
+| Plateforme | Windows, Linux (dont Steam Deck) et Mac. Le jeu propose la mise à jour au lancement ; on peut refuser. Sur Mac, elle se télécharge à la main, faute de certificat Apple. |
 | Production | Un clic = une unité, ajoutée à une file. Aucune répétition automatique. |
 | Bases | Une par joueur, alignées. Base détruite = joueur éliminé, il devient spectateur. |
 | Durée | 15 à 20 minutes en rythme normal ; rapide et épique au choix de l'hôte. |

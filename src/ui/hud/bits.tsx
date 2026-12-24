@@ -22,7 +22,7 @@ export function Price({ cost, class: cls = '' }: { cost: number; class?: string 
   const fill = useFill<HTMLElement>((h) => (cost > 0 ? h.player.gold / cost : 1), (el, v) => (el.style.transform = `scaleX(${v.toFixed(3)})`), cost);
   return (
     <span class={`price ${rich ? '' : 'short'} ${cls}`}>
-      <i ref={fill} />
+      <i ref={fill} class="fill" />
       <Ico name="gold" size={20} />
       <b>{int(cost)}</b>
     </span>

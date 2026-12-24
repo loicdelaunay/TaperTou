@@ -3,7 +3,7 @@ import { computed, signal } from '@preact/signals';
 import { appVersion, profile, route, update } from '../../app/store';
 import type { UpdateInfo } from '../../app/contracts';
 import { Gauge } from '../kit/index';
-import { Btn, Paper } from './paper';
+import { Btn, Paper, textures } from './paper';
 import { num, tr } from './text';
 import { Modal } from './widgets';
 
@@ -65,13 +65,16 @@ export function UpdateBanner(): JSX.Element | null {
   const { version, notes, size } = u.info;
   const wait = <Btn sound="back" onClick={dismiss}>{tr('update.later')}</Btn>;
   return (
-    <div class="menus m-calque">
+    <div class="menus m-calque" style={textures()}>
       {u.k === 'offer' && (
         <Modal key="offer" title={tr('update.offer', { v: version })} onClose={dismiss} class="m-maj">
           <p>{tr('update.current', { v: appVersion() })} {size > 0 && tr('update.size', { n: num(size, 1) })}</p>
           {notes && <div class="m-notes" tabIndex={0} role="region" aria-label={tr('update.notes')}>{notes}</div>}
+          {u.info.manual && <p>{tr('update.manual')}</p>}
           <div class="m-boutons">
-            <Btn sheet="baffe" autoFocus onClick={() => void download(u.info)}>{tr('update.download')}</Btn>
+            {u.info.manual
+              ? <Btn sheet="baffe" autoFocus onClick={() => openLink(RELEASES)}>{tr('update.open')}</Btn>
+              : <Btn sheet="baffe" autoFocus onClick={() => void download(u.info)}>{tr('update.download')}</Btn>}
             {wait}
           </div>
         </Modal>
@@ -99,14 +102,15 @@ export function UpdateBanner(): JSX.Element | null {
   );
 }
 
-/** Bande discrète au bas de l'écran : on continue à préparer sa partie pendant le téléchargement. */
-function Download({ info, percent, speed }: { info: UpdateInfo; percent: number; speed: number }): JSX.Element {
+/** Pendant le téléchargement, on continue à préparer sa partie. L'affiche du menu donne déjà la progression. */
+function Download({ info, percent, speed }: { info: UpdateInfo; percent: number; speed: number }): JSX.Element | null {
+  if (route.value.k === 'menu') return null;
+  const label = tr('update.downloading', { v: info.version });
   return (
-    <div class="menus m-calque passe">
-      <Paper sheet="encre" seed={52} skew={4} class="m-telechargement">
-        <p role="status">{tr('update.downloading', { v: info.version })}</p>
-        <Gauge value={percent} max={100} color="var(--recit)" label={tr('update.downloading', { v: info.version })} />
-        <p class="m-chiffres">{num(percent)}{' '}%{speed > 0 && <span>{tr('update.speed', { n: num(speed, 1) })}</span>}</p>
+    <div class="menus m-calque passe" style={textures()}>
+      <Paper sheet="encre" seed={52} skew={3} class="m-telechargement" title={speed > 0 ? `${label}, ${tr('update.speed', { n: num(speed, 1) })}` : label}>
+        <span>{tr('update.progress', { n: Math.round(percent) })}</span>
+        <Gauge value={percent} max={100} color="var(--recit)" label={label} />
       </Paper>
     </div>
   );

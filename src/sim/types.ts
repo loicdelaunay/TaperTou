@@ -476,9 +476,10 @@ export interface BaseState {
   sockets: (TurretState | null)[];
   /**
    * Portail de la horde : ni dégâts, ni ciblage. Les troupes d'en face ne dépassent jamais `gate` et attendent
-   * vers `line` tant que rien n'approche.
+   * vers `line` tant que rien n'approche. field = true : ce n'est pas un portail mais une vraie base sous un champ de
+   * force, qui tombera en cours de mission (à dessiner comme une base, sous une bulle).
    */
-  portal?: { line: number };
+  portal?: { line: number; field?: boolean };
 }
 
 export interface Outpost {

@@ -1,4 +1,5 @@
-"""Retire un fond vert uni (images générées par lots, sans transparence). Usage : key.py <image.png> [...]
+"""Retire un fond vert uni (images générées par lots, sans transparence). Usage : key.py [--tout] <image.png> [...]
+--tout retire aussi les grands trous : à réserver aux images où rien n'est vert vif.
 
 Le fond est l'ensemble des zones vertes reliées au bord, plus les petits trous fermés (entre deux jambes, dans une
 roue) du même vert d'incrustation. Les écailles, la mousse et l'acide, d'un vert plus terne ou plus jaune, sont
@@ -13,6 +14,9 @@ from PIL import Image
 from scipy import ndimage
 
 
+WIDE = "--tout" in sys.argv
+
+
 def key(path: str) -> int:
     if not os.path.exists(path):
         return 0
@@ -22,7 +26,7 @@ def key(path: str) -> int:
     r, g, b = a[..., 0], a[..., 1], a[..., 2]
     other = np.maximum(r, b)
     green = g - other
-    seen = green > 70 if old is None else (green > 70) & (old > 60)
+    seen = green > 70 if old is None else (green > (30 if WIDE else 70)) & (old > 60)
     lab, n = ndimage.label(seen)
     bg = np.zeros(lab.shape, bool)
     if old is None:
@@ -32,8 +36,9 @@ def key(path: str) -> int:
         idx = np.arange(1, n + 1)
         mean = [ndimage.mean(c, lab, idx) for c in (green, r, b)]
         size = ndimage.sum_labels(np.ones_like(lab), lab, idx)
-        small = a.shape[0] * a.shape[1] * 0.0016
-        bg |= np.isin(lab, idx[(mean[0] > 105) & (mean[1] < 82) & (mean[2] < 115) & (size > 5) & (size < small)])
+        small = a.shape[0] * a.shape[1] * (1 if WIDE else 0.0016)
+        spill = mean[0] > 60 if WIDE else (mean[0] > 105) & (mean[1] < 82) & (mean[2] < 115)
+        bg |= np.isin(lab, idx[spill & (size > 5) & (size < small)])
     if old is not None and not bg.any():
         return 0
     alpha = 1 - ndimage.gaussian_filter(ndimage.binary_dilation(bg, iterations=1).astype(np.float32), 0.7)
@@ -49,4 +54,4 @@ def key(path: str) -> int:
 
 if __name__ == "__main__":
     with Pool(2) as pool:
-        print(sum(pool.imap_unordered(key, sys.argv[1:])), "images détourées")
+        print(sum(pool.imap_unordered(key, [f for f in sys.argv[1:] if f != "--tout"])), "images détourées")

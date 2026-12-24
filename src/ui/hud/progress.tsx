@@ -1,11 +1,10 @@
 import type { JSX } from 'preact';
-import { tipFor } from '../kit/index';
 import { AGES, TECHS, TECH_BY_ID, check, evolveInfo, type AgeId, type PlayerState, type SimState } from '../../sim/index';
 import { Bar, Block, Key, Price, shakeNo } from './bits';
 import { countdown, int, name, say } from './format';
 import { Ico, Picture } from './pictures';
 import { useFill, useHud, useLive } from './model';
-import { EvolveTip, TechButtonTip } from './tips';
+import { EvolveTip, TechButtonTip, useTip } from './tips';
 
 /** Progression : l'âge suivant et la recherche en cours. */
 
@@ -13,6 +12,7 @@ import { EvolveTip, TechButtonTip } from './tips';
 
 export function Evolution(): JSX.Element {
   const hud = useHud();
+  const tip = useTip();
   const v = useLive((h) => {
     const p = h.player;
     const e = evolveInfo(p);
@@ -25,14 +25,14 @@ export function Evolution(): JSX.Element {
   const top = v.no === 'max' || v.next === null;
   const next = (v.next ?? 5) as AgeId;
   return (
-    <Block w={262} h={160} seed={311} title={say('hud.evo.title')} tab="baffe" class={`evolution ${ready ? 'ready' : ''} ${v.busy ? 'busy' : ''}`} cut={ready ? { fill: 'var(--baffe)' } : {}}>
+    <Block w={hud.tight.value ? 214 : 262} h={160} seed={311} title={say('hud.evo.title')} tab="baffe" class={`evolution ${ready ? 'ready' : ''} ${v.busy ? 'busy' : ''}`} cut={ready ? { fill: 'var(--baffe)' } : {}}>
       {ready && <Sunrays />}
       <button
         type="button" class="evolve on" disabled={top || !hud.acting}
         onClick={(e) => {
           if (!hud.order({ k: 'evolve' }, 'evolve', e.currentTarget)) shakeNo(e.currentTarget);
         }}
-        {...tipFor(<EvolveTip />)}
+        {...tip(<EvolveTip />)}
       >
         <span class="evolve-pic">
           {top
@@ -91,13 +91,14 @@ const affordable = (s: SimState, p: PlayerState): number => TECHS.reduce((n, t) 
 
 export function TechButton(): JSX.Element {
   const hud = useHud();
+  const tip = useTip();
   const v = useLive((h) => ({ now: h.player.research?.tech ?? '', free: h.player.research ? 0 : affordable(h.state, h.player), done: h.player.techs.length }));
   const left = useLive((h) => (h.player.research ? countdown(h.player.research.t) : ''));
   const t = v.now ? TECH_BY_ID[v.now] : null;
   const ring = useFill<SVGCircleElement>((h) => (h.player.research ? 1 - h.player.research.t / h.player.research.total : 0), (el, x) => el.setAttribute('stroke-dashoffset', String(Math.round(170 * (1 - x)))), v.now);
   return (
-    <Block w={138} h={160} seed={331} title={say('hud.tech.short')} tab="neon" class={`tech-door ${v.free > 0 ? 'ready' : ''}`} cut={{ fill: v.free > 0 ? 'var(--neon-2)' : 'var(--encre-2)' }}>
-      <button type="button" class="tech-open on" onClick={() => hud.open('tech')} {...tipFor(<TechButtonTip />)}>
+    <Block w={hud.tight.value ? 118 : 138} h={160} seed={331} title={say('hud.tech.short')} tab="neon" class={`tech-door ${v.free > 0 ? 'ready' : ''}`} cut={{ fill: v.free > 0 ? 'var(--neon-2)' : 'var(--encre-2)' }}>
+      <button type="button" class="tech-open on" onClick={() => hud.open('tech')} {...tip(<TechButtonTip />)}>
         <Key class="tech-key">T</Key>
         {t
           ? (
