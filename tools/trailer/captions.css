@@ -6,6 +6,7 @@
 .carton.top { left: 50%; top: 58px; transform-origin: 50% -200px; }
 .carton.low { left: 84px; bottom: 96px; transform-origin: 0 50%; }
 .carton.centre { left: 50%; top: 46%; }
+.carton.side { right: 70px; top: 190px; transform-origin: 100% 0; }
 .carton-corps { position: relative; isolation: isolate; display: grid; gap: 6px; padding: 26px 54px 30px; white-space: nowrap; }
 .carton.top .carton-corps, .carton.centre .carton-corps { text-align: center; }
 .carton b { font: 400 92px/1 var(--titre); }

@@ -182,8 +182,9 @@ class Connection implements LanConnection, SessionLink {
     const until = performance.now() + RECONNECT_SECONDS * 1000;
     const name = s.state.players[s.me]?.name ?? this.me.name;
     const tell = (): void => {
-      // Une fois la partie finie, rien ne presse : on revient au salon sans déranger l'écran de fin.
-      if (s.over) return;
+      // Une fois la partie finie, rien ne presse : on revient au salon sans déranger l'écran de fin. Et si le joueur a
+      // renoncé pendant une tentative, le décompte ne doit pas recouvrir ce qu'on lui propose à la place.
+      if (s.over || this.ended) return;
       const seconds = Math.max(0, Math.ceil((until - performance.now()) / 1000));
       s.notify({ k: 'pause', player: s.me, name, seconds, votes: 0, needed: 1 });
     };

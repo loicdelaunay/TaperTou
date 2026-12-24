@@ -4,7 +4,7 @@
  */
 import { render } from 'preact';
 import { LocalSession } from '../../src/app/local-session';
-import { settings } from '../../src/app/store';
+import { profile, settings } from '../../src/app/store';
 import { audio } from '../../src/audio/index';
 import type { PlayerCommand } from '../../src/sim/index';
 import { actions } from '../../src/ui/menus/actions';
@@ -22,6 +22,8 @@ let overlay: HTMLElement;
 export function open(id: string): void {
   shot = SHOTS.find((s) => s.id === id)!;
   settings.value = { ...settings.value, quality: 'high', gore: 2, healthBars: shot.bars ?? 'hurt' };
+  // Un habitué : plus de conseils de première partie.
+  profile.value = { ...profile.value, tutorialDone: true, stats: { ...profile.value.stats, games: 99 } };
   const take = new Take(shot);
   while (take.ahead > 0) take.next();
   session = new LocalSession(take.state.config, 0, take.state);

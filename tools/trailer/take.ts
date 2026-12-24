@@ -1,6 +1,6 @@
 import {
-  createMatch, spawnUnit, step, TICK_RATE,
-  type AgeId, type Controller, type MatchConfig, type PlayerCommand, type RaceId, type SimEvent, type SimState,
+  createMatch, shopUnit, spawnUnit, step, TICK_RATE,
+  type AgeId, type Controller, type MatchConfig, type PlayerCommand, type RaceId, type ShopRole, type SimEvent, type SimState,
 } from '../../src/sim/index';
 import type { Caption } from './captions';
 
@@ -93,4 +93,10 @@ export function enter(s: SimState, player: number, def: string, at: number, o: {
 export function evolve(s: SimState, player: number, seconds: number): void {
   const total = Math.round(seconds * TICK_RATE);
   s.players[player]!.evolving = { t: total, total };
+}
+
+/** Commandée et déjà payée : la troupe sort dès que la précédente est sortie. */
+export function queue(s: SimState, player: number, role: ShopRole): void {
+  const p = s.players[player]!;
+  p.queue.push({ role, def: shopUnit(p, role).id, paid: 0, t: 14, total: 14 });
 }

@@ -223,6 +223,20 @@ describe('partie à trois', () => {
 });
 
 describe('disparition de l’hôte', () => {
+  // Le joueur peut cliquer à n'importe quel moment d'une tentative de connexion, qui dure jusqu'à quatre secondes.
+  it.each([50, 900, 1500, 2600, 4300])('laisse renoncer %i ms après la coupure, sans que le décompte revienne par-dessus', async (after) => {
+    const lea = (await party('Lea', 'Hugo'))[1]!;
+    await wait(3000);
+    net.unplugged.add(lea.label);
+    await wait(5500);
+    await until(() => lea.notices.at(-1)?.k === 'pause');
+    await wait(after);
+    lea.session.skipWait();
+    expect(lea.notices.at(-1)).toEqual({ k: 'hostLost' });
+    await wait(8000);
+    expect(lea.notices.at(-1)).toEqual({ k: 'hostLost' });
+  });
+
   it('permet de poursuivre la même partie contre des IA', async () => {
     const [host, lea, hugo] = (await party('Lea', 'Hugo')) as [Gamer, Gamer, Gamer];
     await wait(10_000);

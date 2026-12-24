@@ -1,6 +1,6 @@
 import type { AgeId, MapId, RaceId, SimState } from '../../src/sim/index';
 import type { Caption } from './captions';
-import { enter, evolve, type Actor, type Shot, type View } from './take';
+import { enter, evolve, queue, type Actor, type Shot, type View } from './take';
 
 /** Couleurs des camps : bleu à gauche, rouge à droite, comme dans une partie à deux. */
 const BLUE = 0;
@@ -59,17 +59,20 @@ const BAR = (4 * 60) / 142.75;
 
 const AGES_FR = ['Préhistoire', 'Antiquité', 'Moyen Âge', 'Âge de la poudre', 'Âge moderne', 'Âge futuriste'];
 
+/** Décale tout un plan : les combats se tiennent à l'écart de l'avant-poste central, dont le cercle encombre l'image. */
+const ASIDE = -430;
+
 /** Présentation d'une race : son champion charge, ses troupes suivent, l'étiquette dit le reste. */
 function race(id: string, map: MapId, who: RaceId, foe: RaceId, age: AgeId, text: string, under: string, tone: Caption['tone']): Shot {
   return {
     id, seconds: BAR * 1.5, before: 2, loud: 0.9,
     match: { map, seed: 21, startAge: age, cast: duel(who, foe) },
     setup: (s) => {
-      enter(s, 0, `${who}_champion`, 1010, { y: 66, level: 3 });
-      line(s, 0, troop(who, age, 'mhrfms'), 930, 70);
-      line(s, 1, troop(foe, age, 'mmhrmfr'), 1000, 74);
+      enter(s, 0, `${who}_champion`, 1010 + ASIDE, { y: 66, level: 3 });
+      line(s, 0, troop(who, age, 'mhrfms'), 930 + ASIDE, 62);
+      line(s, 1, troop(foe, age, 'mmhrmfr'), 1000 - ASIDE, 70);
     },
-    camera: travel({ x: 1700, zoom: 1.1 }, { x: 1840, zoom: 1.28 }, BAR * 1.5),
+    camera: travel({ x: 1790 + ASIDE, zoom: 1.28 }, { x: 1890 + ASIDE, zoom: 1.5 }, BAR * 1.5),
     captions: [{ from: 0.12, to: BAR * 1.5 + 1, text, under, place: 'low', tone, size: 104 }],
     bars: 'never',
   };
@@ -114,60 +117,90 @@ export const SHOTS: Shot[] = [
     id: 'meteores', seconds: BAR, before: 1.4,
     match: { map: 'canyon', seed: 5, startAge: 0, cast: duel('humans', 'reptiles') },
     setup: (s) => {
-      line(s, 0, troop('humans', 0, 'mhmr'), 900);
-      line(s, 1, troop('reptiles', 0, 'mmhrmfmrm'), 1180, 60);
+      line(s, 0, troop('humans', 0, 'mhmr'), 900 + ASIDE);
+      line(s, 1, troop('reptiles', 0, 'mmhrmfmrm'), 1180 - ASIDE, 60);
     },
-    cues: [{ at: -0.9, run: () => [{ player: 0, cmd: { k: 'power', slot: 0, x: 2080 } }] }],
-    camera: travel({ x: 2020, zoom: 0.9 }, { x: 2050, zoom: 1.05 }, BAR),
+    cues: [{ at: -0.9, run: () => [{ player: 0, cmd: { k: 'power', slot: 0, x: 2080 + ASIDE } }] }],
+    camera: travel({ x: 2020 + ASIDE, zoom: 1.02 }, { x: 2060 + ASIDE, zoom: 1.2 }, BAR),
     bars: 'never',
   },
   {
     id: 'ruee', seconds: BAR, before: 1.4,
     match: { map: 'jungle', seed: 5, startAge: 2, cast: duel('reptiles', 'machines') },
     setup: (s) => {
-      line(s, 0, troop('reptiles', 2, 'mhr'), 800);
-      line(s, 1, troop('machines', 2, 'mmhrmfmrh'), 1260, 64);
+      line(s, 0, troop('reptiles', 2, 'mhr'), 800 - ASIDE);
+      line(s, 1, troop('machines', 2, 'mmhrmfmrh'), 1260 + ASIDE, 64);
     },
-    cues: [{ at: -0.7, run: () => [{ player: 0, cmd: { k: 'power', slot: 2, x: 2000 } }] }],
-    camera: travel({ x: 1880, zoom: 0.88 }, { x: 2050, zoom: 1 }, BAR),
+    cues: [{ at: -0.7, run: () => [{ player: 0, cmd: { k: 'power', slot: 2, x: 2000 - ASIDE } }] }],
+    camera: travel({ x: 1880 - ASIDE, zoom: 0.98 }, { x: 2060 - ASIDE, zoom: 1.12 }, BAR),
     bars: 'never',
   },
   {
     id: 'laser', seconds: BAR, before: 1.4,
     match: { map: 'scrapyard', seed: 5, startAge: 5, cast: duel('machines', 'undead') },
     setup: (s) => {
-      line(s, 0, troop('machines', 5, 'mhr'), 820);
-      line(s, 1, troop('undead', 5, 'mmhrmfmrh'), 1240, 64);
+      line(s, 0, troop('machines', 5, 'mhr'), 820 + ASIDE);
+      line(s, 1, troop('undead', 5, 'mmhrmfmrh'), 1240 - ASIDE, 64);
     },
-    cues: [{ at: -0.8, run: () => [{ player: 0, cmd: { k: 'power', slot: 0, x: 2030 } }] }],
-    camera: travel({ x: 1990, zoom: 0.88 }, { x: 2030, zoom: 1 }, BAR),
+    cues: [{ at: -0.8, run: () => [{ player: 0, cmd: { k: 'power', slot: 0, x: 2030 + ASIDE } }] }],
+    camera: travel({ x: 1990 + ASIDE, zoom: 0.98 }, { x: 2030 + ASIDE, zoom: 1.12 }, BAR),
     bars: 'never',
   },
   {
-    id: 'recrute', seconds: BAR * 2, before: 26,
-    match: { map: 'canyon', seed: 31, startAge: 1, cast: [{ name: 'Toi', race: 'humans', color: BLUE }, { name: 'Kevin 3000', race: 'undead', color: RED, ai: { kind: 'ai', difficulty: 'normal', personality: 'balanced' } }] },
+    id: 'recrute', seconds: BAR * 2, before: 2.2, whole: true,
+    match: { map: 'canyon', seed: 31, startAge: 1, cast: duel('humans', 'undead') },
     setup: (s) => {
-      s.players[0]!.gold = 900;
-      line(s, 0, troop('humans', 1, 'mmrhrm'), 700, 80);
+      s.players[0]!.name = 'Toi';
+      s.players[0]!.gold = 1500;
+      line(s, 0, troop('humans', 1, 'mhrmr'), 520, 70);
+      line(s, 1, troop('undead', 1, 'mmrhmfrm'), 1900, 66);
+      // Commandées juste avant la première image : elles sortent pendant le plan.
+      for (const role of ['fast', 'melee', 'heavy', 'melee', 'ranged'] as const) queue(s, 0, role);
     },
-    cues: [{ at: 0, run: (s) => void (s.players[0]!.gold = 1240) }],
     camera: follow(1, 1, 1),
     play: [
-      { at: 0.55, to: '.card.melee .card-main', click: true }, { at: 0.85, click: true }, { at: 1.3, to: '.card.ranged .card-main', click: true },
-      { at: 1.8, to: '.card.heavy .card-main', click: true }, { at: 2.5, to: '.card.giant .card-main', click: true }, { at: 3.3, to: [1180, 620] },
+      { at: 0.5, to: '.card.melee .card-main', click: true }, { at: 0.75, click: true }, { at: 1.15, to: '.card.ranged .card-main', click: true },
+      { at: 1.6, to: '.card.heavy .card-main', click: true }, { at: 2.2, to: '.card.giant .card-main', click: true }, { at: 3.2, to: [1250, 640] },
     ],
-    captions: [{ from: 0.1, to: 10, text: 'Tu recrutes.', place: 'top', tone: 'bulle', size: 84 }],
+    captions: [{ from: 0.1, to: 10, text: 'Tu recrutes.', place: 'side', tone: 'bulle', size: 100 }],
   },
   {
-    id: 'geants', seconds: BAR * 2, before: 1.6,
+    id: 'invente', seconds: BAR * 1.5, before: 3, whole: true,
+    match: { map: 'jungle', seed: 32, startAge: 2, cast: duel('reptiles', 'machines') },
+    setup: (s) => {
+      s.players[0]!.name = 'Toi';
+      s.players[0]!.gold = 2600;
+      s.players[0]!.techs.push('war_1');
+      line(s, 0, troop('reptiles', 2, 'mhrmr'), 520, 70);
+      line(s, 1, troop('machines', 2, 'mmrhm'), 1900, 66);
+    },
+    camera: follow(1, 1, 1),
+    play: [{ at: 0.25, key: 't' }, { at: 1.35, to: '.piece.open', click: true }, { at: 2.4, to: [1100, 560] }],
+    captions: [{ from: 0.1, to: 10, text: 'Tu inventes.', place: 'side', tone: 'bulle', size: 100 }],
+  },
+  {
+    id: 'bombarde', seconds: BAR * 2, before: 2.4, whole: true,
+    match: { map: 'tundra', seed: 33, startAge: 4, cast: duel('machines', 'humans') },
+    setup: (s) => {
+      s.players[0]!.name = 'Toi';
+      s.players[0]!.gold = 900;
+      line(s, 0, troop('machines', 4, 'mhrmr'), 420, 70);
+      line(s, 1, troop('humans', 4, 'mmrhmfrmmr'), 1960, 58);
+    },
+    camera: follow(1, 1, 1),
+    play: [{ at: 0.45, to: '.power .power-main', click: true }, { at: 1.15, to: [1290, 720], click: true }, { at: 2.6, to: [1420, 900] }],
+    captions: [{ from: 0.1, to: 10, text: 'Tu bombardes.', place: 'side', tone: 'bulle', size: 100 }],
+  },
+  {
+    id: 'geants', seconds: BAR * 2, before: 0.6,
     match: { map: 'necropolis', seed: 14, startAge: 4, cast: duel('reptiles', 'machines') },
     setup: (s) => {
-      enter(s, 0, 'reptiles_4_giant', 1060, { y: 70, level: 3 });
-      enter(s, 1, 'machines_4_giant', 1010, { y: 74, level: 3 });
-      line(s, 0, troop('reptiles', 4, 'mrhmr'), 880, 80);
-      line(s, 1, troop('machines', 4, 'mrhmr'), 840, 80);
+      enter(s, 0, 'reptiles_4_giant', 1010 - ASIDE, { y: 70, level: 3 });
+      enter(s, 1, 'machines_4_giant', 960 + ASIDE, { y: 74, level: 3 });
+      line(s, 0, troop('reptiles', 4, 'mrhmr'), 800 - ASIDE, 80);
+      line(s, 1, troop('machines', 4, 'mrhmr'), 760 + ASIDE, 80);
     },
-    camera: travel({ x: 1930, zoom: 0.95 }, { x: 1930, zoom: 1.12 }, BAR * 2),
+    camera: travel({ x: 1945 - ASIDE, zoom: 1.02 }, { x: 1945 - ASIDE, zoom: 1.3 }, BAR * 2),
     captions: [{ from: 0.1, to: BAR * 2 + 1, text: '24 géants, 4 champions', place: 'low', tone: 'bulle' }],
     bars: 'never',
   },

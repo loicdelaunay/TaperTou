@@ -70,7 +70,8 @@ async function open(name, settings = {}) {
   const browser = await playwright.chromium.connectOverCDP(`http://127.0.0.1:${address}`);
   let page;
   while (!(page = browser.contexts()[0]?.pages()[0])) await wait(50);
-  page.on('console', (m) => m.type() === 'error' && complaints.push(`${name} : ${m.text()}`));
+  // Un hôte qui disparaît laisse des connexions refusées : c'est attendu, Chromium les signale quand même.
+  page.on('console', (m) => m.type() === 'error' && !/^WebSocket connection/.test(m.text()) && complaints.push(`${name} : ${m.text()}`));
   page.on('pageerror', (e) => complaints.push(`${name} : ${e.message}`));
   await page.waitForLoadState();
   // Qualité basse : ces jeux se partagent un processeur sans carte graphique.

@@ -10,7 +10,8 @@ export interface Caption {
   text: string;
   /** Seconde ligne, plus petite. */
   under?: string;
-  place?: 'top' | 'low' | 'centre';
+  /** side : à droite, sous la barre du haut, quand l'interface du jeu est visible. */
+  place?: 'top' | 'low' | 'centre' | 'side';
   tone?: Tone;
   size?: number;
   /** Penché, en degrés. */
@@ -34,11 +35,13 @@ function Card({ c, t }: { c: Caption; t: number }): JSX.Element | null {
   const place = c.place ?? 'low';
   const size = c.size ?? (place === 'centre' ? 150 : 92);
   // Se balance un peu au bout de ses ficelles, de moins en moins.
-  const swing = place === 'top' ? Math.sin((t - c.from) * 9) * 2.2 * Math.exp(-(t - c.from) * 2.6) : 0;
-  const tilt = (c.tilt ?? (place === 'top' ? -1 : -2.2)) + swing;
+  const hung = place === 'top' || place === 'side';
+  const swing = hung ? Math.sin((t - c.from) * 9) * 2.2 * Math.exp(-(t - c.from) * 2.6) : 0;
+  const tilt = (c.tilt ?? (place === 'top' ? -1 : place === 'side' ? 1.6 : -2.2)) + swing;
   const move = place === 'top' ? `translate(-50%, ${(inside - 1 - gone * 1.3) * 420}px)`
     : place === 'low' ? `translate(${(inside - 1 - gone * 1.2) * 900}px, 0)`
-      : `translate(-50%, -50%) scale(${inside * (1 - 0.35 * gone)})`;
+      : place === 'side' ? `translate(${(1 - inside + gone * 1.2) * 1000}px, 0)`
+        : `translate(-50%, -50%) scale(${inside * (1 - 0.35 * gone)})`;
   return (
     <div class={`carton ${place}`} style={{ transform: `${move} rotate(${tilt}deg)`, opacity: place === 'centre' ? 1 - gone : 1 }}>
       {place === 'top' && <i class="ficelles" />}
