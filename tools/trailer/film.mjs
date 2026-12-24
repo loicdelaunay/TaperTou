@@ -3,6 +3,7 @@
  * Usage : node tools/trailer/film.mjs <dossier> [options]
  *   --only a,b      seulement ces plans
  *   --still 1.5,3   au lieu de filmer, une image PNG à chacun de ces instants (secondes)
+ *   --nu            sans les cartons de texte, pour des captures
  *   --fps 30 --size 1920x1080 --jobs 2
  *   --image | --son une seule des deux pistes
  * Sortie : <plan>.mp4 (sans perte visible) et <plan>.wav, que cut.mjs assemble.
@@ -46,6 +47,8 @@ const TALL = 1.25;
 
 async function blank(deviceScaleFactor = 1) {
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor, reducedMotion: 'no-preference' });
+  // Sans carte graphique et à côté d'autres programmes, une image peut demander longtemps.
+  page.setDefaultTimeout(240_000);
   page.on('console', (m) => m.type() === 'error' && (problems++, log('console :', m.text())));
   page.on('pageerror', (e) => (problems++, log('erreur :', e.message)));
   return page;
@@ -95,7 +98,7 @@ async function shoot({ id, seconds, whole }) {
   const film = stills ? null : reel(id);
   const { total, shown } = frames(seconds);
   for (let i = 0; i < total; i++) {
-    await page.evaluate(([d, s]) => window.film.next(d, s), [1000 / fps, shown(i)]);
+    await page.evaluate(([d, s, bare]) => window.film.next(d, s, bare), [1000 / fps, shown(i), args.includes('--nu')]);
     if (shown(i)) await snap(page, film, id, i);
   }
   await film?.close();
@@ -164,7 +167,8 @@ async function perform({ id, seconds, play, crop }) {
     }
     const dt = Math.round(((i + 1) * 1000) / fps) - spent;
     spent += dt;
-    await page.clock.runFor(dt);
+    // Un seul rappel d'animation par image filmée : runFor en jouerait deux, dessinés pour rien.
+    await page.clock.fastForward(dt);
     await booth.evaluate((b, a) => b.draw(...a), [t, dt, x, y, down >= 0 && t - down < 0.12]);
     if (shown(i)) await snap(page, film, id, i, clip);
   }

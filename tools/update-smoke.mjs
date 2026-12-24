@@ -137,6 +137,13 @@ log('le jeu annonce la version', to);
 await press(old.page, 'Télécharger');
 await until('téléchargement', () => old.page((v) => document.body.innerText.includes(`La version ${v} est prête`) || (document.body.innerText.includes('La mise à jour a échoué') && Promise.reject()), to), 600);
 log('téléchargée');
+// La progression du joueur doit survivre : écrite au dernier moment, comme après une partie gagnée juste avant.
+const proof = `gardé ${Date.now()}`;
+const name = await old.page((v) => {
+  localStorage.setItem('tapertou.essai', v);
+  return JSON.parse(localStorage.getItem('tapertou.profile') ?? '{}').name;
+}, proof);
+if (!name) fail('le jeu n’a pas enregistré le nom du joueur');
 await press(old.page, 'Installer et relancer');
 await until('fermeture de l’ancien jeu', () => old.app.exitCode !== null || old.app.signalCode !== null, 90);
 log('l’ancien jeu s’est fermé');
@@ -179,6 +186,9 @@ await pause(1500);
 const next = await launch(fresh);
 const after = await until('version du nouveau jeu', () => next.page(() => window.tapertou?.version), 30);
 if (after !== to) fail(`le jeu installé dit ${after}`);
+const kept = await next.page(() => [localStorage.getItem('tapertou.essai'), JSON.parse(localStorage.getItem('tapertou.profile') ?? '{}').name]);
+if (kept[0] !== proof || kept[1] !== name) fail(`la progression du joueur a été perdue : ${JSON.stringify(kept)}`);
+log('la progression du joueur est intacte');
 if ((await next.page(() => window.tapertou.updater.check())) !== null) fail('le nouveau jeu se croit encore en retard');
 log(`✓ de la ${before} à la ${after}, et plus rien à installer`);
 if (serve) log('fichiers demandés :', [...new Set(asked)].join(', '));

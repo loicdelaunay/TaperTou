@@ -92,10 +92,10 @@ const film = {
   },
 
   /** Image suivante, dt millisecondes plus tard. */
-  async next(dt: number, shown = true): Promise<void> {
+  async next(dt: number, shown = true, bare = false): Promise<void> {
     await play(time === 0 ? 0.001 : dt, shown);
     const { poster, captions = [], seconds } = take.shot;
-    if (shown) render(<>{poster && <Poster {...poster} t={time} seconds={seconds} />}<Captions list={captions} t={time} /></>, cartons);
+    if (shown && !bare) render(<>{poster && <Poster {...poster} t={time} seconds={seconds} />}<Captions list={captions} t={time} /></>, cartons);
     time += dt / 1000;
   },
 
