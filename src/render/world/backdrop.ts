@@ -14,8 +14,8 @@ interface Plane {
   drift: number;
   /** Part du zoom ressentie : un plan lointain grossit peu. */
   zoom: number;
-  /** px-monde par pixel d'image. */
-  size: number;
+  /** Largeur de l'image à l'écran, en px-monde : une image livrée plus petite est moins fine, pas plus petite. */
+  span: number;
   /** Position du bas de l'image sous le fond du couloir, en px-monde. */
   foot: number;
   /** Papier calque : opacité. */
@@ -25,10 +25,10 @@ interface Plane {
 }
 
 const SETUP: Record<Exclude<PlaneId, 'sky'>, Plane> = {
-  far: { drift: 0.3, zoom: 0.4, size: 0.62, foot: 14, veil: 0.34, shadow: [9, 7, 0.26] },
-  mid: { drift: 0.6, zoom: 0.72, size: 0.42, foot: 12, veil: 0.17, shadow: [8, 6, 0.24] },
-  ground: { drift: 1, zoom: 1, size: 1, foot: 0, veil: 0, shadow: [0, -7, 0.2] },
-  front: { drift: 1.15, zoom: 0.6, size: 0.46, foot: 3, veil: 0, shadow: [0, 0, 0] },
+  far: { drift: 0.3, zoom: 0.4, span: 2540, foot: 14, veil: 0.34, shadow: [9, 7, 0.26] },
+  mid: { drift: 0.6, zoom: 0.72, span: 1720, foot: 12, veil: 0.17, shadow: [8, 6, 0.24] },
+  ground: { drift: 1, zoom: 1, span: 4096, foot: 0, veil: 0, shadow: [0, -7, 0.2] },
+  front: { drift: 1.15, zoom: 0.6, span: 1884, foot: 3, veil: 0, shadow: [0, 0, 0] },
 };
 
 const SKY = { drift: 0.06, veil: 0.15 };
@@ -44,7 +44,7 @@ function tearDepth(image: CanvasImageSource, w: number, h: number): number {
   cv.width = n;
   cv.height = rows;
   const g = cv.getContext('2d', { willReadFrequently: true });
-  if (!g) return 60;
+  if (!g) return w * 0.015;
   g.drawImage(image, 0, 0, w, rows, 0, 0, n, rows);
   const { data } = g.getImageData(0, 0, n, rows);
   let deep = 0;
@@ -66,11 +66,10 @@ export class Backdrop {
   /** Rebord et façade de la scène. */
   private edge: TilingSprite | null = null;
   private panel: TilingSprite | null = null;
-  private tear = 60;
+  /** Déchirure en haut du sol, en fraction de la largeur de l'image. */
+  private tear = 0.015;
   private time = 0;
   private world = 3860;
-  /** Taille des images chargées par rapport aux originales. */
-  private scale = 1;
   private gone = false;
   /** Présence de troupes derrière le premier plan, par colonne d'écran, 0..1 : il s'efface devant elles. */
   private readonly crowd = new Float32Array(COLS + 1);
@@ -88,7 +87,7 @@ export class Backdrop {
     }));
     for (const { id, image } of images) {
       if (this.gone) return;
-      if (id === 'ground') this.tear = tearDepth(image, image.width, image.height) / shrink;
+      if (id === 'ground') this.tear = tearDepth(image, image.width, image.height) / image.width;
       const texture = sheet(image, { wrapU: 'mirror-repeat', wrapV: id === 'ground' ? 'mirror-repeat' : 'clamp-to-edge' });
       this.textures.push(texture);
       const flat = new Flat(texture);
@@ -101,7 +100,6 @@ export class Backdrop {
       // Une image à la fois : l'écran de chargement reste fluide.
       await new Promise((resolve) => setTimeout(resolve));
     }
-    this.scale = shrink;
     await this.buildFront();
   }
 
@@ -167,8 +165,8 @@ export class Backdrop {
     const iw = f.texture.source.pixelWidth;
     const ih = f.texture.source.pixelHeight;
     const { width: w } = cam;
-    const size = p.size / this.scale;
-    // Pixels CSS par px-monde de ce plan, puis par pixel d'image.
+    // Px-monde par pixel d'image, pixels CSS par px-monde de ce plan, puis par pixel d'image.
+    const size = p.span / iw;
     const k = cam.base * (cam.scale / cam.base) ** p.zoom;
     const s = k * size;
     const x0 = iw / 2 + ((cam.x - this.world / 2) * p.drift) / size - (w / 2 + cam.offX * p.drift) / s;
@@ -206,7 +204,7 @@ export class Backdrop {
 
   private footOf(id: PlaneId, p: Plane, imageHeight: number): number {
     // Le bord déchiré du sol passe au-dessus du fond du couloir : les pieds sont toujours sur du papier plein.
-    if (id === 'ground') return imageHeight - this.tear * p.size - 10;
+    if (id === 'ground') return imageHeight - this.tear * p.span - 10;
     return p.foot;
   }
 

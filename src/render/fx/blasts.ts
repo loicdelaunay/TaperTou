@@ -105,14 +105,8 @@ export class Blasts {
     const { c } = this;
     const y = floor - 46;
     clap(c, c.sheets.piece.popCyan, x, y, clamp(R * 1.1, 60, 170), 0.22);
-    for (const [delay, k] of [[0, 1], [0.08, 0.8]] as const) {
-      const b = c.bits.add('mark', c.sheets.sheet.fx_magic[15]!, x, floor, 0.42).fit(R * 0.5);
-      b.sy = 0.42;
-      b.swell = 4.2 * k;
-      b.delay = delay;
-      b.exit = 'fade';
-      b.out = 0.24;
-    }
+    ring(c, x, floor, R * 0.25, R * 1.05, 0.42, TINT.cyan, { flat: true });
+    ring(c, x, floor, R * 0.2, R * 0.84, 0.4, 0xdffaff, { flat: true, delay: 0.08 });
     const n = 3 + c.few(R / 18);
     for (let i = 0; i < n; i++) {
       const a = (i / n) * 6.28 + wide(0.3);

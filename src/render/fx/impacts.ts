@@ -13,7 +13,7 @@ type Ev<K extends SimEvent['k']> = Extract<SimEvent, { k: K }>;
 const TICKING: Partial<Record<Ev<'hit'>['fx'], Tally>> = { poison: 'poison', flame: 'burn', claw: 'bleed' };
 
 /** De quoi est faite une troupe, donc ce qui en tombe. */
-export const matterOf = (d: UnitDef): Matter => (d.tags.includes('mech') ? 'metal' : d.tags.includes('undead') ? 'bone' : 'cloth');
+const matterOf = (d: UnitDef): Matter => (d.tags.includes('mech') ? 'metal' : d.tags.includes('undead') ? 'bone' : 'cloth');
 const isBig = (d: UnitDef): boolean => d.role === 'giant' || d.role === 'champion';
 
 export class Impacts {

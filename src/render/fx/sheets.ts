@@ -1,7 +1,7 @@
 import { ImageSource, Rectangle, Texture } from 'pixi.js';
 import { art, assetUrl, loadManifests, type ArtEntry } from '../../app/assets';
 import { type SheetName, SHEET_NAMES, drawSheet, sheetSize } from './fallback';
-import { type Atlas, type Piece, buildAtlas } from './paper';
+import { type Atlas, type Piece, buildAtlas, withMargin } from './paper';
 import { DIGIT_CHARS, type PieceName, PIECE_NAMES, allPieces } from './pieces';
 
 /** Une image prête à coller, ramenée à une orientation connue : tournée vers la droite, ou debout. */
@@ -41,9 +41,15 @@ function anchorOf(name: SheetName, i: number): Tweak {
 /** Ce qui est de travers dans les images livrées, relevé à l'œil sur chaque planche. */
 const REAL: Partial<Record<SheetName, readonly (Tweak | undefined)[]>> = {
   fx_slash: Array.from({ length: 8 }, () => ({ turn: 0.61 })),
-  // Météore, caisse, bombardier (nez à gauche), capsule, bombe, satellite.
-  power_props: [{ turn: -0.75 }, undefined, { flip: -1 }, { turn: -0.3 }, { turn: -1.95 }, { turn: -0.83 }],
+  // Météore, caisse, bombardier, capsule, bombe, satellite.
+  power_props: [{ turn: -0.75 }, undefined, undefined, { turn: -0.3 }, { turn: -1.95 }, { turn: -0.83 }],
+  // Un caillou et une hache tournent autour de leur masse, pas autour du milieu de l'image.
+  projectiles: [{ ax: 0.66, ay: 0.53 }, ...Array.from({ length: 18 }, () => undefined), { ax: 0.72 }],
 };
+/** Largeur du premier bombardier livré, dessiné nez à gauche. Celui qui doit le remplacer vole vers la droite, comme tout le reste. */
+const LEFTWARD_BOMBER = 295;
+/** Projectiles sans marge de papier : plasma, acide, âme, rail. Ils brillent assez pour se détacher. */
+const GLOWING = [13, 14, 15, 16];
 const DRAWN: Partial<Record<SheetName, readonly (Tweak | undefined)[]>> = {
   fx_slash: Array.from({ length: 8 }, () => ({ turn: 0.9 })),
   power_props: [{ turn: -0.72 }, undefined, undefined, undefined, { turn: -Math.PI / 2 }],
@@ -136,7 +142,13 @@ export class Sheets {
     const entry = art(name);
     const bitmap = entry?.frames?.length === sheetSize(name) ? await bitmapOf(entry.file) : null;
     const fix = (bitmap ? REAL : DRAWN)[name];
-    const tweak = (i: number): Tweak => ({ ...anchorOf(name, i), ...fix?.[i] });
+    const mirrored = name === 'power_props' && bitmap !== null && entry?.frames?.[2]?.[2] === LEFTWARD_BOMBER;
+    const tweak = (i: number): Tweak => ({ ...anchorOf(name, i), ...fix?.[i], ...(mirrored && i === 2 ? { flip: -1 } : null) });
+    if (entry && bitmap && name === 'projectiles') {
+      this.sheet[name] = this.adopt(withMargin(bitmap, entry.k ?? 1, entry.frames as readonly RawFrame[], 1.5, GLOWING), tweak);
+      bitmap.close();
+      return;
+    }
     if (entry && bitmap) {
       const source = sourceOf(bitmap);
       this.sources.push(source);

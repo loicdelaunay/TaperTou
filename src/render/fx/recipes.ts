@@ -31,7 +31,7 @@ export function lay(b: Bit): Bit {
 }
 
 /** Débris par matière, dans l'ordre de la planche fx_debris. */
-export const DEBRIS = {
+const DEBRIS = {
   card: [0, 0, 1, 19, 13], wood: [1, 1, 0], metal: [3, 4, 9, 11, 16, 2], bone: [5, 6, 14], stone: [10, 10, 0], cloth: [19, 19, 0, 13], odd: [7, 8, 12, 15, 18, 6],
 } as const satisfies Record<string, readonly number[]>;
 export type Matter = keyof typeof DEBRIS;
@@ -176,7 +176,7 @@ export function spikes(c: Fx, n: number, x: number, y: number, r0: number, lengt
 }
 
 /** Trace au sol, dans l'ordre de fx_ground. */
-export const GROUND = { crater: 0, burnt: 1, goo: 2, oil: 3, cracks: 4, light: 5, bones: 6, scorch: 7 } as const;
+const GROUND = { crater: 0, burnt: 1, goo: 2, oil: 3, cracks: 4, light: 5, bones: 6, scorch: 7 } as const;
 export function decal(c: Fx, what: keyof typeof GROUND, x: number, floor: number, width: number, life = 8): Bit {
   const b = lay(c.bits.add('decal', c.sheets.sheet.fx_ground[GROUND[what]]!, x, floor, life * c.tier.stay).fit(width));
   b.pop = 0.12;

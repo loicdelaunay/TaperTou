@@ -83,7 +83,7 @@ cdp.on('message', (data) => {
   if (m.id) return waiting.get(m.id)?.(m);
   if (m.method === 'Runtime.exceptionThrown') complaints.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
   if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') complaints.push(m.params.args.map((a) => a.value ?? a.description).join(' '));
-  if (m.method === 'Log.entryAdded' && m.params.entry.level === 'error') complaints.push(m.params.entry.text);
+  if (m.method === 'Log.entryAdded' && m.params.entry.level === 'error') complaints.push(`${m.params.entry.text} ${m.params.entry.url ?? ''}`.trim());
 });
 const send = (method, params = {}) =>
   new Promise((resolve) => {

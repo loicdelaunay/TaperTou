@@ -106,7 +106,7 @@ export const drawn = (d: string): Path2D => new Path2D(d);
 
 /** Pixels de canevas par px-monde du dessin en cours : les ombres de canevas ignorent l'échelle du pinceau. */
 let ratio = 2;
-export const setRatio = (k: number): void => {
+const setRatio = (k: number): void => {
   ratio = k;
 };
 
@@ -289,4 +289,33 @@ export function buildAtlas(pieces: readonly Piece[], k: number, width = 1024): A
   });
   grain(g, canvas.width, canvas.height);
   return { canvas, k, frames };
+}
+
+/**
+ * Recoupe des images déjà peintes en leur laissant la marge claire des marionnettes : sans elle, une flèche de bois se perd
+ * sur le sable. `bare` : images laissées telles quelles.
+ */
+export function withMargin(image: ImageBitmap, k: number, frames: readonly (readonly [number, number, number, number, number, number, ...number[]])[], margin: number, bare: readonly number[]): Atlas {
+  return buildAtlas(frames.map(([x, y, w, h, ax, ay], i): Piece => {
+    const m = bare.includes(i) ? 0 : margin;
+    const put = (g: Pen, from: CanvasImageSource, sx: number, sy: number, dx: number, dy: number): void =>
+      g.drawImage(from, sx, sy, w, h, dx - ax / k, dy - ay / k, w / k, h / k);
+    return {
+      box: [ax / k + m, ay / k + m, (w - ax) / k + m, (h - ay) / k + m],
+      draw(g) {
+        if (m > 0) {
+          const shape = document.createElement('canvas');
+          shape.width = w;
+          shape.height = h;
+          const s = shape.getContext('2d')!;
+          s.drawImage(image, x, y, w, h, 0, 0, w, h);
+          s.globalCompositeOperation = 'source-in';
+          s.fillStyle = CREAM;
+          s.fillRect(0, 0, w, h);
+          for (let a = 0; a < 6.28; a += Math.PI / 7) put(g, shape, 0, 0, Math.cos(a) * m, Math.sin(a) * m);
+        }
+        put(g, image, x, y, 0, 0);
+      },
+    };
+  }), k);
 }

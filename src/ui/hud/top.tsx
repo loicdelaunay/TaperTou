@@ -62,7 +62,10 @@ function Fighter({ id, n, team }: { id: number; n: number; team: Team }): JSX.El
         <span class="fighter-face" style={{ width: U(face), height: U(face - 6) }}><Portrait def={CHAMPIONS[v.race].id} color={color} /></span>
         <span class="fighter-text">
           <strong>{v.name}</strong>
-          <small>{n === 1 ? `${name(RACES[v.race].people)} · ${name(AGES[v.age]!.name)}` : ROMAN[v.age]}{v.busy && <Ico name="xp" size={18} />}</small>
+          <small>
+            {v.busy && <Ico name="xp" size={18} />}
+            {n === 1 ? <><span>{name(AGES[v.age]!.name)}</span><span>{name(RACES[v.race].people)} ·</span></> : ROMAN[v.age]}
+          </small>
         </span>
         {v.portal
           ? <span class="fighter-portal">{hud.state.survival ? <Horde /> : say('hud.top.portal')}</span>

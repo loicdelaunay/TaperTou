@@ -47,7 +47,14 @@ export interface Manifests {
   art: Record<string, ArtEntry>;
 }
 
-export const assetUrl = (file: string): string => `${import.meta.env?.BASE_URL ?? './'}assets/${file}`;
+/**
+ * Adresse complète, jamais relative : dans une variable CSS, une adresse relative serait lue depuis la feuille de
+ * style (assets/index.css) et non depuis la page. Le défaut n'apparaît que dans le jeu construit.
+ */
+export function assetUrl(file: string): string {
+  const local = `${import.meta.env?.BASE_URL ?? './'}assets/${file}`;
+  return typeof document === 'undefined' ? local : new URL(local, document.baseURI).href;
+}
 
 let cache: Promise<Manifests> | null = null;
 let ready: Manifests = { units: {}, art: {} };

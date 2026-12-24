@@ -1036,11 +1036,23 @@
   gap: calc(12 * var(--u));
 }
 .n1 .fighter-text strong {
+  flex: none;
+  max-width: 100%;
   font-size: max(20px, calc(36 * var(--u)));
 }
+/* Le nom passe d'abord. À l'étroit, le peuple va à la ligne, donc hors de vue, et l'âge reste. */
 .n1 .fighter-text small {
-  flex: none;
+  flex-flow: row-reverse wrap;
+  min-width: 0;
+  height: 1.2em;
+  overflow: hidden;
   font-size: var(--f17);
+  line-height: 1.2;
+}
+.n1 .fighter-text small > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .n1 .fighter-life,
 .n1 .fighter-portal {

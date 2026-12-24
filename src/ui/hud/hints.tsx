@@ -15,6 +15,8 @@ const VETERAN = 12;
 const TARGET: Record<HintId, string> = {
   train: '.card.melee', camera: '.minimap', mine: '.mine', power: '.power', evolve: '.evolution', tech: '.tech-door', turret: '.socket.free', role: '.upgrade', tips: '.card.ranged',
 };
+/** Rangée serrée : la mine et les socles sont dans un tiroir fermé, c'est lui qu'on montre. */
+const DRAWER = '.drawer-door';
 
 export function Hints(): JSX.Element | null {
   const hud = useHud();
@@ -30,8 +32,9 @@ function Hint({ id, unit }: { id: HintId; unit: number }): JSX.Element {
   // La rangée du bas s'étire avec l'écran : on mesure la cible au lieu de supposer sa place.
   useLayoutEffect(() => {
     const el = ref.current!;
+    const row = el.parentElement!;
     const place = (): void => {
-      const target = document.querySelector(TARGET[id])?.getBoundingClientRect();
+      const target = (row.querySelector(TARGET[id]) ?? row.querySelector(DRAWER))?.getBoundingClientRect();
       if (!target) return;
       const below = target.top < innerHeight / 2;
       const gap = 26 * unit;
@@ -46,7 +49,12 @@ function Hint({ id, unit }: { id: HintId; unit: number }): JSX.Element {
     place();
     const ro = new ResizeObserver(place);
     ro.observe(el);
-    return () => ro.disconnect();
+    // Les étiquettes entrent en glissant, le tiroir s'ouvre : on revise une fois tout le monde en place.
+    for (const settled of ['transitionend', 'animationend'] as const) row.addEventListener(settled, place);
+    return () => {
+      ro.disconnect();
+      for (const settled of ['transitionend', 'animationend'] as const) row.removeEventListener(settled, place);
+    };
   }, [id, unit]);
   return (
     <button ref={ref} type="button" class="hint on" onClick={() => learn(id)}>
