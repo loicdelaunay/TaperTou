@@ -230,9 +230,12 @@ class Range {
     return this.state;
   }
 
-  /** Avance la simulation sans rien montrer. */
+  /** Avance la simulation sans rien montrer, puis encore un peu si c'est une accalmie : on veut ouvrir sur un combat. */
   skip(ticks: number): void {
-    for (let i = 0; i < ticks && this.state.winner === null; i++) step(this.state);
+    let heat = 0;
+    for (let i = 0; this.state.winner === null && (i < ticks || (heat < 14 && i < ticks + 1200)); i++) {
+      heat = heat * 0.95 + step(this.state).filter((e) => e.k === 'hit').length;
+    }
     this.hotX = 0;
   }
 
@@ -283,6 +286,7 @@ class Range {
     seedFx(seed);
     this.arena();
     scene.setup(this);
+    for (const u of this.state.units) this.view(u);
     this.queue.sort((a, b) => a.at - b.at);
     this.frame(0);
   }
@@ -360,7 +364,8 @@ class Range {
       if (u.team === 0) left = Math.max(left, u.x);
       else right = Math.min(right, u.x);
     }
-    const x = left < 0 || right > 1e8 ? this.center : (left + right) / 2;
+    const lone = left >= 0 ? left : right < 1e8 ? right : this.center;
+    const x = left < 0 || right > 1e8 ? lone : (left + right) / 2;
     this.hotX = this.hotX === 0 ? x : this.hotX + (x - this.hotX) * 0.04;
     return this.hotX;
   }
@@ -392,7 +397,11 @@ class Range {
     this.draw(w, h, o.zoom ?? 1);
     let i = 0;
     for (const t of times) {
-      while (this.time < t - 0.01) this.frame(Math.min(1000 / 60, t - this.time));
+      while (this.time < t - 0.01) {
+        this.frame(Math.min(1000 / 60, t - this.time));
+        // Un renfort arrivé pendant la scène doit avoir son image avant la prochaine vignette.
+        if (this.live) await Promise.all(textures.values());
+      }
       this.draw(w, h, o.zoom ?? 1);
       const x = (i % cols) * (w + 4);
       const y = Math.floor(i / cols) * (h + 4);
@@ -705,7 +714,7 @@ const SCENES: Scene[] = [
         // Partie déjà finie à cet instant : on reprend quinze secondes avant la fin.
         const last = r.state.tick;
         r.arena(o);
-        r.skip(Math.max(0, last - 300));
+        for (let i = 0; i < last - 300; i++) step(r.state);
       }
       r.live = true;
     },

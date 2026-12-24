@@ -24,6 +24,9 @@ import { discard } from './textures';
 const INK = '#1a1126';
 /** Secondes entre deux relevés des combats. */
 const SCAN = 0.1;
+/** Ticks sans aucune image au bout desquels la fenêtre est sûrement masquée (à x8, une image en couvre au plus 64). */
+const ASLEEP = 120;
+const NOTHING: readonly SimEvent[] = [];
 
 interface Aim {
   x: number;
@@ -75,6 +78,8 @@ export class Engine implements BattleRenderer {
   private fight: Hotspot | null = null;
   private lit: Hotspot | null = null;
   private rest = 1930;
+  /** Position de la caméra à l'image précédente. */
+  private seenX = 0;
   /** Base tombée pendant ce tick. */
   private ruin: number | null = null;
   private time = 0;
@@ -83,6 +88,8 @@ export class Engine implements BattleRenderer {
   private staged = false;
   /** Vrai dès qu'une image a été demandée depuis le chargement. */
   private live = false;
+  /** Ticks reçus depuis la dernière image. */
+  private unseen = 0;
   private destroyed = false;
 
   static async create(host: HTMLElement, settings: Settings, parts: Parts): Promise<Engine> {
@@ -254,14 +261,19 @@ export class Engine implements BattleRenderer {
       this.below.addChild(o.root);
     }
     for (const p of state.players) this.casting.expect(p.id, p.age);
+    // Fenêtre masquée, partie qui continue : on suit l'état sans rien mettre en scène. Sinon, des centaines de morts et
+    // d'explosions attendraient le retour du joueur pour se jouer toutes à la fois.
+    const asleep = ++this.unseen > ASLEEP;
+    if (this.unseen === ASLEEP + 1) this.fx.clear();
+    const shown = asleep ? NOTHING : events;
     this.actors.sync(state);
     this.ruin = null;
-    for (const e of events) this.react(e);
+    for (const e of shown) this.react(e);
     this.drama.settle();
-    this.actors.prune(state);
-    for (const b of this.bases) b.sync(state, events);
-    for (const o of this.outposts) o.sync(state, events);
-    this.fx.onEvents(state, events, this.fxHost);
+    this.actors.prune(state, asleep);
+    for (const b of this.bases) b.sync(state, shown);
+    for (const o of this.outposts) o.sync(state, shown);
+    if (!asleep) this.fx.onEvents(state, events, this.fxHost);
   }
 
   private react(e: SimEvent): void {
@@ -294,6 +306,7 @@ export class Engine implements BattleRenderer {
     const { cam, curtain, focus } = this;
     const dt = Math.min(100, Math.max(0, dtMs)) / 1000;
     this.live = true;
+    this.unseen = 0;
     this.alpha = alpha;
     this.time += dt;
     if (this.staged) curtain.dismiss();
@@ -319,7 +332,11 @@ export class Engine implements BattleRenderer {
     this.fx.signs?.position.copyFrom(this.world.position);
     this.heat.update(seen);
     this.sinceScan += dt;
-    if (this.sinceScan >= SCAN) this.scan();
+    // Saut de caméra (carte, « aller au combat ») : le premier plan doit déjà être à jour sur la première image.
+    const jumped = Math.abs(cam.x - this.seenX) * cam.scale > cam.width * 0.15;
+    this.seenX = cam.x;
+    if (jumped || this.sinceScan >= SCAN) this.scan();
+    if (jumped) this.backdrop.settle();
     this.lighting.update(dt, cam, this.lit, this.rest, this.renderer.resolution);
     this.backdrop.update(dt, cam, cam.still);
 

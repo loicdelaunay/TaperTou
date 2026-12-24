@@ -96,11 +96,20 @@ export class Actors {
     }
   }
 
-  /** Après les événements : une unité absente de l'état et sans mort annoncée (resynchronisation) disparaît. */
-  prune(s: SimState): void {
+  /**
+   * Après les événements : une unité absente de l'état et sans mort annoncée (resynchronisation) disparaît.
+   * `sweep` : personne ne regarde ; les morts disparaissent aussi, et tout est rangé sans attendre l'image suivante.
+   */
+  prune(s: SimState, sweep = false): void {
     const alive = new Set<number>();
     for (const u of s.units) alive.add(u.id);
-    for (const a of this.list) if (!a.dying && !alive.has(a.id)) a.gone = true;
+    let kept = 0;
+    for (const a of this.list) {
+      if (!alive.has(a.id) && (sweep || !a.dying)) a.gone = true;
+      if (sweep && a.gone) this.remove(a);
+      else this.list[kept++] = a;
+    }
+    this.list.length = kept;
   }
 
   private add(u: Unit, scale: number): Actor {

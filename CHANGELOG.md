@@ -17,6 +17,8 @@ La toute première version ! Deux camps, un seul couloir, et des troupes qui se 
 
 ### Bon à savoir
 
-- À l'installation, Windows peut afficher « Windows a protégé votre ordinateur » : il ne connaît pas encore ce petit jeu. Clique sur « Informations complémentaires », puis sur « Exécuter quand même ».
-- À ta première partie en réseau, Windows demande si TaperTou peut utiliser le réseau. Accepte, sinon tes amis ne te trouveront pas.
-- En réseau, tout le monde doit avoir la même version du jeu.
+- **Windows** peut afficher « Windows a protégé votre ordinateur » à l'installation : il ne connaît pas encore ce petit jeu. Clique sur « Informations complémentaires », puis sur « Exécuter quand même ».
+- **Mac** refuse de l'ouvrir la première fois, faute de certificat Apple. Va dans Réglages Système, « Confidentialité et sécurité », puis clique sur « Ouvrir quand même ».
+- **Linux et Steam Deck** : prends le fichier .AppImage, autorise son exécution dans ses propriétés, puis lance-le. Sur Ubuntu et Debian, le fichier .deb est plus simple.
+- À ta première partie en réseau, ton ordinateur demande si TaperTou peut utiliser le réseau local. Accepte, sinon tes amis ne te trouveront pas.
+- En réseau, tout le monde doit avoir la même version du jeu. Windows, Mac et Linux peuvent jouer ensemble.

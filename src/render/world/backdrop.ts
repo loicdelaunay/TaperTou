@@ -122,7 +122,7 @@ export class Backdrop {
 
   update(dt: number, cam: Camera, still: boolean): void {
     this.time += dt;
-    this.reveal(dt);
+    this.reveal(1 - Math.exp(-7 * dt));
     for (const [id, flat] of this.flats) {
       if (id === 'sky') this.placeSky(flat, cam, still);
       else this.place(id, flat, SETUP[id], cam);
@@ -194,11 +194,14 @@ export class Backdrop {
     for (let c = from; c <= to; c++) this.crowd[c] = 1;
   }
 
-  private reveal(dt: number): void {
+  /** Applique le relevé sans transition. */
+  settle(): void {
+    this.reveal(1);
+  }
+
+  private reveal(ease: number): void {
     const f = this.flats.get('front');
-    if (!f) return;
-    const ease = 1 - Math.exp(-7 * dt);
-    for (let c = 0; c <= COLS; c++) f.fade[c]! += (1 - 0.86 * this.crowd[c]! - f.fade[c]!) * ease;
+    if (f) for (let c = 0; c <= COLS; c++) f.fade[c]! += (1 - 0.86 * this.crowd[c]! - f.fade[c]!) * ease;
   }
 
   private footOf(id: PlaneId, p: Plane, imageHeight: number): number {

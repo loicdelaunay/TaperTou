@@ -16,6 +16,8 @@ const SLOTS = 7;
 /** Hauteur visible d'un chiffre à la taille 1, et recouvrement de deux chiffres voisins. */
 const TALL = 34;
 const KERN = 8.5;
+/** Blanc entre deux étiquettes côte à côte : sans lui, « 6 » et « 2 » se lisent « 62 ». */
+const GAP = 13;
 
 class Label {
   readonly root = new Container({ label: 'chiffre' });
@@ -125,7 +127,8 @@ export class Numbers {
 
   /** Voisine qui occupe déjà cette place ; near < 1 tolère qu'elles se frôlent. */
   private blocker(self: Label | null, x: number, y: number, half: number, tall: number, near: number): Label | undefined {
-    return this.live.find((o) => o !== self && Math.abs(o.x - x) < (o.half + half) * near && Math.abs(o.y - o.up - y + (tall - o.tall) / 2) < ((o.tall + tall) / 2) * near);
+    const gap = GAP * this.legible;
+    return this.live.find((o) => o !== self && Math.abs(o.x - x) < (o.half + half + gap) * near && Math.abs(o.y - o.up - y + (tall - o.tall) / 2) < ((o.tall + tall) / 2) * near);
   }
 
   /** De combien monter pour n'écrire sur personne : juste au-dessus de la voisine qui gêne, et ainsi de suite. */

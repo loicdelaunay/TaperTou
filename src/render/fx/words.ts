@@ -113,7 +113,7 @@ export class Words {
     b.exit = 'shrink';
     if (this.bits.calm) {
       // Mouvements réduits : il apparaît déjà à sa place, au-dessus du chiffre.
-      b.y -= 46 * this.legible;
+      b.y -= 30 * this.legible;
       return;
     }
     // Il saute, plane un instant, puis retombe comme une feuille.

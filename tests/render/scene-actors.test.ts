@@ -153,6 +153,19 @@ describe('troupes à l\'écran', () => {
     expect([...views.values()][0]!.gone).toBe(true);
   });
 
+  it('range tout de suite les morts quand personne ne regarde', () => {
+    const { s, actors, add, views } = bench();
+    const gone = add(1000);
+    const kept = add(1100);
+    actors.sync(s);
+    s.units = [kept];
+    actors.sync(s);
+    actors.prune(s, true);
+    expect(actors.byId.has(gone.id)).toBe(false);
+    expect(actors.list.map((a) => a.id)).toEqual([kept.id]);
+    expect([...views.values()][0]!.gone).toBe(true);
+  });
+
   it('agrandit les boss et trie les troupes par profondeur', () => {
     const { s, actors, add } = bench();
     const back = add(1000, { y: 10 });

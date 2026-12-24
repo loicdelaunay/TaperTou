@@ -68,7 +68,9 @@ export class Impacts {
     if (!c.settings.damageNumbers) return;
     const kind: Tally = ticking ?? (e.crit ? 'crit' : e.eff > 0 ? 'strong' : e.eff < 0 ? 'weak' : 'hit');
     const key = e.dstKind * 1e7 + e.dst + (ticking ? 0.5 : 0);
-    c.numbers.add(key, kind, e.dmg, x, y - 15 * c.legible, e.dstKind === 1 ? share : 0.12);
+    // Le poison et le feu grignotent : de petites étiquettes, qui ne prennent pas la place des vrais coups.
+    const big = (e.dstKind === 1 ? share : 0.12) * (ticking ? 0.35 : 1);
+    c.numbers.add(key, kind, e.dmg, x, y - 15 * c.legible, big);
   }
 
   private tick(kind: Tally, at: Point, floor: number): void {

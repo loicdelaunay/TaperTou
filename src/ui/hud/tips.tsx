@@ -23,6 +23,10 @@ let anchor: Element | null = null;
 
 type TipHandlers = ReturnType<typeof tipFor> & { onPointerDown: () => void };
 
+/** L'étiquette entre encore en scène : sa fiche attend qu'elle soit posée, sinon elle s'ouvrirait hors de l'écran. */
+const sliding = (el: Element): boolean =>
+  !!el.closest('.hud-play > *')?.getAnimations().some((a) => a instanceof CSSTransition && a.transitionProperty === 'transform');
+
 /** L'infobulle est affichée à la racine de la page, hors de l'interface de bataille : on lui redonne son contexte. */
 export function useTip(): (body: ComponentChildren) => TipHandlers {
   const hud = useHud();
@@ -30,6 +34,10 @@ export function useTip(): (body: ComponentChildren) => TipHandlers {
     const t = tipFor(<HudContext.Provider value={hud}><div class="hud-tip">{body}</div></HudContext.Provider>);
     const open = (el: EventTarget | null): void => {
       if (!(el instanceof Element) || !el.isConnected) return;
+      if (sliding(el)) {
+        timer = window.setTimeout(() => open(el), 120);
+        return;
+      }
       anchor = el;
       t.onPointerEnter({ currentTarget: el } as unknown as Event);
     };
