@@ -57,15 +57,15 @@ out vec4 finalColor;
 uniform sampler2D uTexture;
 uniform vec4 uVeil;
 uniform vec4 uShadow;
-uniform vec4 uTint;
+uniform float uTop;
 vec4 pick(vec2 uv) {
-  return texture(uTexture, uv) * step(0.0, uv.y) * step(uv.y, uShadow.w);
+  return texture(uTexture, uv) * clamp(uv.y * uTop, 0.0, 1.0) * step(uv.y, uShadow.w);
 }
 void main() {
   vec4 c = pick(vUv);
-  c.rgb = mix(c.rgb * uTint.rgb, uVeil.rgb * c.a, uVeil.a);
+  c.rgb = mix(c.rgb, uVeil.rgb * c.a, uVeil.a);
   float s = pick(vUv - uShadow.xy).a * uShadow.z;
-  finalColor = (c + vec4(vec3(0.102, 0.067, 0.149) * s, s) * (1.0 - c.a)) * uTint.a * vFade;
+  finalColor = (c + vec4(vec3(0.102, 0.067, 0.149) * s, s) * (1.0 - c.a)) * vFade;
 }`;
 
 const vec4 = (x = 0, y = 0, z = 0, w = 0): Float32Array => new Float32Array([x, y, z, w]);
@@ -92,13 +92,12 @@ export class Flat {
   readonly veil = vec4(1, 1, 1, 0);
   /** Décalage de l'ombre en u, v, et opacité ; puis bas de l'image en v (au-delà de 1, elle continue en miroir). */
   readonly shadow = vec4(0, 0, 0, 1);
-  /** Lumière (rvb) et opacité générale. */
-  readonly tint = vec4(1, 1, 1, 1);
   /** Opacité par colonne. */
   readonly fade = new Float32Array(COLS + 1).fill(1);
   private readonly shader: Shader;
 
-  constructor(readonly texture: Texture) {
+  /** top : hauteur, en v, sur laquelle le haut de l'image se perd dans la brume ; 0 = découpe nette. */
+  constructor(readonly texture: Texture, top = 0) {
     shared ??= grid();
     users++;
     this.shader = new Shader({
@@ -108,7 +107,7 @@ export class Flat {
         uSampler: texture.source.style,
         flat: new UniformGroup({
           uQuad: { value: this.quad, type: 'vec4<f32>' }, uMap: { value: this.map, type: 'vec4<f32>' }, uSway: { value: this.sway, type: 'vec4<f32>' },
-          uVeil: { value: this.veil, type: 'vec4<f32>' }, uShadow: { value: this.shadow, type: 'vec4<f32>' }, uTint: { value: this.tint, type: 'vec4<f32>' },
+          uVeil: { value: this.veil, type: 'vec4<f32>' }, uShadow: { value: this.shadow, type: 'vec4<f32>' }, uTop: { value: 1 / Math.max(top, 1e-4), type: 'f32' },
           uFade: { value: this.fade, type: 'f32', size: COLS + 1 },
         }),
       },

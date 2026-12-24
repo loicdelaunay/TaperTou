@@ -90,6 +90,8 @@ export class Engine implements BattleRenderer {
   private live = false;
   /** Ticks reçus depuis la dernière image. */
   private unseen = 0;
+  /** Remises en route de la carte graphique dont on attend encore les marionnettes. */
+  private recovering = 0;
   private destroyed = false;
 
   static async create(host: HTMLElement, settings: Settings, parts: Parts): Promise<Engine> {
@@ -114,6 +116,7 @@ export class Engine implements BattleRenderer {
     const { canvas } = renderer;
     canvas.setAttribute('aria-hidden', 'true');
     canvas.style.cssText += ';position:absolute;inset:0;display:block;touch-action:none';
+    canvas.addEventListener('webglcontextrestored', this.onRestored);
     host.appendChild(canvas);
 
     this.cam.resize(renderer.screen.width, renderer.screen.height);
@@ -154,6 +157,17 @@ export class Engine implements BattleRenderer {
     this.observer = new ResizeObserver(() => this.resize());
     this.observer.observe(host);
   }
+
+  /**
+   * Carte graphique réinitialisée (mise en veille, pilote relancé). PixiJS renvoie les images qu'il a gardées, mais les
+   * marionnettes rendent les leurs pour économiser la mémoire et les rechargent : dessiner avant leur retour planterait.
+   */
+  private onRestored = (): void => {
+    this.recovering++;
+    void Promise.all(this.actors.list.map((a) => this.casting.ready(a.def.id, a.owner))).then(() => {
+      this.recovering--;
+    });
+  };
 
   private onMotion = (): void => {
     this.cam.still = this.curtain.still = this.motion?.matches ?? false;
@@ -222,6 +236,7 @@ export class Engine implements BattleRenderer {
 
   /** Répétition générale sur une vignette : la carte graphique compile tous ses programmes maintenant, pas au premier coup d'épée. */
   private rehearse(): void {
+    if (this.renderer.context.isLost) return;
     const cast = [...this.scenery, this.target.mesh, this.marks.batch.mesh, this.overhead.batch.mesh, this.drama.flash];
     const shown = cast.map((c) => c.visible);
     for (const c of cast) c.visible = true;
@@ -351,7 +366,7 @@ export class Engine implements BattleRenderer {
   }
 
   private present(): void {
-    if (!this.drawing || this.renderer.context.isLost) return;
+    if (!this.drawing || this.recovering > 0 || this.renderer.context.isLost) return;
     const open = !this.curtain.covers;
     for (const c of this.scenery) c.visible = open;
     this.renderer.render(this.stage);
@@ -503,6 +518,7 @@ export class Engine implements BattleRenderer {
     this.observer.disconnect();
     this.motion?.removeEventListener('change', this.onMotion);
     this.density?.removeEventListener('change', this.onDensity);
+    this.renderer.canvas.removeEventListener('webglcontextrestored', this.onRestored);
     this.unload();
     this.fx.back.destroy({ children: true });
     this.fx.front.destroy({ children: true });

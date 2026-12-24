@@ -1,0 +1,85 @@
+import {
+  createMatch, spawnUnit, step, TICK_RATE,
+  type AgeId, type Controller, type MatchConfig, type PlayerCommand, type RaceId, type SimEvent, type SimState,
+} from '../../src/sim/index';
+import type { Caption } from './captions';
+
+/** Ce que la caméra montre : milieu de l'image en px-monde, et zoom du jeu. */
+export interface View { x: number; zoom: number }
+export interface Order { player: number; cmd: PlayerCommand }
+
+/** Un plan de la bande-annonce. Tout s'y compte en secondes depuis sa première image. */
+export interface Shot {
+  id: string;
+  seconds: number;
+  match: Partial<Omit<MatchConfig, 'players'>> & { cast: Actor[] };
+  /** Secondes jouées avant la première image. */
+  before?: number;
+  /** Mise en place, avant la toute première seconde jouée. */
+  setup?: (s: SimState) => void;
+  /** Indications données aux acteurs ; at < 0 = pendant les secondes jouées avant la première image. */
+  cues?: { at: number; run: (s: SimState) => Order[] | void }[];
+  /** Fabrique : la caméra peut garder une mémoire (inertie) le temps d'une prise. */
+  camera: () => (t: number, s: SimState) => View;
+  captions?: Caption[];
+  bars?: 'always' | 'hurt' | 'never';
+  /** Lever et tomber de rideau. */
+  curtain?: { open?: number; close?: number };
+  /** Volume des bruitages du plan, 1 par défaut. */
+  loud?: number;
+}
+
+export interface Actor { name: string; race: RaceId; color: number; age?: AgeId; ai?: Extract<Controller, { kind: 'ai' }> }
+
+function configOf(shot: Shot): MatchConfig {
+  const { cast, ...rest } = shot.match;
+  const half = cast.length / 2;
+  return {
+    mode: 'skirmish', seed: 7, pace: 'normal', map: 'canyon', mutators: [], startAge: 0, maxAge: 5, missionId: null, ...rest,
+    players: cast.map((a, i) => ({
+      name: a.name, title: 'rookie', team: i < half ? 0 : 1, slot: i % half, race: a.race, color: a.color, controller: a.ai ?? { kind: 'human' },
+      ...(a.age !== undefined ? { age: a.age } : {}),
+    })),
+  };
+}
+
+/** Une prise : la même partie, au bit près, que l'on filme ou que l'on enregistre son. */
+export class Take {
+  readonly state: SimState;
+  private readonly cues: NonNullable<Shot['cues']>;
+  /** Tick de la première image. */
+  private readonly start: number;
+
+  constructor(readonly shot: Shot) {
+    this.state = createMatch(configOf(shot));
+    this.start = Math.round((shot.before ?? 0) * TICK_RATE);
+    this.cues = [...(shot.cues ?? [])].sort((a, b) => a.at - b.at);
+    shot.setup?.(this.state);
+  }
+
+  /** Ticks restants avant la première image. */
+  get ahead(): number {
+    return this.start - this.state.tick;
+  }
+
+  next(): SimEvent[] {
+    const orders: Order[] = [];
+    while (this.cues.length > 0 && Math.round(this.cues[0]!.at * TICK_RATE) + this.start <= this.state.tick) orders.push(...(this.cues.shift()!.run(this.state) ?? []));
+    return step(this.state, orders);
+  }
+}
+
+/* ── Indications courantes ── */
+
+/** Place une troupe sur scène ; at = distance devant sa porte. */
+export function enter(s: SimState, player: number, def: string, at: number, o: { y?: number; level?: number } = {}): void {
+  const p = s.players[player]!;
+  const dir = p.team === 0 ? 1 : -1;
+  spawnUnit(s, p, def, { x: p.base.gate + dir * at, act: 'walk', ...o });
+}
+
+/** Tout de suite, sans payer ni attendre : l'âge suivant arrive en `seconds`. */
+export function evolve(s: SimState, player: number, seconds: number): void {
+  const total = Math.round(seconds * TICK_RATE);
+  s.players[player]!.evolving = { t: total, total };
+}

@@ -47,6 +47,8 @@ export function MatchScreen({ session, onEnd, onQuit }: Props): JSX.Element {
       renderer = r;
       if (gone) return r.destroy();
       await r.load(session.config, session.me, (p) => !gone && setProgress(p));
+      // Retour dans une partie déjà commencée : les troupes en jeu ne sont pas celles du premier âge.
+      if (!gone && session.state.tick > 0) await r.prepare?.(session.state);
       if (gone) return;
       setView(r);
       undo.push(effect(() => r.setSettings(settings.value)));

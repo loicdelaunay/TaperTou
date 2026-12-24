@@ -103,9 +103,11 @@ export class Words {
     const { sheet } = this.sheets();
     const sign = SIGNS.indexOf(word as Sign);
     const cell = sign < 0 ? sheet.fx_words[NOISES.indexOf(word as Noise)]! : sheet.fx_words2[word === 'ko' ? 8 : sign * 2 + (lang === 'en' ? 1 : 0)]!;
-    // De côté et au-dessus du chiffre, qui reste juste au-dessus de la tête.
-    const b = this.bits.add('talk', cell, x + dir * (44 + wide(10)), y - 26 * this.legible + wide(8), 0.52 + 0.09 * clamp(weight, 0, 3));
-    b.fit((sign < 0 ? 92 : 104) * (1 + 0.27 * clamp(weight, 0, 3.4)) * this.legible);
+    const width = (sign < 0 ? 92 : 104) * (1 + 0.27 * clamp(weight, 0, 3.4)) * this.legible;
+    // Un bruit se met de côté, pour laisser au chiffre la place au-dessus de la tête ; la pancarte du critique, elle, passe au-dessus de lui.
+    const side = word === 'crit' ? 40 : width * 0.44 + 20 * this.legible;
+    const b = this.bits.add('talk', cell, x + dir * (side + wide(8)), y - 26 * this.legible + wide(8), 0.52 + 0.09 * clamp(weight, 0, 3));
+    b.fit(width);
     b.pop = 0.1;
     b.rot = -0.05 + wide(0.13);
     b.jig = 0.022;

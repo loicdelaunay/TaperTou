@@ -1,4 +1,4 @@
-"""Retire un fond vert uni (images générées par lots, sans transparence). Usage : key.py [--tout] <image.png> [...]
+"""Retire un fond vert uni (images générées par lots, sans transparence). Usage : key.py [--tout] <image.png ou .webp> [...]
 --tout retire aussi les grands trous : à réserver aux images où rien n'est vert vif.
 
 Le fond est l'ensemble des zones vertes reliées au bord, plus les petits trous fermés (entre deux jambes, dans une
@@ -38,7 +38,9 @@ def key(path: str) -> int:
         size = ndimage.sum_labels(np.ones_like(lab), lab, idx)
         small = a.shape[0] * a.shape[1] * (1 if WIDE else 0.0016)
         spill = mean[0] > 60 if WIDE else (mean[0] > 105) & (mean[1] < 82) & (mean[2] < 115)
-        bg |= np.isin(lab, idx[spill & (size > 5) & (size < small)])
+        # Exactement la couleur du fond : un trou, même grand (gréement d'un navire, anneau, drapeau troué).
+        exact = (mean[0] > 165) & (mean[1] < 48) & (mean[2] < 60)
+        bg |= np.isin(lab, idx[(spill & (size > 5) & (size < small)) | (exact & (size > 5))])
     if old is not None and not bg.any():
         return 0
     alpha = 1 - ndimage.gaussian_filter(ndimage.binary_dilation(bg, iterations=1).astype(np.float32), 0.7)
@@ -48,7 +50,9 @@ def key(path: str) -> int:
     out[..., 1] = np.where(near & (g > other), other, g)
     al = (alpha.clip(0, 1) * 255).astype(np.uint8)
     rgba = np.dstack([out.clip(0, 255).astype(np.uint8), al if old is None else np.minimum(al, old)])
-    Image.fromarray(rgba, "RGBA").save(path, compress_level=1)
+    # Une image déjà empaquetée garde les réglages de pack.py.
+    keep = {"quality": 90, "method": 5, "alpha_quality": 92} if path.endswith(".webp") else {"compress_level": 1}
+    Image.fromarray(rgba, "RGBA").save(path, **keep)
     return 1
 
 

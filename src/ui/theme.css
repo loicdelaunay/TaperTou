@@ -243,8 +243,12 @@ h3 {
   gap: 1rem;
   justify-items: center;
   color: var(--bulle);
-  background: var(--encre);
+  /* Le public patiente devant le rideau fermé, que la scène dessine derrière ce texte. */
+  text-shadow: 0 3px 0 var(--encre), 0 0 14px var(--encre);
   font: 400 1.6rem/1.2 var(--titre);
+}
+.partie-attente[role='alert'] {
+  background: var(--encre);
 }
 .partie-attente .jauge {
   width: 22rem;

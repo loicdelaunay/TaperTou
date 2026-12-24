@@ -180,8 +180,8 @@ export class PuppetView implements UnitView {
       return;
     }
     this.live(dt);
-    // Figée par un impact et sans accessoire animé : l'image précédente reste bonne.
-    if (moved || this.bits.list.length > 0 || this.shield > 0) this.draw();
+    // Figée par un impact et sans accessoire animé : l'image précédente reste bonne, sauf si la planche vient d'être rechargée.
+    if (moved || this.bits.list.length > 0 || this.shield > 0 || this.body.texture !== this.costume.texture) this.draw();
   }
 
   /** Ce qui s'échappe de la figure : poussière des pas, flocons quand elle est ralentie. */

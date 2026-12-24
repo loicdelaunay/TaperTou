@@ -28,32 +28,54 @@ const SETUP: Record<Exclude<PlaneId, 'sky'>, Plane> = {
   far: { drift: 0.3, zoom: 0.4, span: 2540, foot: 14, veil: 0.34, shadow: [9, 7, 0.26] },
   mid: { drift: 0.6, zoom: 0.72, span: 1720, foot: 12, veil: 0.17, shadow: [8, 6, 0.24] },
   ground: { drift: 1, zoom: 1, span: 4096, foot: 0, veil: 0, shadow: [0, -7, 0.2] },
-  front: { drift: 1.15, zoom: 0.6, span: 1884, foot: 3, veil: 0, shadow: [0, 0, 0] },
+  front: { drift: 1.15, zoom: 0.6, span: 1884, foot: 6, veil: 0, shadow: [0, 0, 0] },
 };
 
 const SKY = { drift: 0.06, veil: 0.15 };
 
-/** Rebord de la scène, en fraction de la hauteur : le premier plan y est collé, l'interface est punaisée dessous. */
+/** Rebord de la scène, en fraction de la hauteur : le premier plan est planté derrière, l'interface punaisée dessous. */
 const LIP = 0.8;
+
+/** Colonnes relevées en haut d'une image. */
+const SAMPLES = 256;
+
+/** Opacité des premières lignes d'une image, sur SAMPLES colonnes. */
+function topRows(image: CanvasImageSource, w: number, rows: number): (column: number, row: number) => number {
+  const cv = document.createElement('canvas');
+  cv.width = SAMPLES;
+  cv.height = rows;
+  const g = cv.getContext('2d', { willReadFrequently: true })!;
+  g.drawImage(image, 0, 0, w, rows, 0, 0, SAMPLES, rows);
+  const { data } = g.getImageData(0, 0, SAMPLES, rows);
+  return (column, row) => data[(row * SAMPLES + column) * 4 + 3]!;
+}
 
 /** Profondeur de la déchirure en haut du sol, en pixels d'image : au-dessous, c'est plein partout. */
 function tearDepth(image: CanvasImageSource, w: number, h: number): number {
-  const n = 256;
   const rows = Math.min(160, h);
-  const cv = document.createElement('canvas');
-  cv.width = n;
-  cv.height = rows;
-  const g = cv.getContext('2d', { willReadFrequently: true });
-  if (!g) return w * 0.015;
-  g.drawImage(image, 0, 0, w, rows, 0, 0, n, rows);
-  const { data } = g.getImageData(0, 0, n, rows);
+  const alpha = topRows(image, w, rows);
   let deep = 0;
-  for (let x = 0; x < n; x++) {
+  for (let x = 0; x < SAMPLES; x++) {
     let y = 0;
-    while (y < rows && data[(y * n + x) * 4 + 3]! < 230) y++;
+    while (y < rows && alpha(x, y) < 230) y++;
     if (y > deep) deep = y;
   }
   return deep;
+}
+
+/**
+ * Vrai si le haut de l'image tranche son sujet : la fumée d'un volcan ou un feuillage finiraient par un trait bien droit.
+ * On regarde juste sous le bord ; une mesa ou un toit, plats eux aussi, sont bien moins larges.
+ */
+function cropped(image: CanvasImageSource, w: number, h: number): boolean {
+  const row = Math.round(h * 0.01);
+  const alpha = topRows(image, w, row + 1);
+  let run = 0;
+  for (let x = 0; x < SAMPLES; x++) {
+    run = alpha(x, row) > 128 ? run + 1 : 0;
+    if (run > SAMPLES * 0.06) return true;
+  }
+  return false;
 }
 
 export class Backdrop {
@@ -90,7 +112,7 @@ export class Backdrop {
       if (id === 'ground') this.tear = tearDepth(image, image.width, image.height) / image.width;
       const texture = sheet(image, { wrapU: 'mirror-repeat', wrapV: id === 'ground' ? 'mirror-repeat' : 'clamp-to-edge' });
       this.textures.push(texture);
-      const flat = new Flat(texture);
+      const flat = new Flat(texture, (id === 'far' || id === 'mid') && cropped(image, image.width, image.height) ? 0.15 : 0);
       this.flats.set(id, flat);
       const theme = THEMES[map];
       flat.veil.set(theme.haze);
@@ -103,7 +125,7 @@ export class Backdrop {
     await this.buildFront();
   }
 
-  /** Façade sombre, rebord en carton ondulé, puis les accessoires du premier plan, collés dessus. */
+  /** Façade sombre, accessoires du premier plan, et devant leur pied le rebord en carton ondulé : ils sont plantés dans sa fente. */
   private async buildFront(): Promise<void> {
     const dark = art('tex_dark');
     const image = (dark && (await loadBitmap(assetUrl(dark.file)))) || drawPanel();
@@ -113,9 +135,10 @@ export class Backdrop {
     this.textures.push(panel, edge);
     this.panel = new TilingSprite({ texture: panel, width: 64, height: 64 });
     this.edge = new TilingSprite({ texture: edge, width: 64, height: 64 });
-    this.front.addChild(this.panel, this.edge);
+    this.front.addChild(this.panel);
     const props = this.flats.get('front');
     if (props) this.front.addChild(props.mesh);
+    this.front.addChild(this.edge);
   }
 
   update(dt: number, cam: Camera, still: boolean): void {

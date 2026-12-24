@@ -38,6 +38,7 @@ export const MIRRORED: Readonly<Record<string, readonly number[]>> = {
   machines_5_heavy: [POSE.ko],
   reptiles_0_ranged: [POSE.ko],
   reptiles_1_melee: [POSE.ko],
+  reptiles_champion: [POSE.ko],
   undead_1_heavy: [POSE.ko],
   undead_1_melee: [POSE.ko],
   undead_1_special: [POSE.ko],

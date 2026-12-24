@@ -44,7 +44,7 @@ export const THEMES: Record<MapId, Theme> = {
     ground: ['#eef4f6', '#d3e3ea', '#b2cbd8', '#8caabd'], front: ['#22384f', '#dfeaf0', '#1a2c40'],
   },
   necropolis: {
-    haze: [0.68, 0.8, 0.77], veil: 1, glow: 1.15, star: ['#f3dd7c', false], cloud: '#6f9a92',
+    haze: [0.5, 0.63, 0.63], veil: 1.45, glow: 1.15, star: ['#f3dd7c', false], cloud: '#6f9a92',
     sky: ['#163440', '#22505a', '#2f6b6a', '#4f8478'], far: ['#6f9a92', '#4f7c78', '#3f6664'], mid: ['#7d857e', '#5a4636', '#4a5450'],
     ground: ['#6f7d68', '#586656', '#445046', '#313a36'], front: ['#1c1f28', '#2f2a3a', '#15171f'],
   },

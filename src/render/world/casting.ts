@@ -14,7 +14,7 @@ export class Casting {
   constructor(private readonly factory: UnitViewFactory, private readonly colorOf: (player: number) => string) {}
 
   /** Une image qui manque n'arrête rien : la marionnette s'affichera avec ce qu'elle trouvera. */
-  private ready(def: string, player: number): Promise<void> {
+  ready(def: string, player: number): Promise<void> {
     return this.factory.preload(getUnit(def), this.colorOf(player)).catch(() => {});
   }
 
