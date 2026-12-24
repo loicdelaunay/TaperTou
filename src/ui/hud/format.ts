@@ -35,9 +35,11 @@ export function clock(ticks: number): string {
 
 export const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI'] as const;
 
-/** Une ligne française ne commence jamais par « ! », « ? », « : » ou « % » : ces signes restent collés au mot. */
-export const tidy = (s: string): string =>
-  lang() === 'fr' ? s.replace(/ ([:;!?%»])/g, '\u00a0$1').replace(/« /g, '«\u00a0').replace(/(\d) (or|s|XP|PV|px)\b/g, '$1\u00a0$2') : s;
+/** Une ligne française ne commence jamais par « ! », « ? », « : » ou « % » : ces signes restent collés au mot. « (4 au maximum) » ne se coupe pas après le 4. */
+export function tidy(s: string): string {
+  const text = s.replace(/\((\d+) /g, '($1\u00a0');
+  return lang() === 'fr' ? text.replace(/ ([:;!?%»])/g, '\u00a0$1').replace(/« /g, '«\u00a0').replace(/(\d) (or|s|XP|PV|px)\b/g, '$1\u00a0$2') : text;
+}
 export const say = (key: Key, params?: Record<string, string | number>): string => tidy(t(key, params));
 export const name = (text: LText): string => tidy(L(text));
 

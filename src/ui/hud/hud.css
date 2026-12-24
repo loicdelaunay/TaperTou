@@ -30,6 +30,11 @@
   font: 600 var(--f16) / 1.2 var(--texte);
   -webkit-user-drag: none;
 }
+/* Pas de mot tout seul sur la dernière ligne. */
+.hud,
+.hud-tip {
+  text-wrap: pretty;
+}
 .hud .on,
 .hud .on button,
 .hud input,
@@ -2373,6 +2378,9 @@
   padding: 0 calc(8 * var(--u)) 0 calc(49 * var(--u));
   text-align: left;
   transition: transform 90ms ease-out;
+}
+.piece.solo {
+  padding-left: calc(57 * var(--u));
 }
 .piece > svg:first-child {
   position: absolute;

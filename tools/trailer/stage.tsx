@@ -11,8 +11,9 @@ import { GameAudio } from '../../src/audio/engine';
 import { SR } from '../../src/audio/dsp/core';
 import { createRenderer } from '../../src/render/index';
 import type { Engine } from '../../src/render/world/engine';
-import { TICK_RATE } from '../../src/sim/index';
-import { Captions } from './captions';
+import type { UiSound } from '../../src/audio/contracts';
+import { TICK_RATE, type PlayerCommand } from '../../src/sim/index';
+import { Captions, Poster } from './captions';
 import { SHOTS } from './shots';
 import { Take, type Shot, type View } from './take';
 
@@ -61,7 +62,7 @@ async function forged(g: GameAudio): Promise<void> {
 }
 
 const film = {
-  list: () => SHOTS.map((s) => ({ id: s.id, seconds: s.seconds })),
+  list: () => SHOTS.map((s) => ({ id: s.id, seconds: s.seconds, whole: s.whole ?? false, play: s.play ?? null })),
 
   async open(id: string): Promise<void> {
     const shot = find(id);
@@ -93,30 +94,33 @@ const film = {
   /** Image suivante, dt millisecondes plus tard. */
   async next(dt: number, shown = true): Promise<void> {
     await play(time === 0 ? 0.001 : dt, shown);
-    if (shown) render(<Captions list={take.shot.captions ?? []} t={time} />, cartons);
+    const { poster, captions = [], seconds } = take.shot;
+    if (shown) render(<>{poster && <Poster {...poster} t={time} seconds={seconds} />}<Captions list={captions} t={time} /></>, cartons);
     time += dt / 1000;
   },
 
   units: () => take.state.units.length,
 
   /** Bruitages du plan entier, mixés hors ligne par le moteur du jeu (PCM 16 bits stéréo, base64). */
-  async sound(id: string): Promise<string> {
+  async sound(id: string, log: { orders: { tick: number; cmd: PlayerCommand }[]; clicks: { tick: number; id: UiSound }[] } = { orders: [], clicks: [] }): Promise<string> {
     const shot = find(id);
-    const t = new Take(shot);
+    const t = new Take(shot, log.orders);
+    const me = shot.play ? 0 : -1;
     const camera = shot.camera();
     const off = new OfflineAudioContext(2, Math.ceil(SR * shot.seconds), SR);
     const g = new GameAudio({ context: off, fetch: () => Promise.resolve({ ok: false, json: () => Promise.resolve(null), arrayBuffer: () => Promise.resolve(new ArrayBuffer(0)) }) });
     g.setSettings({ ...DEFAULT_SETTINGS, master: 1, music: 0, sfx: 1, voices: true, gore: 2 });
     while (t.ahead > 0) t.next();
     const first = camera(0, t.state);
-    g.onTick(t.state, [], -1, first.x, SPAN / first.zoom);
+    g.onTick(t.state, [], me, first.x, SPAN / first.zoom);
     await forged(g);
     for (let i = 1; i < shot.seconds * TICK_RATE - 1; i++) {
       void off.suspend(i / TICK_RATE).then(async () => {
         await forged(g);
         const events = t.next();
         const v = camera(i / TICK_RATE, t.state);
-        g.onTick(t.state, events, -1, v.x, SPAN / v.zoom);
+        g.onTick(t.state, events, me, v.x, SPAN / v.zoom);
+        for (const c of log.clicks) if (c.tick === i) g.ui(c.id);
         g.update(TICK_MS);
         return off.resume();
       });

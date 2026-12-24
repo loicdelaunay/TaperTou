@@ -17,7 +17,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import '../src/ui/theme.css';
 import { art, assetUrl, loadManifests, unitSheet, type Frame } from '../src/app/assets';
 import { LocalSession } from '../src/app/local-session';
-import { DEFAULT_PROFILE, DEFAULT_SETTINGS, profile, settings } from '../src/app/store';
+import { DEFAULT_PROFILE, DEFAULT_SETTINGS, profile, session as current, settings } from '../src/app/store';
 import type { AudioEngine } from '../src/audio/contracts';
 import { groundY, type BattleRenderer, type Pick } from '../src/render/contracts';
 import { unitPortrait } from '../src/render/units/portrait';
@@ -485,13 +485,19 @@ if (!q.has('garde')) localStorage.removeItem('tapertou.hints');
 void loadManifests().then(() => {
   const session = new LocalSession(makeConfig(), num('me', 0));
   if (q.has('lan')) Object.defineProperty(session, 'kind', { value: 'lan' });
-  if (q.has('lan')) Object.assign(session, { continueAlone: () => session });
+  if (q.has('lan')) Object.assign(session, { continueAlone: () => (session.state === current.value?.state ? new LocalSession(session.config, session.me, session.state) : session) });
   prepare(session);
   Object.assign(window, { partie: session });
   if (q.get('rendu') === 'partie') {
     const over = (how: string) => () => (document.title = how);
+    current.value = session;
     return void import('../src/app/match').then(({ MatchScreen }) => {
-      render(<><MatchScreen session={session} onEnd={over('fini')} onQuit={over('quitté')} /><TipLayer /></>, document.getElementById('app')!);
+      // Même montage que App.tsx, y compris quand « continuer seul » remplace la partie en cours.
+      const Whole = () => {
+        const s = current.value!;
+        return <><MatchScreen key={s.config.seed} session={s} onEnd={over('fini')} onQuit={over('quitté')} /><TipLayer /></>;
+      };
+      render(<Whole />, document.getElementById('app')!);
     });
   }
   render(<Page session={session} />, document.getElementById('app')!);

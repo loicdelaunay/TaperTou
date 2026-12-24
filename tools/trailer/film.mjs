@@ -9,7 +9,7 @@
  */
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { createServer } from 'vite';
@@ -35,68 +35,166 @@ mkdirSync(out, { recursive: true });
 
 const server = await createServer({ server: { port: 0, hmr: false }, logLevel: 'error' });
 await server.listen();
-const url = `http://localhost:${server.httpServer.address().port}/tools/trailer/stage.html`;
+const origin = `http://localhost:${server.httpServer.address().port}`;
 const browser = await playwright.chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
 const t0 = Date.now();
 const log = (...a) => console.log(`[${((Date.now() - t0) / 1000).toFixed(0)}s]`, ...a);
 let problems = 0;
 
-async function stage() {
+/** Le jeu réserve le bas de l'image à son interface : on filme plus haut que nécessaire, et on ne garde que la scène. */
+const TALL = 1.25;
+
+async function blank() {
   const page = await browser.newPage({ viewport: { width, height }, reducedMotion: 'no-preference' });
   page.on('console', (m) => m.type() === 'error' && (problems++, log('console :', m.text())));
   page.on('pageerror', (e) => (problems++, log('erreur :', e.message)));
-  await page.goto(url, { waitUntil: 'load' });
+  return page;
+}
+async function stage() {
+  const page = await blank();
+  await page.goto(`${origin}/tools/trailer/stage.html`, { waitUntil: 'load' });
   await page.waitForFunction(() => 'film' in window);
   return page;
 }
 
-async function shoot(page, { id, seconds }) {
-  await page.evaluate((i) => film.open(i), id);
-  const dt = 1000 / fps;
-  const total = Math.round(seconds * fps);
-  if (stills) {
-    const wanted = new Set(stills.map((s) => Math.round(s * fps)));
-    for (let i = 0; i <= Math.max(...wanted) && i < total; i++) {
-      const shown = wanted.has(i);
-      await page.evaluate(([d, s]) => film.next(d, s), [dt, shown]);
-      if (shown) await page.screenshot({ path: path.join(out, `${id}-${(i / fps).toFixed(1)}.png`) });
-    }
-    return log(id, 'images prises,', await page.evaluate(() => film.units()), 'troupes');
-  }
+/** Reçoit les images une à une et en fait un fichier vidéo de travail, sans perte visible. */
+function reel(id) {
   const enc = spawn('ffmpeg', ['-y', '-v', 'error', '-f', 'image2pipe', '-c:v', 'mjpeg', '-r', String(fps), '-i', '-', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '13', '-pix_fmt', 'yuv420p',
     '-color_range', 'tv', '-vf', 'scale=in_range=pc:out_range=tv', path.join(out, `${id}.mp4`)], { stdio: ['pipe', 'inherit', 'inherit'] });
   const done = once(enc, 'close');
+  return {
+    add: async (image) => {
+      if (!enc.stdin.write(image)) await once(enc.stdin, 'drain');
+    },
+    close: async () => {
+      enc.stdin.end();
+      await done;
+    },
+  };
+}
+
+/** Images à prendre : toutes, ou seulement celles des instants demandés. */
+function frames(seconds) {
+  const total = Math.round(seconds * fps);
+  const wanted = stills && new Set(stills.map((s) => Math.round(s * fps)));
+  return { total: wanted ? Math.min(total, Math.max(...wanted) + 1) : total, shown: (i) => !wanted || wanted.has(i) };
+}
+
+/** Prend l'image i si elle est voulue : dans le film, ou en PNG. */
+async function snap(page, film, id, i) {
+  const clip = { x: 0, y: 0, width, height };
+  if (!film) return page.screenshot({ clip, path: path.join(out, `${id}-${(i / fps).toFixed(1)}.png`) });
+  await film.add(await page.screenshot({ clip, type: 'jpeg', quality: 96 }));
+  if (i % 60 === 59) log(id, i + 1, 'images');
+}
+
+/** Plan de scène : le moteur seul, sans interface. */
+async function shoot({ id, seconds, whole }) {
+  const page = await stage();
+  await page.setViewportSize({ width, height: whole ? height : Math.round(height * TALL) });
+  await page.evaluate((i) => film.open(i), id);
+  const film = stills ? null : reel(id);
+  const { total, shown } = frames(seconds);
   for (let i = 0; i < total; i++) {
-    await page.evaluate((d) => film.next(d), dt);
-    const shot = await page.screenshot({ type: 'jpeg', quality: 96 });
-    if (!enc.stdin.write(shot)) await once(enc.stdin, 'drain');
-    if (i % 60 === 59) log(id, `${i + 1}/${total}`);
+    await page.evaluate(([d, s]) => window.film.next(d, s), [1000 / fps, shown(i)]);
+    if (shown(i)) await snap(page, film, id, i);
   }
-  enc.stdin.end();
-  await done;
+  await film?.close();
+  await page.close();
   log(id, 'filmé');
 }
 
-async function record(page, { id }) {
-  const pcm = Buffer.from(await page.evaluate((i) => film.sound(i), id), 'base64');
+/** Plan joué dans la vraie application, dont l'horloge n'avance que d'une image à la fois. */
+async function perform({ id, seconds, play }) {
+  const page = await blank();
+  await page.clock.install();
+  await page.goto(`${origin}/`, { waitUntil: 'load' });
+  await page.getByRole('button', { name: /Aller au menu/ }).click({ force: true });
+  const booth = await page.evaluateHandle(() => import('/tools/trailer/booth.tsx'));
+  await booth.evaluate((b, i) => b.open(i), id);
+  await page.waitForSelector('.hud-bottom', { state: 'attached', timeout: 60000 });
+  await page.waitForTimeout(700);
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 50);
+  // Le combat d'abord, puis le rideau et les étiquettes finissent d'entrer, partie arrêtée.
+  await page.keyboard.press('f');
+  for (let i = 0; i < 45; i++) await page.clock.fastForward(90);
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Animation.enable');
+  await cdp.send('Animation.setPlaybackRate', { playbackRate: 0 });
+  await booth.evaluate((b) => b.roll());
+
+  const k = width / 1920;
+  const steps = [];
+  let at = [1180, 560];
+  for (const s of play) {
+    let to = at;
+    if (typeof s.to === 'string') {
+      const box = await page.locator(s.to).first().boundingBox();
+      if (box) to = [(box.x + box.width / 2) / k, (box.y + box.height / 2) / k];
+      else log(id, 'élément introuvable :', s.to);
+    } else if (s.to) to = s.to;
+    steps.push({ ...s, from: at, to });
+    at = to;
+  }
+  const film = stills ? null : reel(id);
+  const { total, shown } = frames(seconds);
+  const ease = (v) => v * v * (3 - 2 * v);
+  let spent = 0;
+  let down = -1;
+  for (let i = 0; i < total; i++) {
+    const t = i / fps;
+    // Chaque geste arrive à l'heure dite : le pointeur part de son point précédent dès que celui-ci est fait.
+    const n = Math.max(0, steps.findIndex((s) => s.at >= t - 1e-6));
+    const s = steps[steps.at(-1).at < t ? steps.length - 1 : n];
+    const since = steps[steps.indexOf(s) - 1]?.at ?? 0;
+    const p = s.at <= since ? 1 : ease(Math.min(1, Math.max(0, (t - since) / (s.at - since))));
+    const [x, y] = [s.from[0] + (s.to[0] - s.from[0]) * p, s.from[1] + (s.to[1] - s.from[1]) * p];
+    await page.mouse.move(x * k, y * k);
+    for (const o of steps) {
+      if (Math.round(o.at * fps) !== i) continue;
+      if (o.key) await page.keyboard.press(o.key);
+      if (o.click) {
+        await page.mouse.down();
+        await page.mouse.up();
+        down = t;
+      }
+    }
+    const dt = Math.round(((i + 1) * 1000) / fps) - spent;
+    spent += dt;
+    await page.clock.runFor(dt);
+    await booth.evaluate((b, a) => b.draw(...a), [t, dt, x, y, down >= 0 && t - down < 0.12]);
+    if (shown(i)) await snap(page, film, id, i);
+  }
+  await film?.close();
+  writeFileSync(path.join(out, `${id}.json`), JSON.stringify(await booth.evaluate((b) => b.log())));
+  await page.close();
+  log(id, 'joué');
+}
+
+/** Bruitages d'un plan. Un plan joué se rejoue avec les ordres notés pendant son tournage. */
+async function record({ id }) {
+  const page = await stage();
+  const notes = path.join(out, `${id}.json`);
+  const played = existsSync(notes) ? JSON.parse(readFileSync(notes, 'utf8')) : undefined;
+  const pcm = Buffer.from(await page.evaluate(([i, p]) => film.sound(i, p), [id, played]), 'base64');
   const h = Buffer.alloc(44);
   h.write('RIFF', 0); h.writeUInt32LE(36 + pcm.length, 4); h.write('WAVEfmt ', 8); h.writeUInt32LE(16, 16); h.writeUInt16LE(1, 20); h.writeUInt16LE(2, 22);
   h.writeUInt32LE(44100, 24); h.writeUInt32LE(176400, 28); h.writeUInt16LE(4, 32); h.writeUInt16LE(16, 34); h.write('data', 36); h.writeUInt32LE(pcm.length, 40);
   writeFileSync(path.join(out, `${id}.wav`), Buffer.concat([h, pcm]));
+  await page.close();
   log(id, 'enregistré');
 }
 
 const first = await stage();
 const shots = (await first.evaluate(() => film.list())).filter((s) => !only || only.includes(s.id));
-const queue = [...(wants('image') || stills ? shots.map((s) => [shoot, s]) : []), ...(wants('son') && !stills ? shots.map((s) => [record, s]) : [])];
-// Une page neuve par tâche : la mémoire graphique d'un plan ne pèse pas sur le suivant.
 await first.close();
+// Une page neuve par tâche : la mémoire graphique d'un plan ne pèse pas sur le suivant.
+const queue = shots.map((s) => async () => {
+  if (wants('image') || stills) await (s.play ? perform(s) : shoot(s));
+  if (wants('son') && !stills) await record(s);
+});
 await Promise.all(Array.from({ length: Math.min(jobs, queue.length) }, async () => {
-  for (let job = queue.shift(); job; job = queue.shift()) {
-    const page = await stage();
-    await job[0](page, job[1]);
-    await page.close();
-  }
+  for (let job = queue.shift(); job; job = queue.shift()) await job();
 }));
 await browser.close();
 await server.close();

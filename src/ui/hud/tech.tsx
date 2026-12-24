@@ -33,14 +33,14 @@ const RACE_ICON: Record<RaceId, string> = { humans: 'human', reptiles: 'dino', m
 
 /** Mesures du patron, en pixels de maquette. */
 const W = 1880;
-const H = 750;
+const H = 768;
 const LEFT = 134;
 const COL = 288;
-const ROW = 157;
+const ROW = 161;
 const TOP = 112;
 const PIECE = 264;
 const SOLO = 104;
-const HALF = 68;
+const HALF = 72;
 /** Place prise au-dessus et au-dessous par le reste de l'interface, à son échelle à elle. */
 const OVER = 114;
 const UNDER = 190;
@@ -253,7 +253,7 @@ function Piece({ t, x, y, h, step }: { t: TechDef; x: number; y: number; h: numb
   const state = LOCKED.has(v.st) ? 'locked' : v.st;
   return (
     <button
-      type="button" class={`piece ${state} ${v.st === 'available' && v.rich && v.idle ? 'open' : ''} ${v.st === 'done' && c.dark ? 'dark' : ''}`}
+      type="button" class={`piece ${state} ${t.choice ? '' : 'solo'} ${v.st === 'available' && v.rich && v.idle ? 'open' : ''} ${v.st === 'done' && c.dark ? 'dark' : ''}`}
       style={{ left: U(x), top: U(y), width: U(PIECE), height: U(h) }}
       onClick={(e) => {
         if (v.st === 'done' || v.st === 'researching') return;
@@ -275,7 +275,7 @@ function Piece({ t, x, y, h, step }: { t: TechDef; x: number; y: number; h: numb
         {/* Crans de montage */}
         <path d={`M0 ${h / 2 - 5}l7 5l-7 5Z`} fill={v.st === 'done' ? '#f3e4c1' : 'var(--encre)'} opacity={state === 'locked' ? 0.4 : 1} />
       </svg>
-      <Ico name={t.icon} size={h > 80 ? 42 : 36} class="piece-icon" />
+      <Ico name={t.icon} size={t.choice ? 36 : 42} class="piece-icon" />
       <strong>{name(t.name)}</strong>
       <span>{name(t.desc)}</span>
       {t.choice && <b class="piece-letter">{t.choice}</b>}

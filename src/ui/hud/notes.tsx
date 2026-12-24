@@ -33,7 +33,7 @@ function NoteCard({ n }: { n: Note }): JSX.Element {
           {n.def ? <Portrait def={n.def} color={hud.color(n.player ?? 0)} /> : <Ico name={n.icon ?? 'scroll'} size={38} />}
         </span>
         <span class="note-text"><b>{n.text}</b>{n.sub && <small>{n.sub}</small>}</span>
-        {go !== undefined && <Ico name="search" size={24} class="note-go" />}
+        {go !== undefined && <Ico name="search" size={24} />}
       </Case>
     </button>
   );

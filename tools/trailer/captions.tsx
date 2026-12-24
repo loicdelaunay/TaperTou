@@ -1,4 +1,6 @@
 import type { JSX } from 'preact';
+import { art, assetUrl } from '../../src/app/assets';
+import './captions.css';
 import { Frame, type Tone } from '../../src/ui/kit/index';
 
 /** Carton de texte : pancarte descendue des cintres (haut), étiquette (bas) ou affiche (centre). */
@@ -51,4 +53,33 @@ function Card({ c, t }: { c: Caption; t: number }): JSX.Element | null {
 
 export const Captions = ({ list, t }: { list: readonly Caption[]; t: number }): JSX.Element => (
   <>{list.map((c) => <Card key={`${c.from}${c.text}`} c={c} t={t} />)}</>
+);
+
+/** Affiche du jeu : le fond avance lentement, le logo tombe et rebondit, puis les étiquettes se posent. */
+export function Poster({ under, note, t, seconds }: { under?: string; note?: string; t: number; seconds: number }): JSX.Element {
+  const cover = art('cover_b');
+  const logo = art('logo_b');
+  const fall = drop(t / 0.42);
+  const push = 1.04 + 0.07 * (t / seconds);
+  return (
+    <div class="affiche" style={{ overflow: 'hidden' }}>
+      {cover && <img src={assetUrl(cover.file)} alt="" style={{ left: 0, top: 0, width: '1920px', transform: `scale(${push})`, transformOrigin: '62% 60%' }} />}
+      {logo && (
+        <img src={assetUrl(logo.file)} alt="" style={{
+          left: '470px', top: '120px', width: '900px', transform: `translate(-50%, ${(fall - 1) * 900}px) rotate(${-3 + Math.sin(t * 8) * 3 * Math.exp(-t * 3)}deg)`,
+          filter: 'drop-shadow(0 14px 0 #1a112688)',
+        }} />
+      )}
+      {under && <Card t={t} c={{ from: 0.55, to: seconds + 1, text: under, place: 'low', size: 64, tone: 'recit' }} />}
+      {note && <Card t={t} c={{ from: 0.95, to: seconds + 1, text: note, place: 'low', size: 40, tone: 'encre', seed: 41 }} />}
+    </div>
+  );
+}
+
+/** Pointeur en carton, pour suivre ce que fait le joueur : une capture ne montre jamais le vrai. */
+export const Pointer = ({ x, y, pressed }: { x: number; y: number; pressed: boolean }): JSX.Element => (
+  <svg class="souris" viewBox="0 0 74 92" style={{ transform: `translate(${x - 8}px, ${y - 6}px) scale(${pressed ? 0.82 : 1})` }}>
+    <path d="M8 6 L62 50 L37 53 L52 82 L39 88 L25 58 L8 74 Z" fill="#fbfaf4" stroke="#1a1126" stroke-width="6" stroke-linejoin="round" />
+    <path d="M14 18 L46 45 L28 47 Z" fill="#ffcf33" />
+  </svg>
 );

@@ -22,12 +22,21 @@ export interface Shot {
   /** Fabrique : la caméra peut garder une mémoire (inertie) le temps d'une prise. */
   camera: () => (t: number, s: SimState) => View;
   captions?: Caption[];
+  /** Image pleine à la place de la scène : l'affiche du jeu et son logo. */
+  poster?: { under?: string; note?: string };
+  /** Garde toute la hauteur, place de l'interface comprise (le théâtre et son rideau). */
+  whole?: boolean;
+  /** Plan tourné dans la vraie application, interface comprise, avec ces gestes. Le joueur est le premier acteur. */
+  play?: Step[];
   bars?: 'always' | 'hurt' | 'never';
   /** Lever et tomber de rideau. */
   curtain?: { open?: number; close?: number };
   /** Volume des bruitages du plan, 1 par défaut. */
   loud?: number;
 }
+
+/** Geste du joueur : aller sur un élément de l'interface ou un point de l'image (1920 × 1080), y cliquer, presser une touche. */
+export interface Step { at: number; to?: string | [number, number]; click?: boolean; key?: string }
 
 export interface Actor { name: string; race: RaceId; color: number; age?: AgeId; ai?: Extract<Controller, { kind: 'ai' }> }
 
@@ -50,10 +59,12 @@ export class Take {
   /** Tick de la première image. */
   private readonly start: number;
 
-  constructor(readonly shot: Shot) {
+  /** played : ordres notés pendant le tournage d'un plan joué, à redonner aux mêmes instants. */
+  constructor(readonly shot: Shot, played: { tick: number; cmd: PlayerCommand }[] = []) {
     this.state = createMatch(configOf(shot));
     this.start = Math.round((shot.before ?? 0) * TICK_RATE);
-    this.cues = [...(shot.cues ?? [])].sort((a, b) => a.at - b.at);
+    const again = played.map((o) => ({ at: o.tick / TICK_RATE, run: () => [{ player: 0, cmd: o.cmd }] }));
+    this.cues = [...(shot.cues ?? []), ...again].sort((a, b) => a.at - b.at);
     shot.setup?.(this.state);
   }
 

@@ -64,7 +64,7 @@ function Fighter({ id, n, team }: { id: number; n: number; team: Team }): JSX.El
           <strong>{v.name}</strong>
           <small>
             {v.busy && <Ico name="xp" size={18} />}
-            {n === 1 ? <><span>{name(AGES[v.age]!.name)}</span><span>{name(RACES[v.race].people)} ·</span></> : ROMAN[v.age]}
+            {n === 1 && !hud.tight.value ? <><span>{name(AGES[v.age]!.name)}</span><span>{name(RACES[v.race].people)} ·</span></> : ROMAN[v.age]}
           </small>
         </span>
         {v.portal

@@ -1,0 +1,15 @@
+/* Dessinés pour 1920 × 1080, quelle que soit la taille du tournage. */
+#cartons { pointer-events: none; overflow: hidden; width: 1920px; height: 1080px; zoom: calc(100vw / 1920px); }
+.affiche { position: absolute; inset: 0; background: #1a1126 center / cover; }
+.affiche img { position: absolute; left: 50%; }
+.carton { position: absolute; will-change: transform; }
+.carton.top { left: 50%; top: 58px; transform-origin: 50% -200px; }
+.carton.low { left: 84px; bottom: 96px; transform-origin: 0 50%; }
+.carton.centre { left: 50%; top: 46%; }
+.carton-corps { position: relative; isolation: isolate; display: grid; gap: 6px; padding: 26px 54px 30px; white-space: nowrap; }
+.carton.top .carton-corps, .carton.centre .carton-corps { text-align: center; }
+.carton b { font: 400 92px/1 var(--titre); }
+.carton span { font: 700 38px/1.15 var(--texte); }
+.ficelles { position: absolute; left: 12%; right: 12%; bottom: calc(100% - 14px); height: 500px; border: solid #efe6cf; border-width: 0 5px; filter: drop-shadow(3px 0 0 #1a112655); }
+#cartons { position: fixed; left: 0; top: 0; z-index: 99990; }
+.souris { position: absolute; left: 0; top: 0; width: 74px; filter: drop-shadow(5px 7px 0 #1a112677); transform-origin: 8px 6px; }

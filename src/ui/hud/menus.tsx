@@ -29,7 +29,7 @@ export function PauseMenu(): JSX.Element {
   const lan = hud.session.kind === 'lan';
   if (ask) {
     return (
-      <Sheet title={say(ask === 'quit' ? 'hud.menu.quitAsk' : 'hud.menu.surrenderAsk')} class="confirm">
+      <Sheet title={say(ask === 'quit' ? 'hud.menu.quitAsk' : 'hud.menu.surrenderAsk')}>
         <p>{say(ask === 'quit' ? (lan ? 'hud.menu.quitLan' : 'hud.menu.quitText') : 'hud.menu.surrenderText')}</p>
         <div class="row">
           <Btn tone="bulle" sound="back" onClick={() => setAsk(null)} autoFocus>{say('hud.menu.stay')}</Btn>
@@ -128,11 +128,11 @@ export function Help(): JSX.Element {
     [<Key>M</Key>, say('hud.help.mine')],
     [<Key>V</Key>, say('hud.help.evolve')],
     [<Key>T</Key>, say('hud.help.tech')],
-    [<Key class="wide">Tab</Key>, say('hud.help.scores')],
-    [<><Key class="wide">{say('hud.key.space')}</Key> <Key>⇱</Key></>, say('hud.help.home')],
+    [<Key>Tab</Key>, say('hud.help.scores')],
+    [<><Key>{say('hud.key.space')}</Key> <Key>⇱</Key></>, say('hud.help.home')],
     [<Key>F</Key>, say('hud.help.fight')],
     [<><Key>←</Key> <Key>→</Key></>, say('hud.help.camera')],
-    [<Key class="wide">{say('hud.key.esc')}</Key>, say('hud.help.menu')],
+    [<Key>{say('hud.key.esc')}</Key>, say('hud.help.menu')],
     ...(lan ? [[<Key>⏎</Key>, say('hud.help.chat')] as [ComponentChildren, string]] : []),
   ];
   const mouse: [string, string][] = [
@@ -165,7 +165,7 @@ export function Holding(): JSX.Element | null {
   }
   if (h.k === 'hostLost') {
     return (
-      <Sheet title={say('hud.wait.hostLost')} class="confirm">
+      <Sheet title={say('hud.wait.hostLost')}>
         <p>{say(hud.session.continueAlone ? 'hud.wait.hostLostText' : 'hud.wait.hostLostEnd')}</p>
         <div class="row">
           {hud.session.continueAlone && <Btn tone="recit" onClick={() => hud.continueAlone()} autoFocus>{say('hud.wait.alone')}</Btn>}

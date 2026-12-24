@@ -94,6 +94,7 @@ describe('nombres et phrases', () => {
   });
   it('colle les signes doubles au mot, en français seulement', () => {
     expect(tidy('Prêt ? « Oui » !')).toBe('Prêt\u00a0? «\u00a0Oui\u00a0»\u00a0!');
+    expect(tidy('à ses côtés (4 au maximum)')).toBe('à ses côtés (4\u00a0au maximum)');
     speak('en');
     expect(tidy('Ready ?')).toBe('Ready ?');
   });

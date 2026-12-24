@@ -1,12 +1,12 @@
 import type { ComponentChildren, JSX } from 'preact';
 import { hideTip, tipFor } from '../kit/index';
 import {
-  AGES, DAMAGE_TABLE, DIFFICULTIES, PERSONALITIES, POWERS, RACES, ROLE_LEVEL_MAX, SHOP_ROLES, TECH_BY_ID, TICK_RATE, TRAP_LEVELS, TURRETS,
+  AGES, DAMAGE_TABLE, DIFFICULTIES, PERSONALITIES, POWERS, RACES, ROLE_LEVEL_BONUS, ROLE_LEVEL_MAX, SHOP_ROLES, TECH_BY_ID, TICK_RATE, TRAP_LEVELS, TURRETS,
   TURRET_SOCKETS_BY_AGE, WALL_LEVELS, check, computeStats, evolveInfo, getUnit, incomePerSec, mineMax, popCap, popUsed, roleUpgradeCost,
   shopUnit, techCost, techTicks, trainTicks, turretUpgradeCost, unitFor, upcomingWave, wallHpAt,
   type AgeId, type ArmorType, type BaseRole, type DamageType, type PlayerCommand, type PlayerState, type ShopRole, type SkillSpec, type Unit, type UnitDef,
 } from '../../sim/index';
-import { countdown, dec, int, name, priceOf, say, secs, whyNot } from './format';
+import { countdown, dec, int, name, pct, priceOf, say, secs, whyNot } from './format';
 import { HudContext, type HudModel, useHud, useLive } from './model';
 import { Ico, Portrait } from './pictures';
 import { ARMOR_ICON, ARMOR_NAME, DAMAGE_ICON, DAMAGE_NAME, ROLE_TEXT, describe, reachWord, shotsPerSecond, speedWord } from './skills';
@@ -99,7 +99,7 @@ const Skill = ({ k, cdMul, late = false }: { k: SkillSpec; cdMul: number; late?:
     <li class={late ? 'late' : ''}>
       <b>{name(d.title)}</b>
       {late && <i class="when">★★★</i>}
-      {d.cd !== null && <i class="cd">{say('hud.tip.every', { t: secs(d.cd) })}</i>}
+      {d.cd !== null && <i>{say('hud.tip.every', { t: secs(d.cd) })}</i>}
       <span>{name(d.text)}</span>
     </li>
   );
@@ -141,11 +141,11 @@ function Versus({ def }: { def: UnitDef }): JSX.Element {
         </p>
       )}
       {bad && (
-        <p class="bad"><Ico name="cross" size={22} /><span>{say('hud.tip.weak', { list: bad })}</span>
+        <p><Ico name="cross" size={22} /><span>{say('hud.tip.weak', { list: bad })}</span>
           <span class="heads">{weak.slice(0, 5).map((d) => <Portrait key={d.id} def={d.id} color={color} />)}</span>
         </p>
       )}
-      {fears.length > 0 && <p class="fear"><Ico name="skull" size={22} /><span>{say('hud.tip.fears', { list: fears.map((t) => name(DAMAGE_NAME[t])).join(', ') })}</span></p>}
+      {fears.length > 0 && <p><Ico name="skull" size={22} /><span>{say('hud.tip.fears', { list: fears.map((t) => name(DAMAGE_NAME[t])).join(', ') })}</span></p>}
     </div>
   );
 }
@@ -198,7 +198,7 @@ export function UpgradeTip({ role }: { role: BaseRole }): JSX.Element {
   return (
     <div>
       <h3>{say('hud.shop.upgrade', { role: say(`hud.role.${role}`) })}</h3>
-      <p>{say('hud.tip.upgradeText')}</p>
+      <p>{say('hud.tip.upgradeText', { n: pct(ROLE_LEVEL_BONUS), half: pct(ROLE_LEVEL_BONUS / 2) })}</p>
       <div class="chips"><Chip icon="star">{level} / {ROLE_LEVEL_MAX}</Chip>{level < ROLE_LEVEL_MAX && <CostOf read={(h) => roleUpgradeCost(h.player, role)} />}</div>
       <Refusal cmd={{ k: 'upgradeRole', role }} />
       <p class="tip-how">{say('hud.tip.upgradeHow', { n: SHOP_ROLES.indexOf(role) + 1 })}</p>

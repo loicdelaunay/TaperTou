@@ -5,16 +5,6 @@
     <title>TaperTou, plateau de tournage</title>
     <style>
       #scene, #cartons { position: absolute; inset: 0; }
-      #cartons { pointer-events: none; overflow: hidden; zoom: calc(100vh / 1080px); }
-      .carton { position: absolute; will-change: transform; }
-      .carton.top { left: 50%; top: 58px; transform-origin: 50% -200px; }
-      .carton.low { left: 84px; bottom: 96px; transform-origin: 0 50%; }
-      .carton.centre { left: 50%; top: 46%; }
-      .carton-corps { position: relative; isolation: isolate; display: grid; gap: 6px; padding: 26px 54px 30px; white-space: nowrap; }
-      .carton.top .carton-corps, .carton.centre .carton-corps { text-align: center; }
-      .carton b { font: 400 92px/1 var(--titre); }
-      .carton span { font: 700 38px/1.15 var(--texte); }
-      .ficelles { position: absolute; left: 12%; right: 12%; bottom: calc(100% - 14px); height: 500px; border: solid #efe6cf; border-width: 0 5px; filter: drop-shadow(3px 0 0 #1a112655); }
     </style>
   </head>
   <body>
