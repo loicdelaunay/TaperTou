@@ -137,9 +137,9 @@ export const CRUMBLE_TIME = 210;
 
 /* Rythme de partie */
 export const PACE: Record<Pace, { economy: number; xp: number; research: number; suddenDeath: number }> = {
-  fast: { economy: 1.5, xp: 1.75, research: 0.6, suddenDeath: 13 * 60 },
+  fast: { economy: 1.5, xp: 1.75, research: 0.6, suddenDeath: 10.5 * 60 },
   normal: { economy: 1, xp: 1, research: 1, suddenDeath: 22 * 60 },
-  epic: { economy: 0.8, xp: 0.6, research: 1.35, suddenDeath: 38 * 60 },
+  epic: { economy: 0.8, xp: 0.6, research: 1.35, suddenDeath: 50 * 60 },
 };
 
 /** Couleurs des joueurs (équipe gauche : 0-2 et 6-8, équipe droite : 3-5 et 9-11 par défaut). */
