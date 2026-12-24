@@ -1,5 +1,6 @@
 import type { MatchConfig, PlayerCommand, SimEvent, SimState } from '../sim/types';
-import type { LanGame } from '../net/protocol';
+import type { Identity, LobbyAction, LobbyState } from '../net/lobby';
+import type { LanGame, RejectReason } from '../net/protocol';
 
 /* ───────────────────────── Session de jeu ───────────────────────── */
 
@@ -125,3 +126,26 @@ export interface Profile {
   missions: Record<string, number>;
   tutorialDone: boolean;
 }
+
+/* ───────────────────────── Salon réseau (src/net/client.ts) ───────────────────────── */
+
+export type LanCloseReason = RejectReason | 'lost' | 'unreachable';
+
+/** Connexion à une partie du réseau local, côté client. L'hôte l'utilise aussi, vers 127.0.0.1. */
+export interface LanConnection {
+  readonly clientId: string;
+  readonly isHost: boolean;
+  readonly lobby: LobbyState;
+  onLobby(cb: (l: LobbyState) => void): () => void;
+  onChat(cb: (m: { name: string; text: string }) => void): () => void;
+  /** La partie démarre (ou reprend après une reconnexion). */
+  onStart(cb: (s: GameSession) => void): () => void;
+  onClosed(cb: (reason: LanCloseReason, hostVersion?: string) => void): () => void;
+  act(a: LobbyAction): void;
+  start(): void;
+  chat(text: string): void;
+  leave(): void;
+}
+
+/** `connectLan(address, me)` : address = "192.168.1.20" ou "192.168.1.20:47800". Rejette avec { reason, hostVersion }. */
+export type ConnectLan = (address: string, me: Identity) => Promise<LanConnection>;
