@@ -27,14 +27,8 @@ export interface Talent {
   brawl: number;
   /** Taille des vagues (x celle du tempérament). */
   wave: number;
-  /** Secondes d'économies acceptées pour offrir un géant ou le champion à la vague suivante. */
-  saving: number;
   /** Secondes de répit laissées à un adversaire dominé, armée à sa porte, avant la vague suivante. */
   mercy: number;
-  /** Secondes sans vague avant de renoncer à attendre le champion ou un géant. */
-  boredom: number;
-  /** Assiégée : part d'une vague à réunir avant d'envoyer des renforts. 1 = garde son calme, 0 = panique. */
-  composure: number;
   /** Importance donnée à la défense : 1 = tout ce qu'il faut, moins = « bah, ça ira ». */
   caution: number;
   /** Secondes entre deux murs : laisse aux assiégeants le plaisir d'en avoir cassé un. */
@@ -50,26 +44,31 @@ export interface Talent {
   generous: boolean;
 }
 
+/**
+ * Étalonné sur les joueurs scriptés de tools/balance/bots.ts (`bench.ts duel`) : un enfant bat Facile une fois sur deux, un
+ * débutant ou un joueur moyen en fait autant contre Normal, un bon joueur contre Difficile. Brutal joue à peine mieux que
+ * Difficile, mais son or en plus (mods.ts) vaut à lui seul un niveau.
+ */
 export const TALENTS: Record<Difficulty, Talent> = {
   easy: {
-    think: [60, 80], clicks: 1, counter: 0, cheap: 1, noise: 1, slip: 0.4, drawer: 0.42, horizon: 50, dawdle: 75, brawl: 3, wave: 0.4,
-    saving: 30, mercy: 75, boredom: 25, composure: 0, caution: 0.35, mason: 120, alarm: 1.7,
-    power: { need: 0.6, miss: 190, lead: 0, patience: 30, nap: 45 }, generous: false,
+    think: [68, 92], clicks: 1, counter: 0, cheap: 1, noise: 1, slip: 0.46, drawer: 0.48, horizon: 40, dawdle: 90, brawl: 3.2, wave: 0.32,
+    mercy: 90, caution: 0.3, mason: 140, alarm: 1.8,
+    power: { need: 0.55, miss: 220, lead: 0, patience: 30, nap: 55 }, generous: false,
   },
   normal: {
-    think: [24, 34], clicks: 2, counter: 1.5, cheap: 0.9, noise: 0.4, slip: 0.12, drawer: 0.17, horizon: 100, dawdle: 12, brawl: 1.9, wave: 0.75,
-    saving: 45, mercy: 20, boredom: 60, composure: 0.15, caution: 0.65, mason: 40, alarm: 1.3,
-    power: { need: 1, miss: 45, lead: 0.6, patience: 25, nap: 8 }, generous: true,
+    think: [40, 54], clicks: 2, counter: 0.8, cheap: 0.95, noise: 0.65, slip: 0.25, drawer: 0.28, horizon: 78, dawdle: 40, brawl: 2.4, wave: 0.6,
+    mercy: 45, caution: 0.52, mason: 75, alarm: 1.5,
+    power: { need: 0.8, miss: 110, lead: 0.35, patience: 27, nap: 25 }, generous: true,
   },
   hard: {
-    think: [11, 16], clicks: 2, counter: 5, cheap: 0, noise: 0.06, slip: 0, drawer: 0, horizon: 340, dawdle: 0, brawl: 1, wave: 0.8,
-    saving: 40, mercy: 0, boredom: 80, composure: 1, caution: 0.75, mason: 45, alarm: 2.5,
-    power: { need: 1, miss: 8, lead: 1, patience: 30, nap: 0 }, generous: true,
+    think: [24, 34], clicks: 2, counter: 1.5, cheap: 0.9, noise: 0.4, slip: 0.12, drawer: 0.17, horizon: 100, dawdle: 12, brawl: 1.9, wave: 0.75,
+    mercy: 20, caution: 0.65, mason: 40, alarm: 1.3,
+    power: { need: 1, miss: 45, lead: 0.6, patience: 25, nap: 8 }, generous: true,
   },
   brutal: {
-    think: [6, 9], clicks: 3, counter: 6, cheap: 0, noise: 0.03, slip: 0, drawer: 0, horizon: 350, dawdle: 0, brawl: 1, wave: 0.85,
-    saving: 45, mercy: 0, boredom: 80, composure: 1, caution: 0.75, mason: 40, alarm: 2.5,
-    power: { need: 0.95, miss: 0, lead: 1, patience: 30, nap: 0 }, generous: true,
+    think: [20, 28], clicks: 2, counter: 2.6, cheap: 0.6, noise: 0.29, slip: 0.08, drawer: 0.11, horizon: 175, dawdle: 8, brawl: 1.6, wave: 0.77,
+    mercy: 14, caution: 0.68, mason: 41, alarm: 1.7,
+    power: { need: 1, miss: 33, lead: 0.72, patience: 26, nap: 5 }, generous: true,
   },
 };
 
@@ -88,30 +87,30 @@ export interface Temper {
   nerve: number;
   /** Patience envers les investissements (x l'horizon). */
   patience: number;
-  /** Envie d'une vague avec géant (0..1). */
-  giant: number;
+  /** Part de l'or de l'armée mise de côté pour le champion et les géants. */
+  star: number;
   taste: Partial<Record<ShopRole, number>>;
   branch: Record<TechBranch, number>;
 }
 
 export const TEMPERS: Record<Personality, Temper> = {
   rusher: {
-    army: 1.12, grow: 1.1, def: 0.65, age: 1.1, wave: 6.5, opening: 0.2, nerve: 0.7, patience: 1, giant: 0.45,
+    army: 1.12, grow: 1.1, def: 0.65, age: 1.1, wave: 6.5, opening: 0.2, nerve: 0.7, patience: 1, star: 0.24,
     taste: { heavy: 1.1, fast: 1.1 },
     branch: { war: 1.3, defense: 0.7, economy: 1, race: 1.1 },
   },
   turtle: {
-    army: 0.95, grow: 1.05, def: 1, age: 1, wave: 7.5, opening: 1, nerve: 1.1, patience: 1.1, giant: 0.7,
-    taste: { heavy: 1.2, ranged: 1.15, fast: 0.7, giant: 1.3 },
+    army: 0.95, grow: 1.05, def: 1, age: 1, wave: 7.5, opening: 1, nerve: 1.1, patience: 1.1, star: 0.42,
+    taste: { heavy: 1.2, ranged: 1.15, fast: 0.7 },
     branch: { war: 0.9, defense: 1.5, economy: 1, race: 1 },
   },
   economist: {
-    army: 0.9, grow: 1.4, def: 0.6, age: 1.2, wave: 7, opening: 1, nerve: 1.05, patience: 1.2, giant: 0.45,
+    army: 0.9, grow: 1.4, def: 0.6, age: 1.2, wave: 7, opening: 1, nerve: 1.05, patience: 1.2, star: 0.33,
     taste: { special: 1.15, heavy: 1.1 },
     branch: { war: 0.9, defense: 0.7, economy: 1.6, race: 1 },
   },
   balanced: {
-    army: 1, grow: 1.1, def: 0.65, age: 1, wave: 7, opening: 0.9, nerve: 0.9, patience: 1, giant: 0.45,
+    army: 1, grow: 1.1, def: 0.65, age: 1, wave: 7, opening: 0.9, nerve: 0.9, patience: 1, star: 0.32,
     taste: {},
     branch: { war: 1.1, defense: 0.8, economy: 1, race: 1.1 },
   },

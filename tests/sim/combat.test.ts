@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  CORPSE_TICKS, DAMAGE_TABLE, LEVEL_DMG, LEVEL_HP, LEVEL_XP, MAX_CORPSES, TICK_RATE,
+  BOUNTY, CORPSE_TICKS, DAMAGE_TABLE, LEVEL_DMG, LEVEL_HP, LEVEL_XP, MAX_CORPSES, RICOCHET_K, RICOCHET_MAX, ROLE_LEVEL_BONUS, TICK_RATE,
   type ArmorType, type DamageType, type EffectKind, type SimEvent, type SimState, type Unit,
 } from '../../src/sim/index';
 import { addEffect, effectP } from '../../src/sim/effects';
@@ -88,12 +88,14 @@ describe('dégâts', () => {
 });
 
 describe('ricochets, critiques, esquives, parades', () => {
-  it('la chance de ricochet dépend de ce que la pénétration ne couvre pas', () => {
+  it('la chance de ricochet dépend du blindage qui reste à percer, pas du rapport entre les deux', () => {
     expect(ricochetChance(50, 50, 0.3)).toBe(0);
     expect(ricochetChance(50, 80, 0.3)).toBe(0);
     expect(ricochetChance(-5, 0, 0.3)).toBe(0);
-    expect(ricochetChance(100, 50, 0)).toBeCloseTo(0.08 + 0.31, 6);
-    expect(ricochetChance(100, 0, 0.5)).toBe(0.72);
+    expect(ricochetChance(100, 100 - RICOCHET_K, 0)).toBeCloseTo(0.5, 6);
+    expect(ricochetChance(80, 60, 0)).toBeCloseTo(ricochetChance(20, 0, 0), 6);
+    expect(ricochetChance(3, 0, 0)).toBeLessThan(0.08); // une chemise n'arrête pas les balles
+    expect(ricochetChance(100, 0, 0.5)).toBe(RICOCHET_MAX);
   });
 
   it('un ricochet perd le tir : aucun dégât, au bon taux', () => {
@@ -653,12 +655,13 @@ describe('niveaux et améliorations', () => {
     m.hp = 500;
     p.roleLevel.melee = 3;
     refreshPlayer(s, p);
-    expect(m.maxHp).toBe(1210);
-    expect(m.hp).toBeCloseTo(605, 6); // la proportion de PV est gardée
-    expect(m.stats.dmg).toBeCloseTo(1.21, 6);
-    expect(m.stats.armor).toBeCloseTo(20 * 1.105, 6);
+    const k = 1 + 3 * ROLE_LEVEL_BONUS;
+    expect(m.maxHp).toBe(1000 * k);
+    expect(m.hp).toBeCloseTo(500 * k, 6); // la proportion de PV est gardée
+    expect(m.stats.dmg).toBeCloseTo(k, 6);
+    expect(m.stats.armor).toBeCloseTo(20 * (1 + 1.5 * ROLE_LEVEL_BONUS), 6);
     expect(r.maxHp).toBe(1000);
-    expect(place(s, 0, m.def, mid(s)).maxHp).toBe(1210);
+    expect(place(s, 0, m.def, mid(s)).maxHp).toBe(1000 * k);
   });
 
   it('sorties au niveau 2 : la suite de la progression reste la même que pour une unité montée au combat', () => {
@@ -683,7 +686,7 @@ describe('mort et récompenses', () => {
     rawDamage(c, t, 50, 0, 0, 'pierce', 'poison', 1);
     expect(pick(c.ev, 'death')).toMatchObject([{ unit: t.id, owner: 1, killer: 0, dir: 1 }]);
     expect(pick(c.ev, 'hit')).toMatchObject([{ lethal: true, dst: t.id, src: a.id }]);
-    expect(p.gold - gold).toBeCloseTo(200 * 0.32, 6);
+    expect(p.gold - gold).toBeCloseTo(200 * BOUNTY, 6);
     expect(p.stats).toMatchObject({ kills: 1, losses: 0, bestUnit: { def: a.def, kills: 1 } });
     expect(q.stats).toMatchObject({ kills: 0, losses: 1 });
     expect(p.xp).toBeCloseTo(100, 6);

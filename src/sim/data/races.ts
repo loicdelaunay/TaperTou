@@ -11,7 +11,7 @@ export const RACES: Record<RaceId, RaceDef> = {
       { fr: 'Recherche 15 % plus rapide', en: '15% faster research' },
       { fr: 'Formation : plus solides côte à côte', en: 'Formation: tougher side by side' },
     ],
-    traits: [{ id: 'formation', armor: 0.12, max: 4 }],
+    traits: [{ id: 'formation', armor: 0.075, max: 4 }],
     mods: [
       { stat: 'goldPassive', op: 'mul', value: 1.12 },
       { stat: 'goldMine', op: 'mul', value: 1.12 },
@@ -30,8 +30,8 @@ export const RACES: Record<RaceId, RaceDef> = {
       { fr: 'Poison et montures dinosaures', en: 'Poison and dinosaur mounts' },
     ],
     traits: [
-      { id: 'regen', rate: 0.006 },
-      { id: 'shell', ricochet: 0.14, reduce: 0.05 },
+      { id: 'regen', rate: 0.007 },
+      { id: 'shell', ricochet: 0.16, reduce: 0.05 },
     ],
     mods: [],
     tags: ['organic'],
@@ -43,10 +43,10 @@ export const RACES: Record<RaceId, RaceDef> = {
     motto: { fr: 'Pièces détachées : les vôtres.', en: 'Spare parts: yours.' },
     perks: [
       { fr: 'Blindage énorme, mais lents et chers', en: 'Huge armor, but slow and expensive' },
-      { fr: 'Insensibles au poison et à la peur', en: 'Immune to poison and fear' },
+      { fr: 'Ni peur ni poison : au pire, elles rouillent', en: 'No fear, no poison: at worst, they rust' },
       { fr: 'Explosent en mourant', en: 'Explode on death' },
     ],
-    traits: [{ id: 'deathblast', radius: 78, dmg: 0.16, type: 'explosive' }],
+    traits: [{ id: 'deathblast', radius: 78, dmg: 0.095, type: 'explosive' }],
     mods: [],
     tags: ['mech'],
   },
@@ -61,8 +61,8 @@ export const RACES: Record<RaceId, RaceDef> = {
       { fr: 'Volent la vie de leurs victimes', en: 'Steal life from their victims' },
     ],
     traits: [
-      { id: 'reanimate', chance: 0.25, hp: 0.4 },
-      { id: 'lifesteal', ratio: 0.06 },
+      { id: 'reanimate', chance: 0.25, hp: 0.34 },
+      { id: 'lifesteal', ratio: 0.055 },
     ],
     mods: [],
     tags: ['undead'],

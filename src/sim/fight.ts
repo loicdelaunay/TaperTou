@@ -1,13 +1,14 @@
 import type {
-  DamageType, EffectKind, PlayerState, SimEvent, Team, Unit, UnitDef, WeaponFx,
+  DamageType, EffectKind, HitCause, PlayerState, SimEvent, SimState, Team, Unit, UnitDef, WeaponFx,
 } from './types';
 import {
   ARMOR_K, BOUNTY, CATCHUP_XP, CORPSE_TICKS, CRIT_ARMOR_IGNORE, DAMAGE_TABLE, DAMAGE_VARIANCE, DEATH_XP, KILL_XP,
-  LEVEL_XP, MAX_CORPSES, MAX_LEVEL, MIN_DAMAGE_RATIO, RICOCHET_BASE, RICOCHET_MAX, RICOCHET_SCALE, TEAM_XP_SHARE, TICK_RATE,
+  LEVEL_XP, MAX_CORPSES, MAX_LEVEL, MIN_DAMAGE_RATIO, PACE, RALLY_AT, RALLY_DMG, RALLY_GOLD, RALLY_RADIUS, RICOCHET_K, RICOCHET_MAX,
+  TEAM_XP_SHARE, TICK_RATE, WEAR_END, WEAR_START,
 } from './constants';
-import { type Ctx, ageOf, defOf, eachNear, ownerOf, skillOf, skillsOf, touchable } from './ctx';
+import { type Ctx, ageOf, defOf, eachNear, healing, ownerOf, skillOf, skillsOf, touchable } from './ctx';
 import { addEffect, effectP, hasEffect } from './effects';
-import { barrierX } from './layout';
+import { barrierX, dirOf } from './layout';
 import { hasFlag } from './mods';
 import { windfall } from './modes/rules';
 import { basePrice } from './queries';
@@ -39,6 +40,7 @@ export interface Blow {
   hunter: number;
   /** Effet appliqué si le coup porte. */
   effect?: { k: EffectKind; dur: number; p: number } | null;
+  by?: HitCause;
 }
 
 /** Renvoyé par strikeUnit quand le tir ricoche : il est perdu, sans explosion ni cible suivante. */
@@ -51,10 +53,10 @@ export function mitigate(raw: number, armor: number): number {
   return Math.max(raw * MIN_DAMAGE_RATIO, (raw * ARMOR_K) / (ARMOR_K + Math.max(0, armor)));
 }
 
-/** Probabilité qu'un tir ricoche sur ce blindage. Un tir assez pénétrant ne ricoche jamais. */
+/** Probabilité qu'un tir ricoche : plus il reste de blindage à percer, plus elle monte. Un tir assez pénétrant ne ricoche jamais. */
 export function ricochetChance(armor: number, pen: number, bonus: number): number {
-  if (armor <= pen) return 0;
-  return Math.min(RICOCHET_MAX, RICOCHET_BASE + (RICOCHET_SCALE * (armor - pen)) / armor + bonus);
+  const left = armor - pen;
+  return left <= 0 ? 0 : Math.min(RICOCHET_MAX, left / (left + RICOCHET_K) + bonus);
 }
 
 /** Porte un coup à une unité. Renvoie les PV et le bouclier retirés (0 si esquivé ou paré, RICOCHET si le tir est perdu). */
@@ -101,8 +103,8 @@ export function strikeUnit(c: Ctx, t: Unit, b: Blow): number {
   dmg *= 1 + effectP(t, 'mark');
   dmg = mitigate(dmg, armor - b.pen);
   if (b.how === 'projectile') dmg *= 1 - (skillOf(t, 'shell')?.reduce ?? 0);
-  // Blindage réactif (machines) : le premier coup après 6 s de calme est presque annulé.
-  if (t.calm > 6 * TICK_RATE && hasFlag(tp, 'reactiveArmor')) dmg *= 0.3;
+  // Blindage réactif (machines) : tout ce qui n'est ni une lame ni une balle est amorti.
+  if (b.how === 'area' && hasFlag(tp, 'reactiveArmor')) dmg *= 0.7;
 
   // Bouclier d'énergie d'abord
   const absorbed = Math.min(t.shield, dmg);
@@ -122,7 +124,7 @@ export function strikeUnit(c: Ctx, t: Unit, b: Blow): number {
   const lethal = t.hp <= 0;
   const hit: Extract<SimEvent, { k: 'hit' }> = {
     k: 'hit', x: t.x - b.dir * td.radius * 0.5, y: t.y, z: h, src: b.src?.id ?? -1, dst: t.id, dstKind: 1,
-    dmg: dealt, type: b.type, fx: b.fx, crit, lethal, dir: b.dir, eff: effOf(mul),
+    dmg: dealt, type: b.type, fx: b.fx, crit, lethal, dir: b.dir, eff: effOf(mul), ...(b.by ? { by: b.by } : {}),
   };
   c.ev.push(hit);
 
@@ -195,7 +197,7 @@ export function rawDamage(
   if (owner >= 0) c.s.players[owner]!.stats.dmgUnits += taken;
   const lethal = t.hp <= 0;
   const hit: Extract<SimEvent, { k: 'hit' }> = {
-    k: 'hit', x: t.x, y: t.y, z: 34 + t.z, src: -1, dst: t.id, dstKind: 1, dmg: taken, type, fx, crit: false, lethal, dir, eff: 0,
+    k: 'hit', x: t.x, y: t.y, z: 34 + t.z, src: -1, dst: t.id, dstKind: 1, dmg: taken, type, fx, crit: false, lethal, dir, eff: 0, by: 'effect',
   };
   c.ev.push(hit);
   if (!lethal) return;
@@ -231,7 +233,7 @@ export function strikeStruct(c: Ctx, p: PlayerState, kind: 2 | 3, b: Blow): numb
   const mul = DAMAGE_TABLE[b.type].structure * b.structMul;
   let dmg = b.dmg * mul * randRange(s, 1 - DAMAGE_VARIANCE, 1 + DAMAGE_VARIANCE) * (crit ? b.critMult : 1);
   if (b.src) dmg *= vigor(b.src);
-  if (s.suddenDeath >= 0) dmg *= suddenDeathMul(s.tick - s.suddenDeath);
+  dmg *= wearOf(s);
 
   const x = kind === 2 ? barrierX(p) : base.gate;
   let dealt = 0;
@@ -246,9 +248,10 @@ export function strikeStruct(c: Ctx, p: PlayerState, kind: 2 | 3, b: Blow): numb
     base.hp -= taken;
     base.calm = 0;
   }
+  if (kind === 3) rally(c, p);
   c.ev.push({
     k: 'hit', x, y: b.src ? b.src.y : 65, z: b.how === 'area' ? 60 : 30 + rand(s) * 70, src: b.src?.id ?? -1, dst: p.id, dstKind: kind,
-    dmg: dealt, type: b.type, fx: b.fx, crit, lethal: kind === 3 && base.hp <= 0, dir: b.dir, eff: effOf(mul),
+    dmg: dealt, type: b.type, fx: b.fx, crit, lethal: kind === 3 && base.hp <= 0, dir: b.dir, eff: effOf(mul), ...(b.by ? { by: b.by } : {}),
   });
 
   const share = (dealt / base.maxHp) * AGES[p.age]!.costMul;
@@ -264,7 +267,7 @@ export function strikeStruct(c: Ctx, p: PlayerState, kind: 2 | 3, b: Blow): numb
   }
   if (kind === 2) {
     if (b.how === 'melee' && b.src && hasFlag(p, 'wallThorns')) {
-      rawDamage(c, b.src, dealt * 0.25, p.id, p.team, 'pierce', 'spear', (-b.dir) as 1 | -1);
+      rawDamage(c, b.src, dealt * 0.4, p.id, p.team, 'pierce', 'spear', (-b.dir) as 1 | -1);
     }
     if (base.wall.hp <= 0) {
       base.wall = { level: 0, hp: 0, maxHp: 0 };
@@ -274,8 +277,39 @@ export function strikeStruct(c: Ctx, p: PlayerState, kind: 2 | 3, b: Blow): numb
   return dealt;
 }
 
-/** En mort subite, les structures encaissent de plus en plus mal. */
-export const suddenDeathMul = (ticks: number): number => 1.5 + Math.max(0, ticks) / (30 * TICK_RATE);
+/**
+ * Sursaut : à 60 % puis à 30 % de ses PV, la base repousse les assaillants, recharge les pouvoirs et trouve un peu d'or au
+ * fond des coffres. Une fois par seuil : un siège se gagne en trois assauts.
+ */
+function rally(c: Ctx, p: PlayerState): void {
+  const { base } = p;
+  const at = RALLY_AT[base.rallies ?? 0];
+  if (at === undefined || base.hp <= 0 || base.hp > base.maxHp * at) return;
+  base.rallies = (base.rallies ?? 0) + 1;
+  const a = AGES[p.age]!;
+  c.ev.push({ k: 'rally', player: p.id, x: base.gate, r: RALLY_RADIUS });
+  c.ev.push({ k: 'blast', x: base.gate, y: 65, r: RALLY_RADIUS, fx: 'stomp', type: 'blunt', team: p.team });
+  eachNear(c, base.gate, 65, RALLY_RADIUS, (u) => {
+    if (u.team === p.team || !touchable(u)) return;
+    strikeUnit(c, u, {
+      owner: p.id, team: p.team, src: null, dmg: RALLY_DMG * a.dmgMul, type: 'blunt', pen: a.armor, crit: 0, critMult: 1, how: 'area', fx: 'stomp',
+      dir: dirOf(p.team), knock: 320, structMul: 1, hunter: 1, by: 'power',
+    });
+    if (touchable(u)) addEffect(c, u, 'stun', 2, 1, p.id);
+  });
+  p.powers = [0, 0, 0];
+  const gold = RALLY_GOLD * 50 * a.costMul;
+  p.gold += gold;
+  p.stats.goldEarned += gold;
+}
+
+/** Usure des structures : neuves au coup d'envoi, fragiles à la mort subite, puis de pire en pire. */
+export function wearOf(s: SimState): number {
+  if (s.config.mode !== 'skirmish') return 1;
+  if (s.suddenDeath >= 0) return WEAR_END + (s.tick - s.suddenDeath) / (30 * TICK_RATE);
+  const t = s.tick / (PACE[s.config.pace].suddenDeath * TICK_RATE);
+  return WEAR_START + (WEAR_END - WEAR_START) * t * t;
+}
 
 export function baseDown(c: Ctx, p: PlayerState, by: number): void {
   if (!p.alive) return;
@@ -323,8 +357,8 @@ function saved(c: Ctx, t: Unit): boolean {
     addEffect(c, t, 'invuln', 1.2, 1, t.owner);
     return true;
   }
-  if (hasFlag(p, 'lastSquare') && role !== 'summon' && chance(c.s, 0.25)) {
-    save('lastSquare', 0);
+  if (hasFlag(p, 'lastSquare') && role !== 'summon' && chance(c.s, 0.5)) {
+    save('lastSquare', 0.25);
     addEffect(c, t, 'invuln', 1.5, 1, t.owner);
     return true;
   }
@@ -350,32 +384,28 @@ export function die(c: Ctx, t: Unit, b: Blow, crit: boolean, power: number): voi
   });
 
   if (b.owner >= 0 && b.team !== t.team) reward(c, s.players[b.owner]!, b.src, t, worth);
-  grantXp(c, tp, worth * DEATH_XP);
+  const mourners = heirs(c, tp);
+  for (const q of mourners) grantXp(c, q, (worth * DEATH_XP) / mourners.length);
 
   if (tp.champion.unit === t.id) {
     tp.champion = {
       status: 'dead', t: Math.round((38 + 9 * tp.age) * TICK_RATE * tp.mods.championRespawn), level: t.level, xp: t.xp, unit: -1,
     };
   }
-  if (hasFlag(tp, 'recycle') && worth > 0) {
-    const back = worth * 0.2;
-    tp.gold += back;
-    tp.stats.goldEarned += back;
-    c.ev.push({ k: 'gold', player: tp.id, amount: Math.round(back), x: t.x, y: t.y, why: 'recycle' });
-  }
+  if (hasFlag(tp, 'recycle') && worth > 0) payOut(c, tp, worth * 0.2, t, 'recycle');
 
   // Explosion de mort
   const blast = skillOf(t, 'deathblast');
   const volatile = s.config.mutators.includes('volatile');
   if (blast || volatile) {
-    const over = hasFlag(tp, 'coreOverload') ? 1.6 : 1;
+    const over = hasFlag(tp, 'coreOverload') ? 1.25 : 1;
     const r = (blast?.radius ?? 80) * over * (0.75 + (0.25 * td.radius) / 22);
     const dmg = t.maxHp * ((blast?.dmg ?? 0) + (volatile ? 0.22 : 0)) * over;
     const type = blast?.type ?? 'explosive';
     c.ev.push({ k: 'blast', x: t.x, y: t.y, r, fx: 'grenade', type, team: t.team });
     splashUnits(c, t.x, t.y, r, {
       owner: t.owner, team: t.team, src: null, dmg, type, pen: td.weapon.pen * t.stats.pen, crit: 0, critMult: 1,
-      how: 'area', fx: 'grenade', dir: t.face, knock: 160, structMul: 1, hunter: 1,
+      how: 'area', fx: 'grenade', dir: t.face, knock: 160, structMul: 1, hunter: 1, by: 'blast',
     });
   }
 
@@ -394,18 +424,29 @@ export function die(c: Ctx, t: Unit, b: Blow, crit: boolean, power: number): voi
   }
 }
 
+/** Qui touche ce que gagnent les troupes d'un joueur : lui ou, sa base tombée, ses alliés encore debout, à parts égales. */
+const heirs = (c: Ctx, p: PlayerState): PlayerState[] => (p.alive ? [p] : c.s.players.filter((q) => q.team === p.team && q.alive));
+
+/** Verse de l'or gagné sur le terrain. */
+function payOut(c: Ctx, p: PlayerState, gold: number, t: Unit, why: 'kill' | 'recycle'): void {
+  const to = heirs(c, p);
+  for (const q of to) {
+    const share = gold / to.length;
+    q.gold += share;
+    q.stats.goldEarned += share;
+    c.ev.push({ k: 'gold', player: q.id, amount: Math.round(share), x: t.x, y: t.y, why });
+  }
+}
+
 /** Prime, expérience et bonus d'élimination pour le joueur et, si elle est encore debout, pour son unité. */
 function reward(c: Ctx, p: PlayerState, a: Unit | null, t: Unit, worth: number): void {
   const s = c.s;
   p.stats.kills++;
   if (worth > 0) {
-    const gold = worth * BOUNTY * p.mods.bounty * (1 + 0.08 * (t.level - 1));
-    p.gold += gold;
-    p.stats.goldEarned += gold;
-    c.ev.push({ k: 'gold', player: p.id, amount: Math.round(gold), x: t.x, y: t.y, why: 'kill' });
+    payOut(c, p, worth * BOUNTY * p.mods.bounty * (1 + 0.08 * (t.level - 1)), t, 'kill');
     grantTeamXp(c, p, worth * KILL_XP);
   }
-  if (hasFlag(p, 'harvest')) for (let i = 0; i < 3; i++) p.powers[i] = Math.max(0, p.powers[i]! - 8);
+  if (hasFlag(p, 'harvest')) for (let i = 0; i < 3; i++) p.powers[i] = Math.max(0, p.powers[i]! - 16);
   if (hasFlag(p, 'plagueKill')) {
     const dur = 3 * TICK_RATE;
     s.zones.push({ id: s.nextId++, owner: p.id, team: p.team, kind: 'poison', x: t.x, y: t.y, r: 70, t: dur, dur, p: defOf(t).hp * 0.05 });
@@ -413,7 +454,7 @@ function reward(c: Ctx, p: PlayerState, a: Unit | null, t: Unit, worth: number):
   if (!a || a.hp <= 0) return;
   a.kills++;
   gainUnitXp(c, a, worth * 0.35);
-  if (hasFlag(p, 'killHeal')) a.hp = Math.min(a.maxHp, a.hp + a.maxHp * 0.12);
+  if (hasFlag(p, 'killHeal')) a.hp = Math.min(a.maxHp, a.hp + healing(c, a, 0.12));
   const fr = skillOf(a, 'frenzy');
   if (fr) addEffect(c, a, 'haste', fr.dur, fr.haste, a.owner);
   if (a.kills > p.stats.bestUnit.kills) p.stats.bestUnit = { def: a.def, kills: a.kills, level: a.level };
@@ -430,12 +471,10 @@ export function grantXp(c: Ctx, p: PlayerState, amount: number): void {
 
 function grantTeamXp(c: Ctx, p: PlayerState, amount: number): void {
   const mates = c.s.players.filter((q) => q.team === p.team && q.alive && q.id !== p.id);
-  if (mates.length === 0) {
-    grantXp(c, p, amount);
-    return;
-  }
-  grantXp(c, p, amount * (1 - TEAM_XP_SHARE));
-  for (const m of mates) grantXp(c, m, (amount * TEAM_XP_SHARE) / mates.length);
+  // Un éliminé lègue tout, un joueur seul garde tout.
+  const given = !p.alive ? 1 : mates.length > 0 ? TEAM_XP_SHARE : 0;
+  grantXp(c, p, amount * (1 - given));
+  for (const m of mates) grantXp(c, m, (amount * given) / mates.length);
 }
 
 /** XP d'unité, exprimée en valeur de cible ; les seuils sont relatifs à son propre coût. */

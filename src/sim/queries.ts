@@ -3,13 +3,14 @@ import type {
 } from './types';
 import {
   MINE_BASE_COST, MINE_BASE_INCOME, MINE_COST_GROWTH, MINE_INCOME_GROWTH, MINE_LEVELS_PER_AGE, POP_CAP, QUEUE_MAX,
-  ROLE_LEVEL_MAX, SELL_REFUND, TICK_RATE, TRAP_LEVELS, WALL_LEVELS,
+  ROLE_LEVEL_MAX, SELL_REFUND, TICK_RATE, TRAP_LEVELS, WALL_CLEAR, WALL_LEVELS, WALL_OFFSET,
 } from './constants';
 import { AGES } from './data/ages';
 import { CHAMPIONS, SHOP_ROLES, getUnit, unitFor } from './data/index';
 import { POWERS } from './data/powers';
 import { TECHS, TECH_BY_ID } from './data/techs';
 import { TURRETS } from './data/turrets';
+import { dirOf } from './layout';
 
 /**
  * Règles de coût et de disponibilité. L'interface, l'IA et l'exécution des commandes passent
@@ -55,16 +56,23 @@ export function mineIncome(level: number): number {
   }
   return sum;
 }
-export const incomePerSec = (p: PlayerState): number => AGES[p.age]!.passive * p.mods.goldPassive + mineIncome(p.mine) * p.mods.goldMine;
+export const incomePerSec = (p: PlayerState): number =>
+  (AGES[p.age]!.passive * p.mods.goldPassive + mineIncome(p.mine) * p.mods.goldMine) * (1 + (p.aid ?? 0));
 export const mineCost = (p: PlayerState): number => nice(MINE_BASE_COST * powi(MINE_COST_GROWTH, p.mine));
 export const mineMax = (p: PlayerState): number => (p.age + 1) * MINE_LEVELS_PER_AGE;
 
 /* ── Améliorations ── */
-export const roleUpgradeCost = (p: PlayerState, role: BaseRole): number => nice(110 * powi(1.85, p.roleLevel[role]));
+export const roleUpgradeCost = (p: PlayerState, role: BaseRole): number => nice(120 * powi(2.05, p.roleLevel[role]));
 export const roleUpgradeMax = (p: PlayerState): number => Math.min(ROLE_LEVEL_MAX, p.age + 1);
-export const wallCost = (p: PlayerState): number => nice((90 + 80 * p.base.wall.level) * AGES[p.age]!.costMul);
+export const wallCost = (p: PlayerState): number => nice((160 + 180 * p.base.wall.level) * AGES[p.age]!.costMul);
 export const wallHpAt = (p: PlayerState, level: number): number => Math.round((700 + 800 * level) * AGES[p.age]!.hpMul * p.mods.wallHp);
-export const trapCost = (p: PlayerState): number => nice((80 + 90 * p.base.trap.level) * AGES[p.age]!.costMul);
+/** Des ennemis au pied du mur (ou de son emplacement) : les maçons refusent d'y aller. */
+export function foesAtWall(s: SimState, p: PlayerState): boolean {
+  const dir = dirOf(p.team);
+  const line = p.base.gate + dir * WALL_OFFSET;
+  return s.units.some((u) => u.team !== p.team && u.hp > 0 && (u.x - line) * dir < WALL_CLEAR);
+}
+export const trapCost = (p: PlayerState): number => nice((80 + 70 * p.base.trap.level) * AGES[p.age]!.costMul);
 export const turretCost = (p: PlayerState, type: TurretType, age: AgeId = p.age): number => TURRETS[type][age]!.cost;
 export function turretUpgradeCost(p: PlayerState, socket: number): number {
   const t = p.base.sockets[socket];
@@ -193,12 +201,14 @@ export function check(s: SimState, p: PlayerState, cmd: PlayerCommand): DenyReas
       if (noTurrets) return 'mutator';
       // Au niveau maximal, on peut encore payer pour remettre le mur à neuf et à l'âge actuel.
       if (p.base.wall.level >= WALL_LEVELS && p.base.wall.hp > wallHpAt(p, WALL_LEVELS) * 0.8) return 'max';
+      if (p.base.wall.work || foesAtWall(s, p)) return 'busy';
       return p.gold < wallCost(p) ? 'gold' : null;
     case 'upgradeTrap':
       if (noTurrets) return 'mutator';
       if (p.base.trap.level >= TRAP_LEVELS) return 'max';
       return p.gold < trapCost(p) ? 'gold' : null;
     case 'upgradeMine':
+      if (p.mods.goldMine <= 0) return 'mutator';
       if (p.mine >= mineMax(p)) return capped;
       return p.gold < mineCost(p) ? 'gold' : null;
     case 'power':

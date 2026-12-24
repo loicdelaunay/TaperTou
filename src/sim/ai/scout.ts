@@ -2,7 +2,7 @@ import type { AgeId, PlayerState, ShopRole, SimState, UnitRole } from '../types'
 import { DAMAGE_TABLE, TICK_RATE } from '../constants';
 import { type Ctx, defOf, frontBase, touchable } from '../ctx';
 import { AGES } from '../data/ages';
-import { getUnit, unitFor } from '../data/index';
+import { RACE_IDS, getUnit, unitFor } from '../data/index';
 import { TURRETS } from '../data/turrets';
 import { dirOf } from '../layout';
 import { buildWave } from '../modes/waves';
@@ -220,11 +220,38 @@ const USUAL: readonly (readonly [Exclude<ShopRole, 'champion'>, number])[] = [['
 /** Une unité telle qu'écrite sur sa fiche, sans bonus. */
 const paper = (id: string, age: AgeId, meleeOnly: boolean): Fighter => ({ prof: profileOf(getUnit(id), age, meleeOnly), q: 1 });
 
-/** Ce que vaut une troupe à moi face à l'armée attendue : or ennemi détruit par pièce dépensée. */
-export function worthAgainst(foes: readonly Foe[], crowd: number, f: Fighter): number {
+/** Composition d'une armée ordinaire, en part de l'or. */
+export const DIET: Readonly<Record<ShopRole, number>> = { melee: 0.34, ranged: 0.24, heavy: 0.16, fast: 0.12, special: 0.1, giant: 0.1, champion: 0.1 };
+const REGULARS = ['melee', 'ranged', 'heavy', 'fast', 'special'] as const;
+
+/** Résultat moyen d'une fiche contre une armée ordinaire de l'âge, toutes races confondues. Mémoire de calcul pur. */
+const norms = new Map<number, number>();
+function normOf(f: Fighter, age: AgeId, meleeOnly: boolean): number {
+  const key = f.prof.n * 8 + age;
+  let sum = norms.get(key);
+  if (sum === undefined) {
+    sum = 0;
+    let all = 0;
+    const one = { prof: f.prof, q: 1 };
+    for (const race of RACE_IDS) {
+      for (const role of REGULARS) {
+        sum += DIET[role] * Math.min(3, trade(one, paper(unitFor(race, age, role).id, age, meleeOnly), 0.8));
+        all += DIET[role];
+      }
+    }
+    norms.set(key, (sum /= all));
+  }
+  return sum;
+}
+
+/**
+ * Ce que vaut une troupe à moi face à l'armée attendue, par pièce dépensée. À prix égal, toutes se valent contre une armée
+ * ordinaire : seul compte ce qu'elle fait de mieux ou de moins bien contre celle-ci.
+ */
+export function worthAgainst(foes: readonly Foe[], crowd: number, f: Fighter, age: AgeId, meleeOnly: boolean): number {
   let sum = 0;
   for (const e of foes) sum += e.w * Math.min(3, trade(f, e.f, crowd));
-  return foes.length > 0 ? sum : 1;
+  return foes.length > 0 ? sum / normOf(f, age, meleeOnly) : 1;
 }
 
 /** Part de l'armée ennemie qui remplit une condition. */

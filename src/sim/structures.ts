@@ -1,10 +1,11 @@
 import type { PlayerState, TurretType, Unit } from './types';
-import { SOCKET_OFFSETS, TICK_RATE, TRAP_OFFSET, TRAP_RADIUS, sec } from './constants';
+import { CRUMBLE_TIME, SOCKET_OFFSETS, TICK_RATE, TRAP_OFFSET, TRAP_RADIUS, sec } from './constants';
 import { type Ctx, byTurn, defOf, eachNear, touchable } from './ctx';
 import { addEffect } from './effects';
-import { strikeUnit } from './fight';
+import { baseDown, strikeUnit } from './fight';
 import { dirOf } from './layout';
 import { launch } from './projectiles';
+import { foesAtWall } from './queries';
 import { AGES } from './data/ages';
 import { TURRETS } from './data/turrets';
 
@@ -21,8 +22,40 @@ export function tickStructures(c: Ctx): void {
     b.calm++;
     if (p.mods.baseRegen > 0 && b.calm > sec(6) && s.suddenDeath < 0) b.hp = Math.min(b.maxHp, b.hp + (b.maxHp * p.mods.baseRegen) / TICK_RATE);
     if (b.maxShield > 0 && b.calm > sec(8) && s.suddenDeath < 0) b.shield = Math.min(b.maxShield, b.shield + b.maxShield / (12 * TICK_RATE));
+    const w = b.wall;
+    if (w.work && w.hp > 0 && !foesAtWall(s, p)) {
+      w.hp = Math.min(w.maxHp, w.hp + (w.maxHp - w.hp) / w.work);
+      if (--w.work <= 0) delete w.work;
+    }
     tickTurrets(c, p);
     tickTrap(c, p);
+  }
+  if (s.suddenDeath >= 0 && s.winner === null && (s.tick - s.suddenDeath) % TICK_RATE === 0) crumble(c);
+}
+
+/**
+ * Mort subite : une fois par seconde, chaque base perd un morceau, de plus en plus gros. La plus abîmée part la première :
+ * il y a toujours un vainqueur, et il vaut mieux attaquer que d'attendre.
+ */
+function crumble(c: Ctx): void {
+  const s = c.s;
+  const seconds = (s.tick - s.suddenDeath) / TICK_RATE;
+  const share = (2 * seconds) / (CRUMBLE_TIME * CRUMBLE_TIME);
+  const health = (p: PlayerState): number => p.base.hp / p.base.maxHp;
+  const list = byTurn(c, s.players).filter((p) => p.alive);
+  list.sort((a, b) => health(a) - health(b) || a.stats.dmgStructs + a.stats.dmgUnits - b.stats.dmgStructs - b.stats.dmgUnits || a.id - b.id);
+  for (const p of list) {
+    if (!s.players.some((q) => q.alive && q.team !== p.team)) return;
+    const { base } = p;
+    const dmg = Math.min(base.hp, base.maxHp * share);
+    base.hp -= dmg;
+    base.wall.hp = Math.max(0, base.wall.hp - base.wall.maxHp * share);
+    if (base.wall.hp <= 0) base.wall = { level: 0, hp: 0, maxHp: 0 };
+    c.ev.push({
+      k: 'hit', x: base.gate, y: 65, z: 90, src: -1, dst: p.id, dstKind: 3, dmg, type: 'blunt', fx: 'stomp', crit: false, lethal: base.hp <= 0,
+      dir: dirOf(p.team === 0 ? 1 : 0), eff: 0, by: 'crumble',
+    });
+    if (base.hp <= 0) baseDown(c, p, -1);
   }
 }
 
@@ -93,13 +126,13 @@ function tickTrap(c: Ctx, p: PlayerState): void {
     if (u.team !== p.team && touchable(u)) prey.push(u);
   });
   if (prey.length < 2 && !prey.some((u) => defOf(u).tags.includes('large'))) return;
-  tr.cd = Math.round((16 - 2 * tr.level) * TICK_RATE * p.mods.trapCd);
+  tr.cd = Math.round((15 - 3 * tr.level) * TICK_RATE * p.mods.trapCd);
   c.ev.push({ k: 'trap', player: p.id, x, y: 65 });
   const a = AGES[p.age]!;
   for (const u of prey) {
     strikeUnit(c, u, {
-      owner: p.id, team: p.team, src: null, dmg: (26 + 16 * tr.level) * a.dmgMul * p.mods.trapDmg, type: p.age >= 3 ? 'explosive' : 'pierce', pen: a.armor,
-      crit: 0, critMult: 1, how: 'area', fx: p.age >= 3 ? 'grenade' : 'spear', dir: dirOf(p.team), knock: 120, structMul: 1, hunter: 1,
+      owner: p.id, team: p.team, src: null, dmg: (30 + 25 * tr.level) * a.dmgMul * p.mods.trapDmg, type: p.age >= 3 ? 'explosive' : 'pierce', pen: a.armor,
+      crit: 0, critMult: 1, how: 'area', fx: p.age >= 3 ? 'grenade' : 'spear', dir: dirOf(p.team), knock: 120, structMul: 1, hunter: 1, by: 'trap',
     });
     if (touchable(u)) addEffect(c, u, 'stun', 0.5 + 0.15 * tr.level, 1, p.id);
   }

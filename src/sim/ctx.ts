@@ -1,4 +1,5 @@
 import type { AgeDef, PlayerState, SimEvent, SimState, SkillSpec, Team, Unit, UnitDef } from './types';
+import { HEAL_BODY } from './constants';
 import { AGES } from './data/ages';
 import { UNITS, getUnit } from './data/index';
 import { RACES } from './data/races';
@@ -101,6 +102,9 @@ export function ageOf(c: Ctx, u: Unit): AgeDef {
   const def = defOf(u);
   return AGES[def.role === 'champion' || def.role === 'summon' ? ownerOf(c, u).age : def.age]!;
 }
+
+/** PV rendus par un soin de `share` (fraction des PV max), plafonnés pour les géants. */
+export const healing = (c: Ctx, u: Unit, share: number): number => share * Math.min(u.maxHp, HEAL_BODY * ageOf(c, u).hpMul);
 
 /** Peut-on viser / blesser cette unité maintenant ? */
 export function touchable(u: Unit): boolean {

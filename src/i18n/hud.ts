@@ -42,7 +42,7 @@ export const HUD = {
   'hud.no.xp': { fr: 'Il manque {n} XP : va te battre', en: '{n} XP short: go fight' },
   'hud.no.pop': { fr: 'Population au maximum', en: 'Population is full' },
   'hud.no.queue': { fr: 'File pleine : {n} troupes au plus', en: 'Queue full: {n} troops at most' },
-  'hud.no.mutator': { fr: 'Interdit par un défi', en: 'Forbidden by a challenge' },
+  'hud.no.mutator': { fr: 'Interdit par les règles du jour', en: 'Against today\'s rules' },
   'hud.no.dead': { fr: 'Ta base est tombée', en: 'Your base has fallen' },
   'hud.no.championBack': { fr: 'Le champion revient dans {t}', en: 'The champion is back in {t}' },
   'hud.no.championQueued': { fr: 'Le champion se prépare déjà', en: 'The champion is already on the way' },
@@ -72,7 +72,7 @@ export const HUD = {
   'hud.deny.busy': { fr: 'Déjà en cours', en: 'Already underway' },
   'hud.deny.locked': { fr: 'Pas encore débloqué', en: 'Not unlocked yet' },
   'hud.deny.dead': { fr: 'Ta base est tombée', en: 'Your base has fallen' },
-  'hud.deny.mutator': { fr: 'Interdit par un défi', en: 'Forbidden by a challenge' },
+  'hud.deny.mutator': { fr: 'Interdit par les règles du jour', en: 'Against today\'s rules' },
   'hud.deny.invalid': { fr: 'Impossible pour l\'instant', en: 'Not possible right now' },
 
   /* ── Haut de l'écran ── */

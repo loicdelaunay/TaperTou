@@ -1,7 +1,10 @@
 import type { PlayerState, Unit, UnitDef, WeaponDef } from './types';
-import { AGGRO, DAMAGE_TABLE, LANE_DEPTH, MELEE_SWITCH, TICK_RATE } from './constants';
 import {
-  type Ctx, byTurn, defOf, eachNear, frontBase, gap, lowerBound, ownerOf, reindex, skillOf, skillsOf, sortLane, span, touchable,
+  AGGRO, DAMAGE_TABLE, LANE_DEPTH, MELEE_SWITCH, MUSTER_AT, MUSTER_SIZE, MUSTER_TIME, PACK_GAP, PACK_REACH, PACK_SLOW, RAID, SIEGE_ODDS,
+  SIEGE_SIGHT, SPLASH_SHARE, TICK_RATE,
+} from './constants';
+import {
+  type Ctx, ageOf, byTurn, defOf, eachNear, frontBase, gap, healing, lowerBound, ownerOf, reindex, skillOf, skillsOf, sortLane, span, touchable,
 } from './ctx';
 import { addEffect, effectP, hasEffect } from './effects';
 import { type Blow, rawDamage, splashUnits, strikeStruct, strikeUnit } from './fight';
@@ -35,6 +38,12 @@ export function blowOf(c: Ctx, u: Unit, w: WeaponDef, how: Blow['how'], dmgMul =
   };
 }
 
+/** Coup porté avec le corps (charge, bond, piétinement, onde de choc) : un canon n'écrase personne avec ses obus. */
+export function bodyBlow(c: Ctx, u: Unit, def: UnitDef, mul: number): Blow {
+  const b = blowOf(c, u, def.weapon, 'area', mul);
+  return def.weapon.kind === 'melee' ? b : { ...b, type: 'blunt', fx: 'stomp', structMul: 1 };
+}
+
 const hasteOf = (u: Unit): number =>
   u.stats.haste * (1 + effectP(u, 'haste')) * (1 - 0.5 * effectP(u, 'slow')) * (1 + (skillOf(u, 'rage')?.haste ?? 0) * rageOf(u));
 
@@ -56,7 +65,8 @@ function retarget(c: Ctx, u: Unit, def: UnitDef, foe: PlayerState | null): void 
       return;
     }
   }
-  const reach = Math.max(AGGRO, range + 40);
+  const raider = def.role === 'fast';
+  const reach = Math.max(raider ? RAID : AGGRO, range + 40);
   let best: Unit | null = null;
   let bestScore = 1e9;
   let bestGap = 1e9;
@@ -69,7 +79,9 @@ function retarget(c: Ctx, u: Unit, def: UnitDef, foe: PlayerState | null): void 
     if (g > reach || sheltered(t, td)) continue;
     const eff = DAMAGE_TABLE[w.type][td.armorType];
     // Le plus proche d'abord, avec une préférence pour les cibles sensibles à notre type de dégâts.
-    const score = Math.max(0, g) * (eff >= 1.12 ? 0.8 : eff <= 0.76 ? 1.25 : 1) + (t.id === u.tid && u.tk === 1 ? -25 : 0);
+    let score = Math.max(0, g) * (eff >= 1.12 ? 0.8 : eff <= 0.76 ? 1.25 : 1) + (t.id === u.tid && u.tk === 1 ? -25 : 0);
+    // Les rapides vont chercher les tireurs et les soutiens derrière la mêlée.
+    if (raider) score = td.role === 'ranged' || td.role === 'special' ? score * 0.5 : score + 70;
     if (score < bestScore || (score === bestScore && t.id < best!.id)) {
       bestScore = score;
       bestGap = g;
@@ -120,16 +132,75 @@ function targetGap(c: Ctx, u: Unit, def: UnitDef): Aim | null {
   return null;
 }
 
+/* ───────────────────────── Marche en groupe ───────────────────────── */
+
+/** Place qu'une troupe tient dans une bataille : sa population, au prorata de sa vie. Un renfort de passage compte pour une demi-troupe. */
+const weightOf = (u: Unit, def: UnitDef): number => ((def.pop || 0.5) * (u.hp + u.shield)) / u.maxHp;
+
+/** Rassemblement d'une équipe : `go` = tout le monde part ce tick ; `inside` = l'ennemi est trop fort dehors, on reste à l'abri. */
+interface Muster {
+  go: boolean;
+  inside: boolean;
+}
+
+/** Fait le point une fois par tick, avant que quiconque ait bougé : l'ordre de passage n'y change rien. */
+function musterOf(c: Ctx, home: PlayerState | null): Muster {
+  if (!home) return { go: true, inside: false };
+  const dir = dirOf(home.team);
+  const { gate } = home.base;
+  let band = 0;
+  let us = 0;
+  let them = 0;
+  let oldest = 0;
+  c.sorted.forEach((u, i) => {
+    if (u.hp <= 0) return;
+    const out = (c.xs[i]! - gate) * dir;
+    if (u.team !== home.team) {
+      if (out < SIEGE_SIGHT) them += weightOf(u, c.defs[i]!);
+      return;
+    }
+    if (out > -400 && out < SIEGE_SIGHT) us += weightOf(u, c.defs[i]!);
+    if (!u.muster || u.act !== 'idle') return;
+    band += weightOf(u, c.defs[i]!);
+    oldest = Math.max(oldest, u.actT);
+  });
+  const besieged = them > 0;
+  const mates = c.s.players.filter((p) => p.team === home.team && p.alive).length;
+  const strong = besieged ? us * SIEGE_ODDS >= them : band >= MUSTER_SIZE * mates + home.age;
+  return { go: strong || oldest >= MUSTER_TIME * TICK_RATE, inside: besieged };
+}
+
+/** Place d'une troupe au rassemblement : devant la porte ou, assiégée, derrière le mur (derrière la porte s'il n'y en a pas). */
+function musterPoint(u: Unit, home: PlayerState, inside: boolean, dir: 1 | -1): number {
+  const rank = ((u.id * 37) % 5) * (inside ? 11 : 32);
+  const depth = !inside ? MUSTER_AT + rank : home.base.wall.hp > 0 ? 6 + rank : -24 - rank;
+  return home.base.gate + dir * depth;
+}
+
+/** Allure d'une troupe en marche, en fraction de sa vitesse : la tête ralentit pour que le groupe se resserre. */
+function pace(c: Ctx, u: Unit, dir: 1 | -1): number {
+  for (let i = dir > 0 ? lowerBound(c, u.x + 1e-6) - 1 : lowerBound(c, u.x); i >= 0 && i < c.sorted.length; i -= dir) {
+    const v = c.sorted[i]!;
+    if (v.team !== u.team || v.id === u.id || v.hp <= 0) continue;
+    const gap = (u.x - v.x) * dir;
+    if (gap > PACK_REACH) break;
+    return 1 - PACK_SLOW * Math.min(1, Math.max(0, (gap - PACK_GAP) / (2 * PACK_GAP)));
+  }
+  return 1;
+}
+
 /* ───────────────────────── Un tick d'unité ───────────────────────── */
 
 export function tickUnits(c: Ctx): void {
   const s = c.s;
   const front: [PlayerState | null, PlayerState | null] = [frontBase(s, 0), frontBase(s, 1)];
   if (s.tick % 5 === 0) tickAuras(c);
+  const musters: [Muster, Muster] = [musterOf(c, front[0]), musterOf(c, front[1])];
   for (const u of byTurn(c, s.units)) {
     if (u.hp <= 0) continue;
+    if (musters[u.team].go) delete u.muster;
     tickEffects(c, u);
-    if (u.hp > 0) tickOne(c, u, front[u.team === 0 ? 1 : 0], front[u.team]);
+    if (u.hp > 0) tickOne(c, u, front[u.team === 0 ? 1 : 0], front[u.team], musters[u.team]);
   }
   s.units = s.units.filter((u) => u.hp > 0);
   reindex(c);
@@ -191,15 +262,15 @@ function tickAuras(c: Ctx): void {
         eachNear(c, u.x, u.y, 105, (v) => {
           if (v.team === u.team && v.id !== u.id && defOf(v).race === def.race) n++;
         });
-        const bonus = Math.min(k.max, n) * k.armor * (hasFlag(p, 'tightFormation') ? 1.5 : 1);
-        if (bonus > 0) addEffect(c, u, 'guard', LAST, bonus * Math.max(6, u.stats.armor), u.owner);
+        const bonus = Math.min(k.max, n) * k.armor * (hasFlag(p, 'tightFormation') ? 2 : 1);
+        if (bonus > 0) addEffect(c, u, 'guard', LAST, bonus * ageOf(c, u).armor, u.owner);
       } else if (k.id === 'aura') {
         eachNear(c, u.x, u.y, k.radius, (v) => {
           if (v.team !== u.team) return;
           if (k.dmg) addEffect(c, v, 'might', LAST, k.dmg, u.owner);
           if (k.haste) addEffect(c, v, 'haste', LAST, k.haste, u.owner);
           if (k.armor) addEffect(c, v, 'guard', LAST, k.armor * Math.max(8, v.stats.armor), u.owner);
-          if (k.regen) addEffect(c, v, 'regen', LAST, k.regen * v.maxHp, u.owner);
+          if (k.regen) addEffect(c, v, 'regen', LAST, healing(c, v, k.regen), u.owner);
         });
       } else if (k.id === 'dread') {
         eachNear(c, u.x, u.y, k.radius, (v) => {
@@ -239,7 +310,7 @@ function drift(u: Unit): void {
   }
 }
 
-function tickOne(c: Ctx, u: Unit, foe: PlayerState | null, home: PlayerState | null): void {
+function tickOne(c: Ctx, u: Unit, foe: PlayerState | null, home: PlayerState | null, muster: Muster): void {
   const def = defOf(u);
   const dir = dirOf(u.team);
   u.actT++;
@@ -334,6 +405,12 @@ function tickOne(c: Ctx, u: Unit, foe: PlayerState | null, home: PlayerState | n
       return;
     }
     const sp = moveSpeed(u, home, dir);
+    // À l'abri, on tire sur ce qu'on atteint, mais on ne sort pas en sous-nombre.
+    if (u.muster && muster.inside && home) {
+      goTo(u, musterPoint(u, home, true, dir), sp, dir, 14);
+      return;
+    }
+    delete u.muster;
     if (tg.g < min) {
       // Trop près pour une arme à distance minimale : on recule un peu
       u.x -= u.face * sp * 0.7;
@@ -360,8 +437,12 @@ function tickOne(c: Ctx, u: Unit, foe: PlayerState | null, home: PlayerState | n
     goTo(u, u.order ? u.order.to : holdPoint(c, u, def, line!, dir), sp, dir);
     return;
   }
+  if (u.muster && home) {
+    goTo(u, musterPoint(u, home, muster.inside, dir), sp, dir, 14);
+    return;
+  }
   u.face = dir;
-  u.x += dir * sp;
+  u.x += dir * sp * pace(c, u, dir);
   keepRow(u, sp);
   if (u.act !== 'walk') setAct(u, 'walk', 0);
   trample(c, u, def);
@@ -382,9 +463,9 @@ function keepRow(u: Unit, sp: number): void {
 }
 
 /** Marche vers x, puis attend face à l'ennemi. Une fois en place, on ne bouge que si on a été bousculé. */
-function goTo(u: Unit, x: number, sp: number, dir: 1 | -1): void {
+function goTo(u: Unit, x: number, sp: number, dir: 1 | -1, slack = 0): void {
   const dx = x - u.x;
-  if (Math.abs(dx) <= (u.act === 'idle' ? 70 : sp)) {
+  if (Math.abs(dx) <= (u.act === 'idle' ? 70 : sp + slack)) {
     u.face = dir;
     if (u.act !== 'idle') setAct(u, 'idle', 0);
     return;
@@ -442,7 +523,7 @@ function rolling(c: Ctx, u: Unit, tg: Aim): boolean {
 function trample(c: Ctx, u: Unit, def: UnitDef): void {
   const k = skillOf(u, 'trample');
   if (!k || u.z > 0 || (c.s.tick + u.id) % 8 !== 0) return;
-  const b = { ...blowOf(c, u, def.weapon, 'area', k.dmg), knock: k.knock, crit: 0 };
+  const b = { ...bodyBlow(c, u, def, k.dmg), knock: k.knock, crit: 0 };
   eachNear(c, u.x, u.y, def.radius + 6, (v) => {
     if (v.team !== u.team) strikeUnit(c, v, b);
   });
@@ -507,7 +588,7 @@ export function nearestFoe(c: Ctx, u: Unit, reach: number, min = -1e9): Unit | n
 function swing(c: Ctx, u: Unit, def: UnitDef, w: WeaponDef, mul: number): void {
   const b = blowOf(c, u, w, 'melee', mul);
   // Les voisins prennent l'éclaboussure, pas le choc : bousculée en entier, une ligne passerait son temps à revenir au contact.
-  const side = { ...b, dmg: b.dmg * 0.6, knock: b.knock * 0.5 };
+  const side = { ...b, dmg: b.dmg * SPLASH_SHARE, knock: b.knock * 0.5 };
   if (u.tk === 1) {
     const t = c.byId.get(u.tid)!;
     strikeUnit(c, t, b);
@@ -547,7 +628,7 @@ function beam(c: Ctx, u: Unit, def: UnitDef, w: WeaponDef, mul: number): void {
     return;
   }
   strikeUnit(c, t, b);
-  if (w.splash) splashUnits(c, t.x, t.y, w.splash, { ...b, dmg: b.dmg * 0.6 }, t.id);
+  if (w.splash) splashUnits(c, t.x, t.y, w.splash, { ...b, dmg: b.dmg * SPLASH_SHARE }, t.id);
   for (const v of line) strikeUnit(c, v, b);
 }
 
@@ -572,7 +653,10 @@ function behind(c: Ctx, u: Unit, t: Unit, reach: number): Unit[] {
 function separate(c: Ctx): void {
   const way = dirOf(c.first);
   const list = way > 0 ? c.sorted : c.sorted.toReversed();
-  const radius = (way > 0 ? c.defs : c.defs.toReversed()).map((d) => d.radius);
+  const defs = way > 0 ? c.defs : c.defs.toReversed();
+  const radius = defs.map((d) => d.radius);
+  // Un rapide en marche se faufile entre les ennemis.
+  const slips = defs.map((d, i) => d.role === 'fast' && list[i]!.act === 'walk');
   const widest = Math.max(0, ...radius);
   for (let i = 0; i < list.length; i++) {
     const a = list[i]!;
@@ -588,7 +672,7 @@ function separate(c: Ctx): void {
       const d2 = dx * dx + dy * dy;
       if (d2 >= min * min) continue;
       const d = Math.sqrt(d2);
-      const push = Math.min(2.4, (min - d) * 0.3);
+      const push = Math.min(2.4, (min - d) * 0.3) * (a.team !== b.team && (slips[i]! || slips[j]!) ? 0.3 : 1);
       // Direction stable même quand deux unités sont superposées
       const ux = d > 0.01 ? dx / d : 0.4 * way;
       const uy = d > 0.01 ? dy / d : 0.9;

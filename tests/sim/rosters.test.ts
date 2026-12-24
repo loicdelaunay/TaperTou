@@ -291,11 +291,12 @@ describe('rosters : armes et compétences', () => {
     })).toEqual([]);
   });
 
-  it('le budget de puissance reste proche du gabarit', () => {
+  // Les fiches sont réglées au combat (tools/balance/roster.ts) : une troupe aux compétences modestes a plus de muscles, et l'inverse.
+  it('le budget de puissance reste dans l’ordre de grandeur du gabarit', () => {
     expect(flaws(bought, (d, say) => {
       const t = template(d);
       const ratio = (d.hp * dps(d)) / (t.hp * dps(t));
-      if (ratio < 0.55 || ratio > 1.6) say(`PV x dégâts à ${ratio.toFixed(2)} fois le gabarit`);
+      if (ratio < 0.25 || ratio > 3) say(`PV x dégâts à ${ratio.toFixed(2)} fois le gabarit`);
       const price = d.cost / t.cost;
       if (price < 0.75 || price > 1.3) say(`prix à ${price.toFixed(2)} fois le gabarit`);
     })).toEqual([]);

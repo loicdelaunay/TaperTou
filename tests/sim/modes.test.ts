@@ -97,7 +97,9 @@ describe('survie', () => {
     const cfg = config('survival');
     const waves = Array.from({ length: 40 }, (_, i) => buildWave(cfg, i + 1, 1));
     const force = waves.map((w) => (1 + w.fury) ** 2 * w.units.reduce((n, u) => n + u.count * getUnit(u.def).hp * (1 + 0.1 * (u.level - 1)), 0));
-    for (let i = 0; i + 10 < waves.length; i++) expect(force[i + 10]!, `vague ${i + 11}`).toBeGreaterThan(force[i]!);
+    // Par groupes de cinq, boss compris : d'une vague à l'autre, le thème fait varier la force.
+    const block = (i: number): number => force.slice(i, i + 5).reduce((a, b) => a + b, 0);
+    for (let i = 5; i < waves.length; i += 5) expect(block(i), `vagues ${i + 1} à ${i + 5}`).toBeGreaterThan(block(i - 5) * 1.2);
     for (const w of waves) {
       expect(w.boss !== null, `boss ${w.n}`).toBe(w.n % BOSS_EVERY === 0);
       expect(w.units.reduce((n, u) => n + u.count, 0)).toBeGreaterThan(0);
@@ -178,7 +180,11 @@ describe('survie', () => {
 
   it('quand la base de devant tombe, la horde passe à la suivante, puis la partie s’arrête sans vainqueur', () => {
     const s = createMatch(config('survival', {}, 2));
-    for (const p of s.players) if (p.team === 0) p.base.hp = 300;
+    for (const p of s.players) {
+      if (p.team !== 0) continue;
+      p.base.hp = 300;
+      p.base.rallies = 2; // plus de sursaut pour la sauver
+    }
     const line = s.players[2]!.base.portal!.line;
     const { ev } = run(s, false, 12, () => !s.players[0]!.alive);
     run(s, false, 0.05);
@@ -254,7 +260,7 @@ describe('fiches de mission', () => {
       else if (['hp', 'ko', 'left', 'down', 'trip'].includes(name!)) expect(keys, what).toContain(key);
       else if (name === 'held') expect(m.outposts?.[Number(key)], what).toBeDefined();
       else if (name === 'base') expect(m.foes[Number(key)], what).toBeDefined();
-      else if (name === 'var') expect(m.meters?.some((g) => g.name === key), what).toBe(true);
+      else if (name === 'var') expect(m.meters?.some((g) => g.name === key) || m.triggers.some((t) => t.do.some((a) => a.a === 'add' && a.what === key)), what).toBe(true);
     }
     for (const o of m.objectives) if (o.after) expect(ids, o.id).toContain(o.after);
     for (const t of m.triggers) {
@@ -262,6 +268,7 @@ describe('fiches de mission', () => {
         if (a.a === 'spawn') for (const id of Object.keys(a.units)) expect(UNITS[id], id).toBeDefined();
         if ('key' in a && a.key) expect(keys, `${t.id} ${a.a}`).toContain(a.key);
         if (a.a !== 'say') continue;
+        if (a.until) expect(ids, t.id).toContain(a.until);
         expect(a.lines.length, t.id).toBeLessThanOrEqual(3);
         for (const l of a.lines) {
           expect(UNITS[l.who], l.who).toBeDefined();
@@ -368,6 +375,44 @@ describe('campagne', () => {
     expect(s.players[3]!.age).toBe(5);
     expect(last.maxHp).toBeGreaterThan(before);
     expect(last.hp / last.maxHp).toBeCloseTo(0.9, 2);
+  });
+
+  it('une consigne ne se dit plus une fois l’étape franchie', () => {
+    const s = mission('humans_1');
+    const said: string[] = [];
+    const tick = (): void => {
+      for (const e of step(s)) if (e.k === 'dialog') said.push(e.text.fr);
+    };
+    // Un joueur pressé améliore sa mine pendant que Jeanne parle encore de l'achat des troupes.
+    s.players[0]!.gold = 5000;
+    step(s, (['melee', 'melee', 'melee'] as const).map((role) => ({ player: 0, cmd: { k: 'train', role } })));
+    while (!s.campaign!.fired.includes('mine')) tick();
+    step(s, [{ player: 0, cmd: { k: 'upgradeMine' } }]);
+    while (s.tick < 20 * 40) tick();
+    expect(s.campaign!.objectives.find((o) => o.id === 'mine')?.status).toBe('done');
+    expect(said.some((t) => t.includes('Améliore la mine'))).toBe(false);
+    expect(said.some((t) => t.includes('Pose une tourelle'))).toBe(true);
+  });
+
+  it('un bonus compté depuis un événement affiche son compte à rebours', () => {
+    const s = mission('humans_3');
+    const quick = (): number | null => missionObjectives(s).find((o) => o.id === 'quick')?.secondsLeft ?? null;
+    s.players[0]!.base.hp = s.players[0]!.base.maxHp = 1e9;
+    while (!s.campaign!.fired.includes('boss')) step(s);
+    expect(quick()).toBeCloseTo(60, 0);
+    for (let i = 0; i < 200; i++) step(s);
+    expect(quick()).toBeCloseTo(50, 0);
+    expect(missionObjectives(mission('humans_2')).find((o) => o.id === 'village')?.secondsLeft).toBe(720);
+  });
+
+  it('les dépôts se comptent dans l’ordre où on les prend, et la mine gelée ne se vend pas', () => {
+    const s = mission('machines_1');
+    s.units = [];
+    s.outposts[2]!.owner = 0;
+    for (let i = 0; i < 10; i++) step(s);
+    expect(s.campaign!.fired).toContain('depot1');
+    expect(s.campaign!.fired).not.toContain('depot3');
+    expect(check(s, s.players[0]!, { k: 'upgradeMine' })).toBe('mutator');
   });
 
   it('les répliques se suivent une par une, sans se couper', () => {

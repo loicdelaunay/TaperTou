@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
-  AGES, OUTPOST_RADIUS, PACE, TRAP_OFFSET, TURRETS, WALL_OFFSET, socketPos, wallHpAt,
+  AGES, CRUMBLE_TIME, OUTPOST_RADIUS, PACE, TRAP_OFFSET, TURRETS, WALL_OFFSET, WALL_TIME, WEAR_END, WEAR_START, check, socketPos, wallHpAt,
   type AgeId, type PlayerState, type SimEvent, type SimState, type TurretType, type Unit,
 } from '../../src/sim/index';
 import { addEffect } from '../../src/sim/effects';
-import { strikeStruct, suddenDeathMul } from '../../src/sim/fight';
+import { strikeStruct, wearOf } from '../../src/sim/fight';
 import { finish } from '../../src/sim/step';
 import { BOW, arena, blow, ctx, def, dummy, learn, mean, mid, order, pick, place, run, until, waitFor } from './core-harness';
 
@@ -87,6 +87,7 @@ describe('mur, piège, base', () => {
     const p = s.players[1]!;
     p.gold = 1000;
     order(s, 1, { k: 'upgradeWall' });
+    run(s, WALL_TIME * 20);
     expect(p.base.wall).toEqual({ level: 1, hp: wallHpAt(p, 1), maxHp: wallHpAt(p, 1) });
     const u = place(s, 0, def({ hp: 1e6, weapon: { dmg: 100, type: 'explosive' } }), p.base.gate - 200);
     const ev = until(s, () => p.base.wall.hp <= 0, 900);
@@ -103,18 +104,61 @@ describe('mur, piège, base', () => {
     expect(p.base.hp).toBeLessThan(p.base.maxHp);
   });
 
-  it('un mur relevé sous le nez des assaillants les fait changer de cible', () => {
+  it('le mur monte en quelques secondes, et le chantier s’arrête tant que l’ennemi est au pied', () => {
     const s = arena();
     const p = s.players[1]!;
-    const u = place(s, 0, def({ hp: 1e6 }), p.base.gate - 30);
-    until(s, () => u.tk === 3 && p.base.hp < p.base.maxHp);
-    p.gold = 1000;
+    p.gold = 1e4;
+    const foe = place(s, 0, dummy({ hp: 1e6 }), p.base.gate - 120);
+    expect(check(s, p, { k: 'upgradeWall' })).toBe('busy');
+    foe.x = mid(s);
+    run(s, 1);
     order(s, 1, { k: 'upgradeWall' });
-    const { hp } = p.base;
-    run(s, 80);
-    expect(u.tk).toBe(2);
-    expect(p.base.wall.hp).toBeLessThan(p.base.wall.maxHp);
-    expect(hp - p.base.hp).toBeLessThan(20);
+    const { wall } = p.base;
+    expect(wall.hp / wall.maxHp).toBeLessThan(0.2); // rien d'instantané…
+    expect(wall.hp).toBeGreaterThan(0); // … mais les premières pierres arrêtent déjà le passage
+    run(s, WALL_TIME * 10);
+    expect(wall.hp / wall.maxHp).toBeGreaterThan(0.4);
+    expect(wall.hp / wall.maxHp).toBeLessThan(0.7);
+    foe.x = p.base.gate - 120;
+    run(s, 1);
+    const { hp } = wall;
+    run(s, 60);
+    expect(wall.hp).toBe(hp);
+    foe.x = mid(s);
+    run(s, WALL_TIME * 20);
+    expect(wall).toEqual({ level: 1, hp: wall.maxHp, maxHp: wall.maxHp });
+    // Réparer suit la même règle.
+    wall.hp *= 0.5;
+    order(s, 1, { k: 'upgradeWall' });
+    expect(wall.hp / wall.maxHp).toBeLessThan(0.6);
+  });
+
+  it('sursaut : à 60 % puis à 30 % de ses PV, la base repousse les assaillants et recharge les pouvoirs, une fois chacun', () => {
+    const s = arena();
+    const p = s.players[1]!;
+    const near = place(s, 0, dummy({ hp: 1e5 }), p.base.gate - 60);
+    const far = place(s, 0, dummy({ hp: 1e5 }), p.base.gate - 900);
+    const hurt = (share: number): void => {
+      p.powers = [400, 400, 400];
+      p.base.hp = p.base.maxHp * share + 1;
+      strikeStruct(ctx(s), p, 3, blow(null, { dmg: 40 }));
+    };
+    hurt(0.7);
+    expect([p.powers[0], lost(near)]).toEqual([400, 0]);
+    const { gold } = p;
+    hurt(0.6);
+    expect(p.powers).toEqual([0, 0, 0]);
+    expect(p.gold).toBeGreaterThan(gold);
+    expect(lost(near)).toBeGreaterThan(20);
+    expect(near.act).toBe('stun');
+    expect(near.vx).toBeLessThan(0); // projeté loin de la porte
+    expect(lost(far)).toBe(0);
+    hurt(0.6);
+    expect(p.powers[0]).toBe(400); // une fois par seuil, même si la base s'est réparée
+    hurt(0.3);
+    expect(p.powers[0]).toBe(0);
+    hurt(0.1);
+    expect(p.powers[0]).toBe(400);
   });
 
   it('le piège attend un groupe ou un gros, frappe tout le monde, étourdit, puis se réarme', () => {
@@ -133,7 +177,7 @@ describe('mur, piège, base', () => {
     expect(first.act).toBe('stun');
     expect(first.vx).toBeGreaterThan(0);
     first.x = second.x = x;
-    expect(pick(run(s, 260), 'trap')).toHaveLength(0);
+    expect(pick(run(s, 225), 'trap')).toHaveLength(0);
     expect(pick(run(s, 40), 'trap')).toHaveLength(1);
     const alone = arena();
     alone.players[0]!.base.trap.level = 1;
@@ -153,7 +197,7 @@ describe('mur, piège, base', () => {
     s.suddenDeath = s.tick;
     const { hp } = p.base;
     run(s, 100);
-    expect(p.base.hp).toBe(hp);
+    expect(p.base.hp).toBeLessThan(hp);
   });
 });
 
@@ -286,12 +330,59 @@ describe('fin de partie', () => {
     expect(pick(run(s, 1), 'suddenDeath')).toHaveLength(1);
     expect(s.suddenDeath).toBe(s.tick);
     expect(pick(run(s, 30), 'suddenDeath')).toHaveLength(0);
-    expect(suddenDeathMul(0)).toBe(1.5);
-    expect(suddenDeathMul(60 * 20)).toBe(3.5);
+  });
+
+  it('les structures s’usent avec le temps, en escarmouche seulement', () => {
+    const s = arena();
+    const end = PACE.normal.suddenDeath * 20;
+    const wear = (tick: number): number => {
+      s.tick = tick;
+      return wearOf(s);
+    };
+    expect(wear(0)).toBe(WEAR_START);
+    expect(wear(end / 2)).toBeCloseTo(WEAR_START + (WEAR_END - WEAR_START) / 4, 6);
+    expect(wear(end)).toBeCloseTo(WEAR_END, 6);
     const hit = (): number => mean(Array.from({ length: 200 }, () => strikeStruct(ctx(s), s.players[1]!, 3, blow(null, { dmg: 1 }))));
-    const early = hit();
-    s.tick += 60 * 20;
-    expect(hit() / early).toBeGreaterThan(1.9);
+    const last = hit();
+    s.tick = 0;
+    expect(last / hit()).toBeGreaterThan(8);
+    s.suddenDeath = end;
+    expect(wear(end + 60 * 20)).toBeCloseTo(WEAR_END + 2, 6);
+    s.config.mode = 'survival';
+    expect(wear(end)).toBe(1);
+  });
+});
+
+describe('mort subite', () => {
+  const late = (over: (s: SimState) => void = () => {}): SimState => {
+    const s = arena();
+    over(s);
+    s.tick = PACE.normal.suddenDeath * 20 - 1;
+    return s;
+  };
+
+  it('les bases s’effritent toutes seules, de plus en plus vite : la partie finit toujours en moins de quatre minutes', () => {
+    const s = late();
+    run(s, 1);
+    const left = (): number => s.players[0]!.base.hp / s.players[0]!.base.maxHp;
+    run(s, 60 * 20);
+    const minute = left();
+    expect(minute).toBeGreaterThan(0.88);
+    run(s, 60 * 20);
+    expect(minute - left()).toBeGreaterThan(2.5 * (1 - minute));
+    until(s, () => s.winner !== null, 2 * 60 * 20);
+    expect((s.tick - s.suddenDeath) / 20).toBeLessThanOrEqual(CRUMBLE_TIME + 1);
+  });
+
+  it('jamais d’égalité : la base la plus abîmée part la première, sinon celui qui a le moins frappé', () => {
+    const hurt = late((s) => { s.players[0]!.base.hp *= 0.98; });
+    until(hurt, () => hurt.winner !== null, 5 * 60 * 20);
+    expect(hurt.winner).toBe(1);
+    const idle = late((s) => { s.players[0]!.stats.dmgUnits = 5; });
+    const ev = until(idle, () => idle.winner !== null, 5 * 60 * 20);
+    expect(idle.winner).toBe(0);
+    expect(pick(ev, 'baseDown')).toMatchObject([{ player: 1, by: -1 }]);
+    expect(pick(ev, 'hit').some((e) => e.by === 'crumble' && e.dstKind === 3)).toBe(true);
   });
 });
 

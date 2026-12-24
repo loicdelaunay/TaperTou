@@ -3,7 +3,7 @@ import { TICK_RATE } from '../constants';
 import type { Ctx } from '../ctx';
 import { SHOP_ROLES } from '../data/index';
 import { randInt, randRange } from '../rng';
-import { goalGold, leadArmy, nextGoal, outlook, PETS, type Stance } from './army';
+import { callStar, goalGold, leadArmy, nextGoal, nextStar, type Option, outlook, PETS, type Stance } from './army';
 import { type AgePlan, agePlan, bestDefense, bestGrowth, HABIT, needsOf, type Offer } from './build';
 import { buy, forgets, type Goals, makeMind, type Mind, purse, settle, spare, timeLeft } from './mind';
 import { usePowers } from './powers';
@@ -65,7 +65,8 @@ function manage(m: Mind): void {
   const growth = over ? null : bestGrowth(m, needs);
   const shelter = over ? null : bestDefense(m, needs);
   const age = agePlan(m);
-  settle(m, goals(m, stance, growth, shelter, age));
+  const star = stance === 'last' ? null : nextStar(m);
+  settle(m, goals(m, stance, growth, shelter, age, star));
   m.ai.save = Math.round(Math.max(0, purse(m, 'age')));
 
   // Changer d'âge répare la base et rend chaque troupe plus forte : même assiégé, ça passe avant le reste.
@@ -80,6 +81,7 @@ function manage(m: Mind): void {
   if (shelter && (rich || (pressed ? shelter.roi > 1.1 : purse(m, 'def') >= shelter.cost * RIPE)) && !forgets(m)) {
     if (buy(m, shelter.cmd, shelter.cost, 'def') && shelter.cmd.k === 'upgradeWall') v.mason = m.s.tick + m.talent.mason * TICK_RATE;
   }
+  if (star) callStar(m, star);
   if (growth && stance !== 'last' && (rich || purse(m, 'grow') >= growth.cost * RIPE) && !forgets(m)) buy(m, growth.cmd, growth.cost, 'grow');
 }
 
@@ -104,7 +106,7 @@ function observe(m: Mind): void {
 /** Part de la croissance selon la posture : on n'ouvre pas une mine quand l'ennemi arrive avec un bélier. */
 const INVEST: Record<Stance, number> = { calm: 0.75, siege: 0.45, last: 0 };
 
-function goals(m: Mind, stance: Stance, growth: Offer | null, shelter: Offer | null, age: AgePlan): Goals {
+function goals(m: Mind, stance: Stance, growth: Offer | null, shelter: Offer | null, age: AgePlan, wanted: Option | null): Goals {
   const { temper: t, sc } = m;
   const army = t.army * m.talent.brawl;
   // Plus un investissement rapporte, plus on y met : une mine qui se rembourse en une minute passe avant tout.
@@ -113,9 +115,11 @@ function goals(m: Mind, stance: Stance, growth: Offer | null, shelter: Offer | n
   // Même la plus insouciante finit par poser une première tourelle.
   const least = sc.front ? army * (m.p.base.sockets.some((q) => q) ? 0.06 : 0.22) : 0;
   const def = shelter ? Math.min(1.6, Math.max(least, (shelter.roi - 0.35) * 0.4)) : 0;
-  const rest = army + grow + def;
+  // Une vedette, c'est pour le plaisir autant que pour le calcul. Assiégée, elle les oublie : des bras tout de suite d'abord.
+  const star = wanted ? army * t.star * (stance === 'calm' ? 1 : 0.3) : 0;
+  const rest = army + star + grow + def;
   return {
-    cap: { army: goalGold(m) * 1.05, grow: growth?.cost ?? 0, def: shelter?.cost ?? 0, age: age.cost },
-    weight: { army, grow, def, age: (t.age * age.part * rest) / Math.max(0.15, 1 - age.part) },
+    cap: { army: goalGold(m) * 1.05, star: wanted?.cost ?? 0, grow: growth?.cost ?? 0, def: shelter?.cost ?? 0, age: age.cost },
+    weight: { army, star, grow, def, age: (t.age * age.part * rest) / Math.max(0.15, 1 - age.part) },
   };
 }

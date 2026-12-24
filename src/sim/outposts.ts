@@ -42,6 +42,7 @@ export function tickOutposts(c: Ctx): void {
       for (const p of s.players) {
         if (p.team !== owner || !p.alive) continue;
         const g = AGES[p.age]!.passive * p.mods.goldPassive * 0.28 * 5 * (hasFlag(p, 'outpostPlus') ? 2 : 1);
+        if (g <= 0) continue;
         p.gold += g;
         p.stats.goldEarned += g;
         c.ev.push({ k: 'gold', player: p.id, amount: Math.round(g), x: o.x, y: 65, why: 'outpost' });
@@ -59,7 +60,7 @@ export function tickOutposts(c: Ctx): void {
         c.ev.push({ k: 'beam', src: -1, player: -1, socket: index, fx: age >= 4 ? 'laser' : age >= 3 ? 'musket' : 'arrow', x: o.x, y: 65, z: 150, tx: t.x, ty: t.y, tz: 40 });
         strikeUnit(c, t, {
           owner: -1, team: owner, src: null, dmg: 11 * a.dmgMul, type: 'pierce', pen: a.armor * 0.5, crit: 0, critMult: 1, how: 'area',
-          fx: age >= 4 ? 'laser' : age >= 3 ? 'musket' : 'arrow', dir: t.x >= o.x ? 1 : -1, knock: 0, structMul: 1, hunter: 1,
+          fx: age >= 4 ? 'laser' : age >= 3 ? 'musket' : 'arrow', dir: t.x >= o.x ? 1 : -1, knock: 0, structMul: 1, hunter: 1, by: 'outpost',
         });
       }
     }

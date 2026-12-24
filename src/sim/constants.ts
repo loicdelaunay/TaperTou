@@ -30,40 +30,66 @@ export const LEVEL_HP = 0.1;
 export const LEVEL_DMG = 0.08;
 export const LEVEL_CRIT = 0.015;
 /** Amélioration payante d'un type de troupe, par niveau (0..5). */
-export const ROLE_LEVEL_BONUS = 0.07;
+export const ROLE_LEVEL_BONUS = 0.08;
 export const ROLE_LEVEL_MAX = 5;
 /** Distance à laquelle un tireur passe au corps à corps. */
 export const MELEE_SWITCH = 34;
 export const AGGRO = 260;
+/** Les rapides repèrent leurs proies de plus loin. */
+export const RAID = 380;
+/**
+ * On marche groupé : une troupe ralentit quand l'allié qui la suit traîne à plus de PACK_GAP, sauf s'il est
+ * si loin (PACK_REACH) qu'il ne fait plus partie du groupe.
+ */
+export const PACK_GAP = 70;
+export const PACK_REACH = 460;
+export const PACK_SLOW = 0.5;
+/**
+ * Les troupes achetées partent en bande. Elles se rassemblent à MUSTER_AT devant la porte et s'en vont dès qu'elles sont
+ * MUSTER_SIZE par joueur debout (+ 1 par âge), au plus tard après MUSTER_TIME secondes. Si l'ennemi est à moins de SIEGE_SIGHT de la porte, elles
+ * restent à l'abri jusqu'à peser 1 / SIEGE_ODDS de sa force, avec le même délai.
+ */
+export const MUSTER_AT = 230;
+export const MUSTER_SIZE = 5;
+export const MUSTER_TIME = 16;
+export const SIEGE_SIGHT = 620;
+export const SIEGE_ODDS = 1.4;
+/** Un soin en pourcentage ne compte que les PV d'un gros lourd (à l'échelle de l'âge) : un géant ne se répare pas comme un genou écorché. */
+export const HEAL_BODY = 640;
+/** Blindage que perd une machine empoisonnée, en fraction de celui de son âge : elle rouille. */
+export const RUST = 0.6;
 export const CORPSE_TICKS = 20 * TICK_RATE;
 export const MAX_CORPSES = 48;
 export const DAMAGE_VARIANCE = 0.1;
 export const MIN_DAMAGE_RATIO = 0.08;
+/** Part des dégâts d'une arme reçue par les voisins de sa cible. */
+export const SPLASH_SHARE = 0.5;
 /** Réduction = blindage effectif / (blindage effectif + ARMOR_K). */
 export const ARMOR_K = 60;
 export const CRIT_ARMOR_IGNORE = 0.5;
-export const RICOCHET_BASE = 0.08;
-export const RICOCHET_SCALE = 0.62;
-export const RICOCHET_MAX = 0.72;
+/** Ricochet : blindage non percé / (blindage non percé + RICOCHET_K), plus les bonus d'écailles. */
+export const RICOCHET_K = 45;
+export const RICOCHET_MAX = 0.65;
 
 /** Table des dégâts : ligne = attaque, colonne = armure. */
 export const DAMAGE_TABLE: Record<DamageType, Record<ArmorType, number>> = {
-  slash: { flesh: 1.3, leather: 1.0, mail: 0.75, plate: 0.55, shield: 0.9, structure: 0.45 },
-  pierce: { flesh: 1.05, leather: 1.15, mail: 1.0, plate: 0.7, shield: 0.75, structure: 0.3 },
+  slash: { flesh: 1.25, leather: 1.0, mail: 0.8, plate: 0.65, shield: 0.9, structure: 0.45 },
+  pierce: { flesh: 1.05, leather: 1.15, mail: 1.0, plate: 0.75, shield: 0.75, structure: 0.3 },
   blunt: { flesh: 0.9, leather: 0.95, mail: 1.15, plate: 1.35, shield: 1.0, structure: 0.85 },
   explosive: { flesh: 1.15, leather: 1.05, mail: 0.95, plate: 0.9, shield: 0.7, structure: 1.6 },
   energy: { flesh: 1.0, leather: 1.0, mail: 1.1, plate: 1.15, shield: 1.5, structure: 0.9 },
 };
 
 /* Économie */
-export const START_GOLD = 220;
-export const MINE_BASE_COST = 100;
-export const MINE_COST_GROWTH = 1.5;
-export const MINE_BASE_INCOME = 2.0;
-export const MINE_INCOME_GROWTH = 1.32;
+export const START_GOLD = 300;
+/** Un niveau de mine se rembourse en 50 s au début, en 110 s à la fin. */
+export const MINE_BASE_COST = 110;
+export const MINE_COST_GROWTH = 1.345;
+export const MINE_BASE_INCOME = 2.2;
+export const MINE_INCOME_GROWTH = 1.25;
 /** Niveaux de mine disponibles par âge. */
 export const MINE_LEVELS_PER_AGE = 2;
-export const BOUNTY = 0.32;
+export const BOUNTY = 0.25;
 export const KILL_XP = 0.5;
 export const DEATH_XP = 0.3;
 /** Part de l'XP de combat versée aux alliés vivants. */
@@ -85,6 +111,29 @@ export const SOCKET_OFFSETS: readonly (readonly [number, number])[] = [
   [-90, 320],
   [205, 92],
 ];
+
+/** Secondes de travaux pour élever ou réparer un mur, et distance des ennemis qui les interrompt. */
+export const WALL_TIME = 6;
+export const WALL_CLEAR = 170;
+
+/** Sursaut : parts de PV où la base se rebiffe, portée et dégâts (âge 0) de l'onde de choc, or trouvé (en fantassins). */
+export const RALLY_AT: readonly number[] = [0.6, 0.3];
+export const RALLY_RADIUS = 420;
+export const RALLY_DMG = 90;
+export const RALLY_GOLD = 8;
+
+/**
+ * Usure : en escarmouche, part des dégâts qu'encaissent les structures au coup d'envoi et à la mort subite. Entre les deux,
+ * elle monte comme le carré du temps : une avance prise trop tôt ne finit pas la partie, une partie qui dure se décide.
+ */
+export const WEAR_START = 0.4;
+export const WEAR_END = 7.5;
+
+/** Coup de pouce : or en plus pour l'équipe dont les bases vont plus mal que celles d'en face (écart de PV, de 0 à 1, × AID). */
+export const AID = 0.8;
+
+/** Mort subite : secondes que tient une base intacte, qui s'effrite toute seule et de plus en plus vite. */
+export const CRUMBLE_TIME = 210;
 
 /* Rythme de partie */
 export const PACE: Record<Pace, { economy: number; xp: number; research: number; suddenDeath: number }> = {

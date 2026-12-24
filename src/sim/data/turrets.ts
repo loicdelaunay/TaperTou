@@ -17,7 +17,7 @@ interface Row {
 
 const T: Record<TurretType, { cost: number; dmg: number; pen: number; desc: LText; weapon: Omit<WeaponDef, 'dmg' | 'pen' | 'type' | 'fx'>; rows: Row[] }> = {
   gunner: {
-    cost: 140, dmg: 13, pen: 0.6,
+    cost: 140, dmg: 20, pen: 0.6,
     desc: { fr: 'Tir rapide contre l\'infanterie.', en: 'Rapid fire against infantry.' },
     weapon: { kind: 'projectile', range: 470, cooldown: 0.75, windup: 0, projSpeed: 820, knock: 14 },
     rows: [
@@ -30,7 +30,7 @@ const T: Record<TurretType, { cost: number; dmg: number; pen: number; desc: LTex
     ],
   },
   mortar: {
-    cost: 190, dmg: 34, pen: 0.8,
+    cost: 190, dmg: 38, pen: 0.8,
     desc: { fr: 'Tir en cloche qui frappe tout un groupe. Aveugle au pied du mur.', en: 'Lobbed shot that hits a whole group. Blind right below the wall.' },
     weapon: { kind: 'lob', range: 640, minRange: 170, cooldown: 2.6, windup: 0, projSpeed: 460, splash: 88, knock: 150 },
     rows: [
@@ -43,7 +43,7 @@ const T: Record<TurretType, { cost: number; dmg: number; pen: number; desc: LTex
     ],
   },
   breaker: {
-    cost: 230, dmg: 78, pen: 2.2,
+    cost: 230, dmg: 96, pen: 2.2,
     desc: { fr: 'Un seul tir, très lent, qui perce les plus gros blindages.', en: 'One very slow shot that pierces the thickest armor.' },
     weapon: { kind: 'projectile', range: 560, cooldown: 3.1, windup: 0, projSpeed: 980, knock: 190 },
     rows: [
@@ -56,7 +56,7 @@ const T: Record<TurretType, { cost: number; dmg: number; pen: number; desc: LTex
     ],
   },
   control: {
-    cost: 170, dmg: 9, pen: 0.6,
+    cost: 170, dmg: 16, pen: 0.6,
     desc: { fr: 'Peu de dégâts, mais ralentit ou étourdit tout ce qui approche.', en: 'Little damage, but slows or stuns whatever comes near.' },
     weapon: { kind: 'lob', range: 430, cooldown: 2.4, windup: 0, projSpeed: 520, splash: 80, knock: 20 },
     rows: [

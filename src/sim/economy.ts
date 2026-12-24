@@ -1,5 +1,5 @@
-import type { PlayerState } from './types';
-import { TICK_RATE, TRICKLE_XP } from './constants';
+import type { PlayerState, SimState, Team } from './types';
+import { AID, TICK_RATE, TRICKLE_XP } from './constants';
 import { type Ctx, byTurn } from './ctx';
 import { AGES } from './data/ages';
 import { getUnit } from './data/index';
@@ -9,8 +9,18 @@ import { incomePerSec, popCap, popUsed } from './queries';
 import { chance } from './rng';
 import { bringIn, refreshPlayer } from './state';
 
+/** Santé moyenne des vraies bases d'une équipe, ou -1 si elle n'en a pas (portails, hordes). */
+function health(s: SimState, team: Team): number {
+  const list = s.players.filter((p) => p.team === team && !p.base.portal && p.controller.kind !== 'horde');
+  return list.length ? list.reduce((n, p) => n + p.base.hp / p.base.maxHp, 0) / list.length : -1;
+}
+
 export function tickEconomy(c: Ctx): void {
   const s = c.s;
+  if (s.tick % TICK_RATE === 0) {
+    const h = [health(s, 0), health(s, 1)] as const;
+    for (const p of s.players) p.aid = h[0] < 0 || h[1] < 0 ? 0 : AID * Math.max(0, h[p.team === 0 ? 1 : 0] - h[p.team]);
+  }
   for (const p of byTurn(c, s.players)) {
     if (p.controller.kind === 'horde') continue;
     for (let i = 0; i < 3; i++) if (p.powers[i]! > 0) p.powers[i]!--;
@@ -21,7 +31,7 @@ export function tickEconomy(c: Ctx): void {
     p.gold += inc;
     p.stats.goldEarned += inc;
     if (hasFlag(p, 'goldInterest') && s.tick % (5 * TICK_RATE) === 0) {
-      const g = Math.min(p.gold * 0.012, incomePerSec(p) * 1.5);
+      const g = Math.min(p.gold * 0.025, incomePerSec(p) * 1.5);
       p.gold += g;
       p.stats.goldEarned += g;
     }
@@ -67,7 +77,7 @@ function tickQueue(c: Ctx, p: PlayerState): void {
 }
 
 function release(c: Ctx, p: PlayerState, defId: string, champion: boolean): void {
-  const u = bringIn(c, p, defId, champion ? { level: p.champion.level } : {});
+  const u = bringIn(c, p, defId, { muster: true, ...(champion ? { level: p.champion.level } : {}) });
   if (!champion) return;
   u.xp = Math.max(u.xp, p.champion.xp);
   p.champion.status = 'alive';

@@ -1,5 +1,5 @@
 import type { Projectile, TargetKind, Unit, WeaponDef } from './types';
-import { TICK_RATE, WALL_OFFSET } from './constants';
+import { SPLASH_SHARE, TICK_RATE, WALL_OFFSET } from './constants';
 import { type Ctx, byTurn, defOf, eachNear, frontBase, touchable } from './ctx';
 import { type Blow, RICOCHET, splashUnits, strikeStruct, strikeUnit } from './fight';
 import { barrierX, dirOf } from './layout';
@@ -83,7 +83,7 @@ function blowFrom(c: Ctx, p: Projectile): Blow {
   return {
     owner: p.owner, team: p.team, src: src && src.hp > 0 ? src : null, dmg: p.dmg, type: p.type, pen: p.pen,
     crit: p.crit, critMult: p.critMult, how: 'projectile', fx: p.fx, dir: p.vx >= 0 ? 1 : -1, knock: p.knock, structMul: p.structMul,
-    hunter: p.hunter, effect: p.ek ? { k: p.ek, dur: p.et, p: p.ep } : null,
+    hunter: p.hunter, effect: p.ek ? { k: p.ek, dur: p.et, p: p.ep } : null, ...(p.src < 0 ? { by: 'turret' as const } : {}),
   };
 }
 
@@ -165,13 +165,13 @@ function drill(c: Ctx, p: Projectile, from: number): boolean {
 function arrive(c: Ctx, p: Projectile, target: Unit | null): void {
   if (p.tk === 2 || p.tk === 3) {
     const q = c.s.players[p.tid]!;
-    if (p.splash > 0) explode(c, p, p.splash, 0.6);
+    if (p.splash > 0) explode(c, p, p.splash, SPLASH_SHARE);
     strikeStruct(c, q, p.tk === 2 && q.base.wall.hp > 0 ? 2 : 3, blowFrom(c, p));
     return;
   }
   const t = target ?? bystander(c, p);
   if (t && strikeUnit(c, t, blowFrom(c, p)) === RICOCHET) return;
-  if (p.splash > 0) explode(c, p, p.splash, 0.6, t ? t.id : -1);
+  if (p.splash > 0) explode(c, p, p.splash, SPLASH_SHARE, t ? t.id : -1);
 }
 
 function bystander(c: Ctx, p: Projectile): Unit | null {

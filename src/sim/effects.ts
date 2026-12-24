@@ -1,6 +1,6 @@
 import type { EffectKind, Unit } from './types';
-import { TICK_RATE } from './constants';
-import { type Ctx, defOf } from './ctx';
+import { RUST, TICK_RATE } from './constants';
+import { type Ctx, ageOf, defOf } from './ctx';
 
 const DOT: readonly EffectKind[] = ['poison', 'burn', 'bleed'];
 const CONTROL: readonly EffectKind[] = ['stun', 'root', 'fear', 'taunted'];
@@ -15,7 +15,7 @@ function resist(u: Unit, k: EffectKind, ticks: number): number {
   const def = defOf(u);
   const mech = def.tags.includes('mech');
   const undead = def.tags.includes('undead');
-  if (mech && (k === 'poison' || k === 'bleed' || k === 'fear')) return 0;
+  if (mech && (k === 'bleed' || k === 'fear')) return 0;
   if (undead && (k === 'bleed' || k === 'fear')) return 0;
   if (undead && k === 'poison') return Math.round(ticks * 0.5);
   if (mech && k === 'burn') return Math.round(ticks * 0.5);
@@ -35,6 +35,8 @@ export function addEffect(
   c: Ctx, u: Unit, k: EffectKind, seconds: number, p: number, src: number, sid = -1, steady = false,
 ): void {
   if (u.hp <= 0) return;
+  // Le poison ne tue pas une machine, il la fait rouiller.
+  if (k === 'poison' && defOf(u).tags.includes('mech')) return addEffect(c, u, 'sunder', seconds, RUST * ageOf(c, u).armor, src, sid);
   const t = resist(u, k, Math.round(seconds * TICK_RATE));
   if (t <= 0) return;
   const old = u.fx.find((e) => e.k === k);

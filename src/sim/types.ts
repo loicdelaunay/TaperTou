@@ -192,7 +192,7 @@ export interface SkillParams {
   deathblast: { radius: number; dmg: number; type: DamageType };
   /** Chance de se relever à la mort avec hp (fraction). */
   reanimate: { chance: number; hp: number };
-  /** Blindage par allié proche (max compté). */
+  /** Blindage par allié proche (max compté), en fraction du blindage de référence de l'âge. */
   formation: { armor: number; max: number };
   /** Aura sur les alliés proches. */
   aura: { radius: number; dmg?: number; armor?: number; haste?: number; regen?: number };
@@ -306,6 +306,12 @@ export interface Effect {
   sid: number;
 }
 
+/**
+ * Origine d'un coup qu'aucune unité ne porte elle-même. effect : poison, feu, saignement, épines · blast : explosion de mort ·
+ * crumble : base qui s'effrite en mort subite.
+ */
+export type HitCause = 'turret' | 'trap' | 'power' | 'effect' | 'blast' | 'outpost' | 'crumble';
+
 /** 0 aucune · 1 unité (id) · 2 mur (id joueur) · 3 base (id joueur) */
 export type TargetKind = 0 | 1 | 2 | 3;
 
@@ -366,6 +372,8 @@ export interface Unit {
   key?: string;
   /** Boss : multiplicateurs de PV et de dégâts, taille à l'écran (1 = normale), âge figé à sa sortie. */
   boss?: { hp: number; dmg: number; size: number; age: AgeId };
+  /** Vient d'être produite : attend devant la porte que sa bande soit au complet. */
+  muster?: boolean;
   /** Consigne de scénario : aller en `to` et y rester. fight = false : ne se bat pas et ne s'arrête pas. */
   order?: { to: number; fight: boolean };
 }
@@ -470,8 +478,11 @@ export interface BaseState {
   maxShield: number;
   /** Ticks depuis le dernier dégât. */
   calm: number;
-  wall: { level: number; hp: number; maxHp: number };
+  /** work : ticks de travaux restants. Ils s'arrêtent tant que l'ennemi est au pied du mur. */
+  wall: { level: number; hp: number; maxHp: number; work?: number };
   trap: { level: number; cd: number };
+  /** Sursauts déjà déclenchés (voir rally, dans fight.ts). */
+  rallies?: number;
   /** Longueur = nombre de socles débloqués. */
   sockets: (TurretState | null)[];
   /**
@@ -578,15 +589,15 @@ export type TechFlag =
   // communs
   | 'startLevel2' // les unités sortent au niveau 2
   | 'wallThorns' // le mur renvoie 25 % des dégâts de mêlée
-  | 'baseShield' // bouclier de base de 15 % des PV max, se recharge au calme
+  | 'baseShield' // bouclier de base de 12 % des PV max, se recharge au calme
   | 'goldInterest' // intérêts sur l'or stocké
   | 'extraUnit' // 12 % de chance de doubler une unité produite
   // humains
-  | 'tightFormation' // bonus de formation +50 %
+  | 'tightFormation' // bonus de formation doublé
   | 'bayonet' // mêlée de secours x2 et parade 15 %
   | 'doubleShot' // un tir sur cinq est doublé
   | 'outpostPlus' // avant-poste deux fois plus rentable
-  | 'lastSquare' // 25 % de survivre à un coup mortel (1 PV + 1,5 s invulnérable), une fois
+  | 'lastSquare' // une chance sur deux de survivre à un coup mortel (25 % des PV + 1,5 s invulnérable), une fois
   // reptiles
   | 'venomAll' // toutes les attaques empoisonnent un peu
   | 'killHeal' // tuer rend 12 % des PV max
@@ -594,8 +605,8 @@ export type TechFlag =
   | 'twins' // 10 % de jumeaux
   | 'sunderAll' // toutes les attaques rongent le blindage
   // machines
-  | 'coreOverload' // explosions de mort +60 % rayon et dégâts
-  | 'reactiveArmor' // le premier coup reçu après 6 s de calme est réduit de 70 %
+  | 'coreOverload' // explosions de mort +25 % rayon et dégâts
+  | 'reactiveArmor' // -30 % de dégâts de zone (explosions, rayons, pouvoirs, compétences)
   | 'faraday' // bouclier d'énergie de 15 % PV à la sortie, se recharge au calme
   | 'recycle' // 20 % du coût rendu à la mort
   // morts-vivants
@@ -628,6 +639,8 @@ export interface PlayerState {
   roleLevel: Record<BaseRole, number>;
   techs: string[];
   research: { tech: string; t: number; total: number; paid: number } | null;
+  /** Coup de pouce : part d'or en plus tant que les bases de l'équipe vont plus mal que celles d'en face. */
+  aid?: number;
   /** Ticks avant disponibilité de chaque pouvoir. */
   powers: [number, number, number];
   champion: { status: 'ready' | 'queued' | 'alive' | 'dead'; t: number; level: number; xp: number; unit: number };
@@ -685,6 +698,8 @@ export interface SurvivalState {
   bossId: number;
   /** Vagues repoussées : le score de la partie. */
   cleared: number;
+  /** Joueurs debout au départ de la vague : si l'un d'eux tombe en route, ni l'effectif annoncé ni la prime ne changent. */
+  team?: number;
   /** Bonus de PV et de dégâts de la vague en cours, 0.2 = +20 %. */
   fury?: number;
 }
@@ -706,8 +721,8 @@ export interface CampaignState {
   vars: Record<string, number>;
   /** Renforts annoncés par le scénario, pas encore sortis. */
   toSpawn?: { def: string; at: number; level: number; owner: number; key?: string; x?: number; life?: number; boss?: Unit['boss']; order?: Unit['order'] }[];
-  /** Groupes de répliques en attente. */
-  talk?: { since: number; urgent: boolean; lines: { portrait: string; name: LText; text: LText }[] }[];
+  /** Groupes de répliques en attente. `until` : consigne, inutile une fois cet objectif rempli. */
+  talk?: { since: number; urgent: boolean; until?: string; lines: { portrait: string; name: LText; text: LText }[] }[];
 }
 
 /* ───────────────────────── État complet ───────────────────────── */
@@ -783,6 +798,8 @@ export type SimEvent =
       dmg: number; type: DamageType; fx: WeaponFx; crit: boolean; lethal: boolean; dir: 1 | -1;
       /** Efficacité du type de dégâts : -1 faible, 0 normal, 1 fort. */
       eff: -1 | 0 | 1;
+      /** Absent : une unité a frappé ou tiré. */
+      by?: HitCause;
     }
   | { k: 'ricochet'; x: number; y: number; z: number; dst: number; dstKind: TargetKind; dir: 1 | -1; fx: WeaponFx }
   | { k: 'dodge'; dst: number; x: number; y: number }
@@ -811,6 +828,8 @@ export type SimEvent =
   | { k: 'build'; player: number; what: 'turret' | 'wall' | 'trap' | 'mine' | 'role' | 'sell'; socket: number; level: number }
   | { k: 'trap'; player: number; x: number; y: number }
   | { k: 'wallDown'; player: number; x: number }
+  /** Sursaut d'une base très abîmée : onde de choc, pouvoirs rechargés, un peu d'or. */
+  | { k: 'rally'; player: number; x: number; r: number }
   | { k: 'baseDown'; player: number; x: number; by: number }
   /** Annonce d'un pouvoir (cercle au sol), puis chaque impact. player = -1 : frappe du défi « Ciel capricieux ». */
   | { k: 'power'; player: number; slot: 0 | 1 | 2; power: string; age: AgeId; x: number; r: number; delay: number }

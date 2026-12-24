@@ -1,13 +1,13 @@
 import type { Corpse, EffectKind, SkillSpec, Unit, UnitDef } from './types';
 import { MELEE_SWITCH, TICK_RATE } from './constants';
-import { type Ctx, TECHNIQUE_LEVEL, ageOf, defOf, eachNear, frontBase, gap, ownerOf, touchable } from './ctx';
+import { type Ctx, TECHNIQUE_LEVEL, ageOf, defOf, eachNear, frontBase, gap, healing, ownerOf, touchable } from './ctx';
 import { addEffect, hasEffect } from './effects';
 import { type Blow, splashUnits, strikeUnit } from './fight';
 import { barrierX, dirOf } from './layout';
 import { fireProjectile } from './projectiles';
 import { randRange } from './rng';
 import { bringIn, spawnUnit } from './state';
-import { type Aim, activeWeapon, blowOf, inBreath, nearestFoe, rangeOf, setAct } from './units';
+import { type Aim, activeWeapon, blowOf, bodyBlow, inBreath, nearestFoe, rangeOf, setAct } from './units';
 
 /** Compétences actives d'une unité, indexées comme u.scd ; la technique (dernière) attend le niveau 3. */
 function active(u: Unit, def: UnitDef, i: number): SkillSpec | null {
@@ -203,7 +203,7 @@ function hurt(c: Ctx, u: Unit, range: number, below: number, mech: boolean): Uni
 
 function mend(c: Ctx, u: Unit, v: Unit, share: number): void {
   const power = 1 + 0.06 * (u.level - 1) + 0.05 * ownerOf(c, u).roleLevel.special;
-  const amount = Math.min(v.maxHp - v.hp, v.maxHp * share * power);
+  const amount = Math.min(v.maxHp - v.hp, healing(c, v, share) * power);
   v.hp += amount;
   c.ev.push({ k: 'heal', unit: v.id, amount, x: v.x, y: v.y });
 }
@@ -218,18 +218,17 @@ export function tickDash(c: Ctx, u: Unit, def: UnitDef): void {
   u.vy = 0;
   u.vz = 0;
   u.z = 0;
-  const w = activeWeapon(u, def);
   if (k?.id === 'charge') {
     const v = t && touchable(t) && gap(u, t) < 40 ? t : nearestFoe(c, u, 40);
     if (v) {
-      const b = blowOf(c, u, w, 'area', k.dmg);
+      const b = bodyBlow(c, u, def, k.dmg);
       b.knock += k.knock ?? 90;
       if (k.stun) b.effect = { k: 'stun', dur: k.stun, p: 1 };
       strikeUnit(c, v, b);
     }
   } else if (k?.id === 'leap') {
     c.ev.push({ k: 'blast', x: u.x, y: u.y, r: k.radius, fx: 'stomp', type: 'blunt', team: u.team });
-    const b = blowOf(c, u, w, 'area', k.dmg);
+    const b = bodyBlow(c, u, def, k.dmg);
     b.knock += 90;
     if (k.stun) b.effect = { k: 'stun', dur: k.stun, p: 1 };
     splashUnits(c, u.x, u.y, k.radius, b);
@@ -279,7 +278,7 @@ export function landCast(c: Ctx, u: Unit, def: UnitDef): void {
     case 'stomp':
       say(u.x, u.y, k.radius);
       c.ev.push({ k: 'blast', x: u.x, y: u.y, r: k.radius, fx: 'stomp', type: 'blunt', team: u.team });
-      splashUnits(c, u.x, u.y, k.radius, { ...blowOf(c, u, w, 'area', k.dmg), knock: k.knock, effect: { k: 'stun', dur: k.stun, p: 1 } });
+      splashUnits(c, u.x, u.y, k.radius, { ...bodyBlow(c, u, def, k.dmg), knock: k.knock, effect: { k: 'stun', dur: k.stun, p: 1 } });
       return;
     case 'taunt':
       say(u.x, u.y, k.radius);

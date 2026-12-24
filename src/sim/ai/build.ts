@@ -3,7 +3,7 @@ import { ROLE_LEVEL_BONUS, TICK_RATE, TRAP_LEVELS, WALL_LEVELS } from '../consta
 import { AGES } from '../data/ages';
 import { TURRETS, TURRET_TYPES } from '../data/turrets';
 import {
-  evolveInfo, mineCost, mineIncome, mineMax, roleUpgradeCost, roleUpgradeMax, trapCost, turretCost, turretUpgradeCost, wallCost, wallHpAt,
+  evolveInfo, foesAtWall, mineCost, mineIncome, mineMax, roleUpgradeCost, roleUpgradeMax, trapCost, turretCost, turretUpgradeCost, wallCost, wallHpAt,
 } from '../queries';
 import { rand } from '../rng';
 import { foesOf, hunch, type Mind, timeLeft } from './mind';
@@ -54,8 +54,8 @@ export function bestGrowth(m: Mind, n: Needs): Offer | null {
   for (const role of BASE_ROLES) {
     if (p.roleLevel[role] >= roleUpgradeMax(p)) continue;
     const cost = roleUpgradeCost(p, role);
-    // Des PV et des dégâts en plus se multiplient, d'où le double.
-    const gain = ROLE_LEVEL_BONUS * 2.2 * n.share[role] * n.army * n.horizon;
+    // PV et dégâts montent ensemble : un niveau de +8 % vaut à peu près 8 % de troupes en plus.
+    const gain = ROLE_LEVEL_BONUS * 1.1 * n.share[role] * n.army * n.horizon;
     offer({ k: 'upgradeRole', role }, cost, (gain / cost) * hunch(m));
   }
   return best;
@@ -80,19 +80,17 @@ export function bestDefense(m: Mind, n: Needs): Offer | null {
     if (built === 0 && m.sc.holdout > 60) return best;
   }
   const w = p.base.wall;
-  const rested = m.s.tick >= (m.v.mason ?? 0);
-  if (rested && (w.level < WALL_LEVELS || w.hp < wallHpAt(p, WALL_LEVELS) * 0.55)) {
+  // Les maçons ne travaillent ni sous les coups, ni sur deux chantiers à la fois.
+  const idle = m.s.tick >= (m.v.mason ?? 0) && !w.work && !foesAtWall(m.s, p);
+  if (idle && (w.level < WALL_LEVELS || w.hp < wallHpAt(p, WALL_LEVELS) * 0.55)) {
     const cost = wallCost(p);
     const bricks = wallHpAt(p, Math.min(WALL_LEVELS, w.level + 1)) - w.hp;
-    // Assiégé, un mur achète du temps, et ce temps vaut l'or qu'on gagne pendant qu'il tient.
-    const gain = m.sc.front && m.sc.ram > 0
-      ? Math.min(50, bricks / m.sc.ram) * m.income * 0.75 * m.talent.caution
-      : ((bricks * AGES[p.age]!.costMul) / AGES[p.age]!.hpMul) * 0.055 * need;
+    const gain = ((bricks * AGES[p.age]!.costMul) / AGES[p.age]!.hpMul) * 0.11 * need;
     offer({ k: 'upgradeWall' }, cost, (gain / cost) * hunch(m));
   }
   if (p.base.trap.level < TRAP_LEVELS) {
     const cost = trapCost(p);
-    offer({ k: 'upgradeTrap' }, cost, ((m.gold * 1.7) / cost) * need * hunch(m));
+    offer({ k: 'upgradeTrap' }, cost, 1.1 * need * hunch(m));
   }
   p.base.sockets.forEach((t, socket) => {
     if (!t || t.age >= p.age) return;
@@ -116,7 +114,7 @@ function bestTurret(m: Mind): TurretType {
     const others = p.base.sockets.filter((t) => t && t.type !== 'control').length;
     const same = p.base.sockets.filter((t) => t?.type === type).length;
     let score = bite / d.cost;
-    if (type === 'control') score = score * 0.8 + (0.05 + 0.1 * others) * (m.gold / d.cost) * 0.25;
+    if (type === 'control') score = score * 1.6 + (0.05 + 0.1 * others) * (m.gold / d.cost) * 0.25;
     score *= hunch(m) / (1 + 0.55 * same);
     if (score > top) {
       top = score;

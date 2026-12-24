@@ -56,7 +56,7 @@ const crowdIn = (r: number): number => clamp((r - 10) / 28, 0, 4.5);
 /** Budget d'une escouade ordinaire, en fantassins : c'est à cette échelle qu'on compare les troupes. */
 const SQUAD_GOLD = 11;
 /** Combien de fantassins tiennent de front dans le couloir : les autres attendent leur tour derrière. */
-const ABREAST = 4.5;
+const ABREAST = 6.5;
 
 function study(def: UnitDef, age: AgeId, meleeOnly: boolean): Profile {
   const w = meleeOnly && def.melee ? def.melee : def.weapon;
@@ -206,9 +206,9 @@ function pressure(a: Profile, b: Profile, crowd: number): number {
   if (b.def.tags.includes('large')) d *= a.large;
   d *= 1 + a.area * crowd * crowding(b.def);
   // Un tireur frappe en continu ; un fantassin doit d'abord arriver au contact, et y rester.
-  if (a.distant) return d * (b.distant ? 1 + (a.w.range - b.w.range) / 1600 : 1.1 + clamp((80 - b.def.speed) / 120, -0.3, 0.35));
+  if (a.distant) return d * (b.distant ? 1 + (a.w.range - b.w.range) / 1600 : 0.9 + clamp((80 - b.def.speed) / 120, -0.3, 0.35));
   const mass = (a.def.radius / 22) * (a.def.radius / 22);
-  return (d * a.engaged * (b.distant ? 0.62 + 0.3 * a.reach : 0.92)) / (1 + b.shove / mass);
+  return (d * a.engaged * (b.distant ? 0.75 + 0.25 * a.reach : 0.92)) / (1 + b.shove / mass);
 }
 
 /** Duel de fiches à budget égal, face à un groupe `crowd` plus ou moins serré. */

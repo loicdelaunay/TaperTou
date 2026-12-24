@@ -6,7 +6,7 @@ import type { Action, Cond, Line, Measure, MissionDef, ObjectiveDef, Spot, When 
 import { addEffect } from '../effects';
 import { grantXp, rawDamage } from '../fight';
 import { castPower } from '../powers';
-import { unitCost } from '../queries';
+import { evolveInfo, unitCost } from '../queries';
 import { bringIn, refreshPlayer } from '../state';
 import { finish } from '../step';
 import { MAX_ALIVE, emerge, fallBack, stagger } from './portal';
@@ -43,14 +43,20 @@ export interface ObjectiveView extends ObjectiveState {
 /** Objectifs révélés jusqu'ici, avec leur texte. */
 export function missionObjectives(s: SimState): ObjectiveView[] {
   if (!s.campaign) return [];
-  const m = getMission(s.campaign.missionId);
-  return s.campaign.objectives.map((o) => {
+  const k = s.campaign;
+  const m = getMission(k.missionId);
+  return k.objectives.map((o) => {
     const d = m.objectives.find((q) => q.id === o.id)!;
-    return {
-      ...o, main: d.main, text: d.text, show: d.show,
-      secondsLeft: d.deadline === undefined ? null : Math.max(0, d.deadline - s.tick / TICK_RATE),
-    };
+    return { ...o, main: d.main, text: d.text, show: d.show, secondsLeft: secondsLeft(s, k, d) };
   });
+}
+
+/** Délai fixe, ou compté depuis le départ d'un déclencheur (« en moins de 60 secondes »). */
+function secondsLeft(s: SimState, k: CampaignState, d: ObjectiveDef): number | null {
+  if (d.deadline !== undefined) return Math.max(0, d.deadline - s.tick / TICK_RATE);
+  if (!d.fail || !isCond(d.fail) || !d.fail[0].startsWith('since:') || d.fail[1] !== '>=') return null;
+  const since = measure(s, k, d.fail[0]);
+  return since < 0 ? null : Math.max(0, d.fail[2] - since);
 }
 
 /** 0 = mission perdue ou en cours. Sinon 1 étoile, plus une par objectif secondaire rempli. */
@@ -223,7 +229,7 @@ function act(c: Ctx, k: CampaignState, a: Action, n: number): void {
   const s = c.s;
   switch (a.a) {
     case 'say':
-      k.talk!.push({ since: s.tick, urgent: a.urgent ?? false, lines: a.lines.map(spoken) });
+      k.talk!.push({ since: s.tick, urgent: a.urgent ?? false, ...(a.until ? { until: a.until } : {}), lines: a.lines.map(spoken) });
       return;
     case 'spawn':
       spawn(s, k, a, n);
@@ -237,7 +243,7 @@ function act(c: Ctx, k: CampaignState, a: Action, n: number): void {
       }
       return;
     case 'xp':
-      for (const p of standing(s)) grantXp(c, p, a.amount);
+      for (const p of standing(s)) grantXp(c, p, a.share * (evolveInfo(p)?.xp ?? 0));
       return;
     case 'unlockAge':
       if (a.age > s.config.maxAge && !s.config.mutators.includes('ageLock')) s.config.maxAge = a.age;
@@ -306,7 +312,8 @@ function inAge(s: SimState, id: string): string {
 function spawn(s: SimState, k: CampaignState, a: Extract<Action, { a: 'spawn' }>, n: number): void {
   const ally = a.side === 'ally';
   const owners = ally ? standing(s).slice(0, a.boss ? 1 : 3) : [foes(s)[typeof a.side === 'number' ? a.side : -1] ?? frontBase(s, 1) ?? foes(s)[0]!];
-  const scale = (1 + (a.grow ?? 0) * n) * (ally || a.boss ? 1 : crowd(s));
+  const horde = a.key || a.at !== undefined ? 1 : getMission(k.missionId).horde ?? 1;
+  const scale = (1 + (a.grow ?? 0) * n) * (ally || a.boss ? 1 : crowd(s) * horde);
   const defs = Object.entries(a.units).flatMap(([def, count]) => Array.from({ length: Math.max(1, Math.round(count * scale)) }, () => inAge(s, def)));
   const wait = a.at === undefined && !ally ? stagger(defs, 900, a.gap ?? 0.25) : defs.map((_, i) => i * (a.gap ?? 0.25));
   for (const p of owners) {
@@ -374,7 +381,7 @@ function speak(c: Ctx, k: CampaignState): void {
   const v = k.vars;
   if (k.talk!.length === 0 || tick < (v.hush ?? 0)) return;
   if (!v.speaking) {
-    k.talk = k.talk!.filter((g) => g.urgent || tick - g.since < TALK_STALE);
+    k.talk = k.talk!.filter((g) => (g.urgent || tick - g.since < TALK_STALE) && !(g.until && measure(c.s, k, `done:${g.until}`)));
     const i = k.talk.findIndex((g) => g.urgent || tick >= (v.calm ?? 0));
     if (i < 0) return;
     k.talk.unshift(...k.talk.splice(i, 1));

@@ -9,11 +9,11 @@ import type { Outlook } from './army';
 import { type Foe, recall, type Scout } from './scout';
 
 /**
- * Chaque pièce gagnée est promise à une bourse : la prochaine vague, la croissance, la défense ou l'âge
- * suivant. Une bourse assez avancée peut acheter avec l'or des autres et passer en négatif : l'or ne dort
- * pas dans quatre tirelires à moitié pleines. La somme des bourses suit toujours l'or réel.
+ * Chaque pièce gagnée est promise à une bourse : la troupe, la prochaine vedette (champion ou géant), la croissance, la
+ * défense ou l'âge suivant. Une bourse assez avancée peut acheter avec l'or des autres et passer en négatif : l'or ne dort
+ * pas dans cinq tirelires à moitié pleines. La somme des bourses suit toujours l'or réel.
  */
-export const PURSES = ['army', 'grow', 'def', 'age'] as const;
+export const PURSES = ['army', 'star', 'grow', 'def', 'age'] as const;
 export type Purse = (typeof PURSES)[number];
 
 /** Tout ce dont une réflexion a besoin. Jeté à la fin du tick : la mémoire, elle, est dans `ai`. */
@@ -52,8 +52,8 @@ export function makeMind(c: Ctx, p: PlayerState, ai: AiMemory, sc: Scout): Mind 
 export const foesOf = (m: Mind): Foe[] => (m.foes ??= recall(m.s, m.p, m.sc, m.v));
 
 export const purse = (m: Mind, k: Purse): number => m.v[k] ?? 0;
-/** Or disponible pour un achat ordinaire : ni promis à l'âge suivant ou à la vague en cours, ni oublié dans un tiroir. */
-export const spare = (m: Mind): number => m.p.gold - m.ai.save - (m.v.owed ?? 0) - (m.v.drawer ?? 0);
+/** Or disponible pour un achat ordinaire : ni promis à l'âge suivant, ni oublié dans un tiroir. */
+export const spare = (m: Mind): number => m.p.gold - m.ai.save - (m.v.drawer ?? 0);
 
 /** Passe la commande si elle est possible. Aucun refus n'est jamais provoqué : on vérifie d'abord. */
 export function act(m: Mind, cmd: PlayerCommand): boolean {

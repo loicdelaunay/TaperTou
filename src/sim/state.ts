@@ -1,6 +1,6 @@
 import type { AgeId, BaseState, MatchConfig, PlayerState, SimState, Unit, UnitDef, UnitStats } from './types';
 import {
-  LANE_DEPTH, LEVEL_CRIT, LEVEL_DMG, LEVEL_HP, LEVEL_XP, MAX_LEVEL, MAX_SOCKETS, START_GOLD, TICK_RATE, TURRET_SOCKETS_BY_AGE,
+  HEAL_BODY, LANE_DEPTH, LEVEL_CRIT, LEVEL_DMG, LEVEL_HP, LEVEL_XP, MAX_LEVEL, MAX_SOCKETS, START_GOLD, TICK_RATE, TURRET_SOCKETS_BY_AGE,
 } from './constants';
 import { type Ctx, skillsOf } from './ctx';
 import { AGES } from './data/ages';
@@ -100,7 +100,7 @@ export function refreshPlayer(s: SimState, p: PlayerState, first = false): void 
   const gain = max - p.base.maxHp;
   p.base.maxHp = max;
   if (p.base.hp > 0) p.base.hp = first ? max : Math.min(max, Math.max(1, p.base.hp + Math.max(0, gain)));
-  p.base.maxShield = hasFlag(p, 'baseShield') ? Math.round(max * 0.15) : 0;
+  p.base.maxShield = hasFlag(p, 'baseShield') ? Math.round(max * 0.12) : 0;
   const sockets = Math.min(MAX_SOCKETS, TURRET_SOCKETS_BY_AGE[p.age] + p.mods.sockets);
   while (p.base.sockets.length < sockets) p.base.sockets.push(null);
   for (const u of s.units) if (u.owner === p.id) refreshUnit(s, u);
@@ -150,7 +150,8 @@ export function computeStats(p: PlayerState, u: Unit, def: UnitDef): { stats: Un
   }
   const maxHp = Math.max(1, Math.round(def.hp * hpMul));
   // La vie en plus d'un boss ne se régénère pas plus vite, sinon il serait increvable.
-  st.regen = (regen * maxHp) / (u.boss?.hp ?? 1) / TICK_RATE;
+  const body = HEAL_BODY * AGES[u.boss?.age ?? (def.role === 'champion' || def.role === 'summon' ? p.age : def.age)]!.hpMul;
+  st.regen = (regen * Math.min(maxHp / (u.boss?.hp ?? 1), body)) / TICK_RATE;
   st.dodge = Math.min(0.6, st.dodge);
   st.parry = Math.min(0.6, st.parry);
   st.crit = Math.min(0.9, st.crit);
@@ -181,6 +182,7 @@ export interface SpawnOptions {
   key?: string;
   boss?: Unit['boss'];
   order?: Unit['order'];
+  muster?: boolean;
 }
 
 export function spawnUnit(s: SimState, p: PlayerState, defId: string, o: SpawnOptions = {}): Unit {
@@ -194,7 +196,7 @@ export function spawnUnit(s: SimState, p: PlayerState, defId: string, o: SpawnOp
     def: defId,
     owner: p.id,
     team: p.team,
-    x: o.x ?? p.base.gate - dir * 40,
+    x: o.x ?? p.base.gate - dir * 110,
     y,
     z: 0,
     vx: 0, vy: 0, vz: 0,
@@ -226,6 +228,7 @@ export function spawnUnit(s: SimState, p: PlayerState, defId: string, o: SpawnOp
     ...(o.key ? { key: o.key } : {}),
     ...(o.boss ? { boss: { ...o.boss } } : {}),
     ...(o.order ? { order: { ...o.order } } : {}),
+    ...(o.muster ? { muster: true } : {}),
   };
   const { stats, maxHp } = computeStats(p, u, def);
   u.stats = stats;

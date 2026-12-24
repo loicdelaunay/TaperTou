@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AGES, dirOf, type SimEvent, type SimState, type SkillId, type SkillSpec, type Unit } from '../../src/sim/index';
+import { AGES, HEAL_BODY, dirOf, type SimEvent, type SimState, type SkillId, type SkillSpec, type Unit } from '../../src/sim/index';
 import { effectP, hasEffect } from '../../src/sim/effects';
 import { strikeStruct, strikeUnit } from '../../src/sim/fight';
 import { BOW, arena, blow, ctx, def, dummy, mean, mid, pick, place, run, until, waitFor } from './core-harness';
@@ -97,27 +97,34 @@ const CASES: Record<SkillId, () => void> = {
   heal: () => {
     const s = arena();
     const u = place(s, 0, def({ role: 'special', weapon: BOW, melee: {}, skills: [{ id: 'heal', cd: 5, range: 200, amount: 0.3, count: 2 }] }), mid(s));
-    const ally = dummy({ hp: 1000 });
-    const [worst, bad, light, mech] = [ally, ally, ally, dummy({ hp: 1000, tags: ['mech'] })].map((id, i) => place(s, 0, id, mid(s) + 30 * i));
-    worst!.hp = 100;
-    bad!.hp = 500;
-    light!.hp = 900;
-    mech!.hp = 100;
+    const ally = dummy({ hp: 500 });
+    const [worst, bad, light, mech] = [ally, ally, ally, dummy({ hp: 500, tags: ['mech'] })].map((id, i) => place(s, 0, id, mid(s) + 30 * i));
+    worst!.hp = 50;
+    bad!.hp = 250;
+    light!.hp = 450;
+    mech!.hp = 50;
     const ev = cast(s, 'heal');
     expect(pick(ev, 'heal').map((e) => e.unit)).toEqual([worst!.id, bad!.id]);
-    expect([worst!.hp, bad!.hp, light!.hp, mech!.hp]).toEqual([400, 800, 900, 100]);
+    expect([worst!.hp, bad!.hp, light!.hp, mech!.hp]).toEqual([200, 400, 450, 50]);
     expect(u.act).toBe('recover');
+    // Un soin en pourcentage ne compte pas toute la carcasse d'un géant.
+    const t = arena();
+    place(t, 0, def({ speed: 0, skills: [{ id: 'heal', cd: 5, range: 200, amount: 0.3, count: 2 }] }), mid(t));
+    const big = place(t, 0, dummy({ role: 'giant', hp: 9000 }), mid(t) + 60);
+    big.hp = 900;
+    cast(t, 'heal');
+    expect(big.hp).toBeCloseTo(900 + 0.3 * HEAL_BODY, 6);
   },
   repair: () => {
     const k: SkillSpec = { id: 'repair', cd: 3, range: 200, amount: 0.4 };
     const s = arena();
     place(s, 0, def({ role: 'special', weapon: BOW, melee: {}, skills: [k] }), mid(s));
-    const mech = place(s, 0, dummy({ hp: 1000, tags: ['mech'] }), mid(s) + 40);
-    const flesh = place(s, 0, dummy({ hp: 1000 }), mid(s) + 60);
-    mech.hp = 200;
-    flesh.hp = 200;
+    const mech = place(s, 0, dummy({ hp: 500, tags: ['mech'] }), mid(s) + 40);
+    const flesh = place(s, 0, dummy({ hp: 500 }), mid(s) + 60);
+    mech.hp = 100;
+    flesh.hp = 100;
     cast(s, 'repair');
-    expect([mech.hp, flesh.hp]).toEqual([600, 200]);
+    expect([mech.hp, flesh.hp]).toEqual([300, 100]);
     // Près de la base : mur et bâtiment, dix fois moins.
     const home = arena();
     const { base } = home.players[0]!;
@@ -126,7 +133,7 @@ const CASES: Record<SkillId, () => void> = {
     place(home, 0, def({ speed: 0, skills: [k] }), base.gate);
     cast(home, 'repair');
     expect(base.wall.hp).toBeCloseTo(240, 6);
-    expect(base.hp).toBeCloseTo(3000 + 6000 * 0.04, 6);
+    expect(base.hp).toBeCloseTo(3000 + AGES[0]!.baseHp * 0.04, 6);
   },
   warcry: () => {
     const { s, u } = scene({ id: 'warcry', cd: 9, radius: 150, dmg: 0.2, haste: 0.15, dur: 5 }, [200]);
@@ -314,12 +321,14 @@ const CASES: Record<SkillId, () => void> = {
   },
   regen: () => {
     const s = arena();
-    const u = place(s, 0, dummy({ hp: 1000, skills: [{ id: 'regen', rate: 0.02 }] }), mid(s));
-    u.hp = 500;
+    const u = place(s, 0, dummy({ hp: 500, skills: [{ id: 'regen', rate: 0.02 }] }), mid(s));
+    const big = place(s, 0, dummy({ role: 'giant', hp: 9000, skills: [{ id: 'regen', rate: 0.02 }] }), mid(s) + 200);
+    u.hp = big.hp = 250;
     run(s, 40);
-    expect(u.hp).toBeCloseTo(540, 6);
+    expect(u.hp).toBeCloseTo(270, 6);
+    expect(big.hp).toBeCloseTo(250 + 2 * 0.02 * HEAL_BODY, 6); // pas 2 % de 9000 PV par seconde
     run(s, 2000);
-    expect(u.hp).toBe(1000);
+    expect(u.hp).toBe(500);
   },
   thorns: () => {
     const s = arena();
@@ -418,17 +427,17 @@ const CASES: Record<SkillId, () => void> = {
       run(s, 12);
       return effectP(u, 'guard');
     };
-    expect([0, 1, 2, 3, 5].map(guard).map((g) => Math.round(g * 10) / 10)).toEqual([0, 2, 4, 6, 6]);
+    expect([0, 1, 2, 3, 5].map(guard).map((g) => Math.round(g * 10) / 10)).toEqual([0, 1, 2, 3, 3]); // en part du blindage de l'âge, pas du sien
   },
   aura: () => {
     const s = arena();
     place(s, 0, dummy({ skills: [{ id: 'aura', radius: 120, dmg: 0.1, armor: 0.5, haste: 0.2, regen: 0.01 }] }), mid(s));
-    const mate = place(s, 0, dummy({ race: 'undead', hp: 1000, armor: 20 }), mid(s) + 60);
+    const mate = place(s, 0, dummy({ race: 'undead', hp: 600, armor: 20 }), mid(s) + 60);
     const foe = place(s, 1, fresh({ race: 'undead' }), mid(s) + 100);
-    mate.hp = 500;
+    mate.hp = 300;
     run(s, 25);
-    expect(['might', 'guard', 'haste', 'regen'].map((k) => effectP(mate, k as 'might'))).toEqual([0.1, 10, 0.2, 10]);
-    expect(mate.hp).toBeGreaterThan(508);
+    expect(['might', 'guard', 'haste', 'regen'].map((k) => effectP(mate, k as 'might'))).toEqual([0.1, 10, 0.2, 6]);
+    expect(mate.hp).toBeGreaterThan(305);
     expect(foe.fx).toEqual([]);
     mate.x += 400;
     run(s, 12);

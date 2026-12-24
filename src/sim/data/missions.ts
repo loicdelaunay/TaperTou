@@ -35,6 +35,8 @@ export interface MissionDef {
   /** Défenses déjà en place chez les joueurs. */
   fort?: Fort;
   foes: readonly MissionFoe[];
+  /** Multiplie l'effectif des troupes qui sortent du camp ennemi, mais ni les personnages (avec une clé) ni les embuscades. 1 par défaut. */
+  horde?: number;
   /** Avant-postes, placés comme un Spot. */
   outposts?: readonly number[];
   /** Face à un portail : où les troupes attendent. 0,5 par défaut ; une clé = cette unité, qu'elles escortent. */
@@ -138,8 +140,11 @@ export interface Trigger {
 }
 
 export type Action =
-  /** Sans `urgent`, un groupe attend 40 s de silence et disparaît s'il a trop attendu : l'action passe avant les bons mots. */
-  | { a: 'say'; lines: readonly Line[]; urgent?: true }
+  /**
+   * Sans `urgent`, un groupe attend 40 s de silence et disparaît s'il a trop attendu : l'action passe avant les bons mots.
+   * `until` : une consigne, qui ne se dit plus une fois cet objectif rempli.
+   */
+  | { a: 'say'; lines: readonly Line[]; urgent?: true; until?: string }
   | {
       a: 'spawn';
       units: Readonly<Record<string, number>>;
@@ -163,7 +168,9 @@ export type Action =
       /** Personnage unique. Un champion est à l'échelle de l'âge de son camp, sauf si `age` est précisé. */
       boss?: { hp: number; dmg: number; size: number; age?: AgeId };
     }
-  | { a: 'gold' | 'xp'; amount: number }
+  | { a: 'gold'; amount: number }
+  /** En part de l'expérience à réunir pour l'âge suivant : 0,8 = il ne manque presque plus rien. */
+  | { a: 'xp'; share: number }
   | { a: 'unlockAge'; age: AgeId }
   /** Âge d'un camp ennemi scripté (change la force de ses champions et de ses pouvoirs). */
   | { a: 'foeAge'; age: AgeId; foe?: number }
@@ -209,6 +216,8 @@ const suaire = voice('undead_2_special', L('Maître Suaire', 'Mr. Shroud'));
 const say = (...lines: Line[]): Action => ({ a: 'say', lines });
 /** Répliques qui portent l'histoire ou expliquent un objectif : elles ne sont jamais sautées. */
 const tell = (...lines: Line[]): Action => ({ a: 'say', lines, urgent: true });
+/** Consigne d'un objectif : un joueur en avance sur la leçon ne l'entend pas. */
+const teach = (goal: string, ...lines: Line[]): Action => ({ a: 'say', lines, urgent: true, until: goal });
 const between = (from: number, to: number): Cond[] => [['time', '>=', from], ['time', '<=', to]];
 const mul = (stat: TechMod['stat'], value: number, roles?: UnitRole[]): TechMod => ({ stat, op: 'mul', value, ...(roles ? { roles } : {}) });
 /** Économie d'un camp dirigé par une IA : 0,7 = 30 % de revenus en moins. */
@@ -234,15 +243,17 @@ const HUMANS: MissionDef[] = [
       L('Mission d\'initiation : suis les objectifs un par un.', 'Training mission: follow the objectives one by one.'),
       L('Tes troupes gardent le milieu du terrain jusqu\'à l\'assaut final.', 'Your troops hold the middle of the field until the final assault.'),
     ],
-    foes: [{ name: 'Kiki & Co', race: 'reptiles', brain: 'script', mods: [mul('baseHp', 0.6)] }],
+    // Des adversaires pour rire et une base solide : on ne rate pas sa première leçon.
+    mods: [mul('baseHp', 1.5)],
+    foes: [{ name: 'Kiki & Co', race: 'reptiles', brain: 'script', mods: [mul('baseHp', 0.6), mul('dmg', 0.5)] }],
     objectives: [
       { id: 'troops', main: true, text: L('Achète 3 troupes', 'Buy 3 troops'), track: 'bought', target: 3, show: 'count' },
       { id: 'mine', main: true, after: 'troops', text: L('Améliore ta mine', 'Upgrade your mine'), track: 'mine', target: 1, show: 'none' },
       { id: 'turret', main: true, after: 'mine', text: L('Installe une tourelle', 'Build a turret'), track: 'turrets', target: 1, show: 'none' },
-      { id: 'power', main: true, after: 'turret', text: L('Lance ton pouvoir sur les raptors', 'Cast your power on the raptors'), track: 'powers', target: 1, show: 'none' },
+      { id: 'power', main: true, after: 'turret', text: L('Lance ton pouvoir sur les reptiles', 'Cast your power on the reptiles'), track: 'powers', target: 1, show: 'none' },
       { id: 'tech', main: true, after: 'power', text: L('Lance une recherche', 'Research a technology'), track: 'techs', target: 1, show: 'none' },
       { id: 'age', main: true, after: 'tech', text: L('Passe à l\'Antiquité', 'Reach Antiquity'), track: 'age', target: 1, show: 'none' },
-      { id: 'camp', main: true, after: 'age', text: L('Rase le camp des raptors', 'Flatten the raptor camp'), track: 'siege', target: 100, show: 'percent' },
+      { id: 'camp', main: true, after: 'age', text: L('Rase le camp des reptiles', 'Flatten the reptile camp'), track: 'siege', target: 100, show: 'percent' },
       { id: 'hero', main: false, text: L('Envoie ton champion au combat', 'Send your champion into battle'), track: 'heroes', target: 1, show: 'none' },
       {
         id: 'tidy', main: false, mode: 'keep', text: L('Garde ta base au-dessus de 75 % de PV', 'Keep your base above 75% HP'),
@@ -250,7 +261,7 @@ const HUMANS: MissionDef[] = [
       },
     ],
     triggers: [
-      // Le camp reste fermé pendant les leçons : sans raptors, plus rien à apprendre.
+      // Le camp reste fermé pendant les leçons : sans adversaires, plus rien à apprendre.
       { id: 'closed', when: ['time', '>=', 0], do: [{ a: 'field', foe: 0, up: true }] },
       {
         id: 'intro', when: ['time', '>=', 1], do: [tell(
@@ -262,29 +273,29 @@ const HUMANS: MissionDef[] = [
       { id: 'scouts', when: ['time', '>=', 40], every: 44, do: [{ a: 'spawn', units: { reptiles_0_melee: 2 }, grow: 0.12 }] },
       { id: 'bonus', when: ['done:troops', '>=', 1], do: [{ a: 'gold', amount: 160 }] },
       {
-        id: 'mine', when: [['done:troops', '>=', 1], ['mine', '<=', 0]], do: [tell(
+        id: 'mine', when: [['done:troops', '>=', 1], ['mine', '<=', 0]], do: [teach('mine',
           jeanne('Une armée, ça mange. Améliore la mine : l\'or rentre tout seul, et plus vite.', 'Armies eat. Upgrade the mine: gold comes in by itself, only faster.'),
         )],
       },
       {
-        id: 'turret', when: [['done:mine', '>=', 1], ['turrets', '<=', 0]], do: [{ a: 'gold', amount: 100 }, tell(
+        id: 'turret', when: [['done:mine', '>=', 1], ['turrets', '<=', 0]], do: [{ a: 'gold', amount: 150 }, teach('turret',
           jeanne('Pose une tourelle sur un socle de ta base. Elle, au moins, ne dort jamais.', 'Put a turret on one of your base sockets. That one, at least, never sleeps.'),
           gadin('Je ne dormais pas. Je surveillais mes paupières.', 'I wasn\'t sleeping. I was guarding my eyelids.'),
         )],
       },
       {
-        id: 'pack', when: [['done:mine', '>=', 1], ['turrets', '>=', 1]], do: [{ a: 'spawn', units: { reptiles_0_melee: 7 }, gap: 0.1 }, tell(
+        id: 'pack', when: [['done:mine', '>=', 1], ['turrets', '>=', 1]], do: [{ a: 'spawn', units: { reptiles_0_melee: 5 }, gap: 0.1 }, teach('power',
           gadin('Chef ! Ils arrivent en paquet !', 'Chief! They\'re coming in bulk!'),
           jeanne('Parfait. Choisis ton pouvoir et vise le milieu du paquet.', 'Perfect. Pick your power and aim for the middle of the bulk.'),
         )],
       },
       {
-        id: 'tech', when: [['done:power', '>=', 1], ['techs', '<=', 0]], do: [{ a: 'gold', amount: 100 }, tell(
-          jeanne('Ça, c\'était le ciel. Au tour du cerveau : lance une recherche dans l\'arbre des technologies.', 'That was the sky\'s turn. Now for the brain: research something in the technology tree.'),
+        id: 'tech', when: [['done:power', '>=', 1], ['techs', '<=', 0]], do: [{ a: 'gold', amount: 120 }, teach('tech',
+          jeanne('Ça, c\'était le ciel. Au tour du cerveau : ouvre les Technologies et lance une recherche.', 'That was the sky\'s turn. Now for the brain: open Technologies and start some research.'),
         )],
       },
       {
-        id: 'age', when: [['done:tech', '>=', 1], ['age', '<=', 0]], do: [{ a: 'gold', amount: 200 }, { a: 'xp', amount: 220 }, tell(
+        id: 'age', when: [['done:tech', '>=', 1], ['age', '<=', 0]], do: [{ a: 'gold', amount: 400 }, { a: 'xp', share: 0.8 }, teach('age',
           jeanne('Se battre donne de l\'expérience. Jauge pleine ? Paie, et change d\'âge : tout s\'améliore.', 'Fighting earns experience. Gauge full? Pay up and change age: everything gets better.'),
           gadin('On aura des sandales ?', 'Will we get sandals?'),
         )],
@@ -292,6 +303,7 @@ const HUMANS: MissionDef[] = [
       {
         id: 'assault', when: ['done:age', '>=', 1], do: [{ a: 'field', foe: 0, up: false }, tell(
           jeanne('Des sandales pour tout le monde ! Et maintenant, on rase ce camp de chapardeurs.', 'Sandals for everyone! Now let\'s flatten that den of thieves.'),
+          jeanne('Achète des troupes tant que tu peux : elles foncent toutes seules.', 'Buy as many troops as you can: they charge all by themselves.'),
         )],
       },
     ],
@@ -316,9 +328,9 @@ const HUMANS: MissionDef[] = [
       L('L\'avant-poste du milieu rapporte de l\'or à celui qui le tient.', 'The outpost in the middle pays gold to whoever holds it.'),
     ],
     foes: [
-      { name: 'Croqueville', race: 'reptiles', brain: { difficulty: 'easy', personality: 'balanced' }, noChampion: true, mods: [mul('baseHp', 0.7), ...purse(0.5)] },
-      { name: 'Marigot-les-Bains', race: 'reptiles', brain: { difficulty: 'easy', personality: 'economist' }, noChampion: true, mods: [mul('baseHp', 0.7), ...purse(0.5)], from: 2 },
-      { name: 'Vase-sur-Mer', race: 'reptiles', brain: { difficulty: 'easy', personality: 'balanced' }, noChampion: true, mods: [mul('baseHp', 0.7), ...purse(0.5)], from: 3 },
+      { name: 'Croqueville', race: 'reptiles', brain: { difficulty: 'easy', personality: 'balanced' }, noChampion: true, mods: [mul('baseHp', 0.9), ...purse(0.5)] },
+      { name: 'Marigot-les-Bains', race: 'reptiles', brain: { difficulty: 'easy', personality: 'economist' }, noChampion: true, mods: [mul('baseHp', 0.9), ...purse(0.5)], from: 2 },
+      { name: 'Vase-sur-Mer', race: 'reptiles', brain: { difficulty: 'easy', personality: 'balanced' }, noChampion: true, mods: [mul('baseHp', 0.9), ...purse(0.5)], from: 3 },
     ],
     outposts: [0.5],
     objectives: [
@@ -335,8 +347,8 @@ const HUMANS: MissionDef[] = [
         )],
       },
       {
-        id: 'ten', when: ['time', '>=', 170], do: [say(
-          gadin('Il est dix heures, chef. J\'ai regardé le soleil. Maintenant, je ne vois plus rien.', 'It\'s ten o\'clock, chief. I checked the sun. Now I can\'t see a thing.'),
+        id: 'sun', when: ['time', '>=', 170], do: [say(
+          gadin('Il est presque midi, chef. J\'ai regardé le soleil. Maintenant, je ne vois plus rien.', 'It\'s nearly noon, chief. I checked the sun. Now I can\'t see a thing.'),
         )],
       },
       {
@@ -347,13 +359,13 @@ const HUMANS: MissionDef[] = [
         )],
       },
       {
-        id: 'eleven', when: ['time', '>=', 480], do: [say(
-          jeanne('Onze heures passées. On accélère, avec les pieds et avec les poings.', 'It\'s past eleven. Speed up, feet and fists alike.'),
+        id: 'hurry', when: ['time', '>=', 480], do: [say(
+          jeanne('Midi dans quatre minutes. On accélère, avec les pieds et avec les poings.', 'Noon in four minutes. Speed up, feet and fists alike.'),
         )],
       },
       {
-        id: 'almost', when: ['time', '>=', 640], do: [tell(
-          gadin('Midi moins cinq ! J\'entends déjà les trompettes !', 'Five to noon! I can hear the trumpets already!'),
+        id: 'almost', when: ['time', '>=', 660], do: [tell(
+          gadin('Midi moins une ! J\'entends déjà les trompettes !', 'One minute to noon! I can hear the trumpets already!'),
         )],
       },
     ],
@@ -369,14 +381,15 @@ const HUMANS: MissionDef[] = [
     id: 'humans_3', race: 'humans', order: 3, chapter: 3, map: 'canyon', startAge: 1, maxAge: 3, gold: 520, fort: { wall: 2, turrets: ['gunner'] }, line: 0.2,
     title: L('Le siège de Fort-Gribouille', 'The Siege of Fort Scribble'),
     briefing: L(
-      'Jeanne a récupéré son stylo. Croc-Monsieur veut récupérer son cure-dent. C\'est le même objet, et il arrive avec tout le marais. Fort-Gribouille doit tenir.',
-      'Joan got her pen back. Lord Chompion wants his toothpick back. It is the same object, and he is bringing the whole swamp. Fort Scribble must hold.',
+      'Jeanne a récupéré son stylo. Croc-Monsieur veut récupérer son cure-dent, et il arrive avec tout le marais. Évidemment, c\'est le même objet. Fort-Gribouille doit tenir.',
+      'Joan got her pen back. Lord Chompion wants his toothpick back, and he is bringing the whole swamp. Naturally, it is the same object. Fort Scribble must hold.',
     ),
     rules: [
       L('L\'ennemi sort d\'un portail indestructible : ici, on défend, il n\'y a rien à raser.', 'The enemy pours out of an indestructible portal: you defend, there is nothing to flatten.'),
       L('Le fort commence avec un mur et une tourelle.', 'The fort starts with a wall and a turret.'),
     ],
     foes: [{ name: 'Croqueville', race: 'reptiles', brain: 'script', portal: true }],
+    horde: 3,
     objectives: [
       { id: 'hold', main: true, text: L('Tiens le fort jusqu\'à l\'arrivée de Croc-Monsieur', 'Hold the fort until Lord Chompion arrives'), track: 'time', target: 390, show: 'time' },
       { id: 'croc', main: true, after: 'hold', text: L('Mets Croc-Monsieur K.-O.', 'Knock out Lord Chompion'), track: 'ko:croc', target: 100, show: 'percent' },
@@ -462,7 +475,8 @@ const REPTILES: MissionDef[] = [
       L('On n\'évolue pas le dimanche : tu restes à la Préhistoire jusqu\'au bout.', 'No evolving on Sundays: you stay in the Stone Age to the end.'),
       L('L\'ennemi, lui, change d\'âge. Tiens jusqu\'au dîner.', 'The enemy does change ages. Hold out until dinner.'),
     ],
-    foes: [{ name: 'La Coalition', race: 'humans', brain: 'script', portal: true }],
+    foes: [{ name: 'Fort-Gribouille', race: 'humans', brain: 'script', portal: true }],
+    horde: 2.5,
     line: 0.35,
     outposts: [0.35],
     objectives: [
@@ -489,14 +503,22 @@ const REPTILES: MissionDef[] = [
         )],
       },
       { id: 'riders', when: ['time', '>=', 100], do: [{ a: 'spawn', units: { humans_0_fast: 3 } }] },
-      { id: 'sgt1', when: ['time', '>=', 125], do: [{ a: 'spawn', units: { humans_0_heavy: 1 }, key: 'sgt', level: 3 }] },
+      {
+        id: 'sgt1', when: ['time', '>=', 125], do: [{ a: 'spawn', units: { humans_0_heavy: 1 }, key: 'sgt', level: 3 }, tell(
+          jeanne('Premier sergent ! Montrez-leur comment on réveille quelqu\'un.', 'First sergeant! Show them how we wake people up.'),
+        )],
+      },
       {
         id: 'sandals', when: ['time', '>=', 165], do: [{ a: 'foeAge', age: 1 }, say(
           croc('Des sandales. Avec des chaussettes. Quelle horreur.', 'Sandals. With socks. Ghastly.'),
         )],
       },
       { id: 'b', when: between(166, 300), every: 29, do: [{ a: 'spawn', units: { humans_1_melee: 2, humans_1_ranged: 1, humans_0_melee: 1 }, grow: 0.25 }] },
-      { id: 'sgt2', when: ['time', '>=', 235], do: [{ a: 'spawn', units: { humans_1_heavy: 1 }, key: 'sgt', level: 2 }] },
+      {
+        id: 'sgt2', when: ['time', '>=', 235], do: [{ a: 'spawn', units: { humans_1_heavy: 1 }, key: 'sgt', level: 2 }, tell(
+          jeanne('Deuxième sergent ! Et cette fois, on ne prend pas le thé.', 'Second sergeant! And no stopping for tea this time.'),
+        )],
+      },
       {
         id: 'evolve', when: ['time', '>=', 255], do: [say(
           croc('Évoluer ? Un dimanche ? Et pourquoi pas travailler, tant qu\'on y est ?', 'Evolve? On a Sunday? Why not work, while we\'re at it?'),
@@ -508,7 +530,11 @@ const REPTILES: MissionDef[] = [
           kiki('Grrouik ! (Traduction : « J\'ai ramené des copains ! »)', 'Screeonk! (Translation: "I brought friends!")'),
         )],
       },
-      { id: 'sgt3', when: ['time', '>=', 345], do: [{ a: 'spawn', units: { humans_1_heavy: 1, humans_1_special: 1 } }, { a: 'spawn', units: { humans_1_heavy: 1 }, key: 'sgt', level: 3 }] },
+      {
+        id: 'sgt3', when: ['time', '>=', 345], do: [{ a: 'spawn', units: { humans_1_melee: 3, humans_1_special: 1 } }, { a: 'spawn', units: { humans_1_heavy: 1 }, key: 'sgt', level: 3 }, tell(
+          jeanne('Dernier sergent. Après lui, il ne me reste que Gadin.', 'Last sergeant. After him, all I have left is Tumble.'),
+        )],
+      },
       { id: 'rescue', when: ['baseHp', '<=', 40], do: [{ a: 'power', race: 'reptiles', slot: 2, side: 'ally', at: 'crowd' }] },
       { id: 'last', when: ['time', '>=', 408], do: [{ a: 'spawn', units: { humans_1_fast: 5 }, gap: 0.1 }] },
       {
@@ -538,6 +564,7 @@ const REPTILES: MissionDef[] = [
       L('Si elle tombe, la mission est perdue.', 'If she falls, the mission is lost.'),
     ],
     foes: [{ name: 'Boulonville', race: 'machines', brain: 'script', portal: true }],
+    horde: 4,
     objectives: [
       {
         id: 'granny', main: true, text: L('Amène Mamie Tricote à la casse', 'Bring Granny Purl to the scrapyard'),
@@ -549,7 +576,7 @@ const REPTILES: MissionDef[] = [
     triggers: [
       {
         id: 'start', when: ['time', '>=', 0], do: [
-          { a: 'spawn', side: 'ally', units: { reptiles_0_giant: 1 }, key: 'granny', at: 0.02, boss: { hp: 4.5, dmg: 1, size: 1.15 } },
+          { a: 'spawn', side: 'ally', units: { reptiles_0_giant: 1 }, key: 'granny', at: 0.02, boss: { hp: 10, dmg: 1, size: 1.15 } },
         ],
       },
       { id: 'calm', when: ['since:start', '>=', 1], do: [{ a: 'order', key: 'granny', to: 0.05 }, { a: 'effect', key: 'granny', k: 'slow', dur: 3600, p: 0.7 }] },
@@ -616,18 +643,19 @@ const REPTILES: MissionDef[] = [
     ),
     rules: [
       L('Un champ de force protège la base ennemie jusqu\'au K.-O. de T0RGN0L3.', 'A force field protects the enemy base until W4LL0P is knocked out.'),
+      L('Il ne sort qu\'au bout de 3 min 30 : prépare ton armée et prends l\'avant-poste.', 'He only comes out after 3:30: build your army and take the outpost.'),
       L('En surchauffe, il tape plus fort, puis il s\'arrête : c\'est le moment.', 'When he overheats he hits harder, then he shuts down: that is your chance.'),
     ],
     foes: [
-      { name: 'Boulonville', race: 'machines', brain: { difficulty: 'easy', personality: 'balanced' }, noChampion: true, mods: [mul('baseHp', 0.4), ...purse(0.4)], fort: { wall: 1, turrets: ['gunner'] } },
-      { name: 'Rivet-Plage', race: 'machines', brain: { difficulty: 'easy', personality: 'turtle' }, noChampion: true, mods: [mul('baseHp', 0.35), ...purse(0.35)], from: 2 },
-      { name: 'Clé-de-Douze', race: 'machines', brain: { difficulty: 'easy', personality: 'balanced' }, noChampion: true, mods: [mul('baseHp', 0.35), ...purse(0.35)], from: 3 },
+      { name: 'Boulonville', race: 'machines', brain: { difficulty: 'easy', personality: 'balanced' }, noChampion: true, mods: [mul('baseHp', 0.6), ...purse(0.6)], fort: { wall: 1, turrets: ['gunner'] } },
+      { name: 'Rivet-Plage', race: 'machines', brain: { difficulty: 'easy', personality: 'turtle' }, noChampion: true, mods: [mul('baseHp', 0.5), ...purse(0.5)], from: 2 },
+      { name: 'Clé-de-Douze', race: 'machines', brain: { difficulty: 'easy', personality: 'balanced' }, noChampion: true, mods: [mul('baseHp', 0.5), ...purse(0.5)], from: 3 },
     ],
     outposts: [0.5],
     objectives: [
       { id: 'boss', main: true, text: L('Mets T0RGN0L3 K.-O.', 'Knock out W4LL0P'), track: 'ko:boss', target: 100, show: 'percent' },
       { id: 'plant', main: true, after: 'boss', text: L('Rase l\'usine', 'Flatten the factory'), track: 'siege', target: 100, show: 'percent' },
-      { id: 'post', main: false, text: L('Tiens l\'avant-poste 3 minutes en tout', 'Hold the outpost for 3 minutes in total'), track: 'outpost', target: 180, show: 'time' },
+      { id: 'post', main: false, text: L('Tiens l\'avant-poste 4 minutes en tout', 'Hold the outpost for 4 minutes in total'), track: 'outpost', target: 240, show: 'time' },
       {
         id: 'half', main: false, mode: 'keep', text: L('Garde ta base au-dessus de 50 % de PV', 'Keep your base above 50% HP'),
         track: 'baseHp', target: 100, fail: ['baseHp', '<=', 50], show: 'percent',
@@ -641,6 +669,7 @@ const REPTILES: MissionDef[] = [
           torgnole('Négatif. Pièce 47-B. Antenne.', 'Negative. Part 47-B. Antenna.'),
         )],
       },
+      { id: 'patrol', when: ['time', '>=', 45], every: 32, do: [{ a: 'spawn', units: { machines_2_melee: 5, machines_2_ranged: 3 }, grow: 0.12 }] },
       {
         id: 'manual', when: ['time', '>=', 95], do: [say(
           notice('Étape 1 : accueillir les visiteurs. Étape 2 : voir étape 1, mais plus fort.', 'Step 1: greet the visitors. Step 2: see step 1, but harder.'),
@@ -648,7 +677,7 @@ const REPTILES: MissionDef[] = [
       },
       {
         id: 'enter', when: ['time', '>=', 210], do: [
-          { a: 'spawn', units: { machines_champion: 1 }, side: 0, key: 'boss', level: 2, boss: { hp: 1, dmg: 0.65, size: 1.45, age: 2 } },
+          { a: 'spawn', units: { machines_champion: 1 }, side: 0, key: 'boss', level: 2, boss: { hp: 4.5, dmg: 0.65, size: 1.45, age: 2 } },
           tell(torgnole('Bip. Trois réglages disponibles : taper, taper, redémarrer.', 'Beep. Three settings available: hit, hit, restart.')),
         ],
       },
@@ -697,7 +726,7 @@ const REPTILES: MissionDef[] = [
 
 const MACHINES: MissionDef[] = [
   {
-    id: 'machines_1', race: 'machines', order: 7, chapter: 1, map: 'scrapyard', startAge: 2, maxAge: 2, gold: 1650,
+    id: 'machines_1', race: 'machines', order: 7, chapter: 1, map: 'scrapyard', startAge: 2, maxAge: 2, gold: 2400,
     title: L('Notice incomplète', 'Some Assembly Required'),
     briefing: L(
       'Version de T0RGN0L3. Unité assemblée il y a 3 000 ans. Pièce manquante : 47-B, retrouvée ce matin grâce à un aimant. Problème : des reptiles squattent le dépôt, et la comptabilité a gelé le budget.',
@@ -708,8 +737,8 @@ const MACHINES: MissionDef[] = [
       L('Chaque dépôt capturé contient des pièces d\'or.', 'Every depot you capture holds gold.'),
       L('Sans troupe et sans or pour en acheter, c\'est perdu.', 'No troops and no gold to buy any means defeat.'),
     ],
-    mods: [mul('goldPassive', 0), mul('goldMine', 0), mul('bounty', 1.4)],
-    foes: [{ name: 'Croqueville', race: 'reptiles', brain: 'script', mods: [mul('baseHp', 0.85)], fort: { wall: 2, turrets: ['gunner', 'mortar'] } }],
+    mods: [mul('goldPassive', 0), mul('goldMine', 0), mul('bounty', 4.5)],
+    foes: [{ name: 'Croqueville', race: 'reptiles', brain: 'script', mods: [mul('baseHp', 0.5), mul('dmg', 0.75)], fort: { wall: 1, turrets: ['gunner'] } }],
     outposts: [0.25, 0.5, 0.75],
     objectives: [
       { id: 'nest', main: true, text: L('Rase le nid des reptiles', 'Flatten the reptile nest'), track: 'siege', target: 100, show: 'percent' },
@@ -719,16 +748,16 @@ const MACHINES: MissionDef[] = [
       },
       { id: 'save', main: false, mode: 'final', text: L('Termine avec 800 pièces d\'or en caisse', 'Finish with 800 gold in the bank'), track: 'gold', target: 800, show: 'count' },
       {
-        id: 'thrift', main: false, mode: 'keep', text: L('Ne perds pas plus de 10 machines', 'Lose no more than 10 machines'),
-        track: 'losses', target: 10, fail: ['losses', '>=', 10.01], show: 'count',
+        id: 'thrift', main: false, mode: 'keep', text: L('Ne perds pas plus de 25 machines', 'Lose no more than 25 machines'),
+        track: 'losses', target: 25, fail: ['losses', '>=', 25.01], show: 'count',
       },
     ],
     triggers: [
       {
         id: 'guards', when: ['time', '>=', 0], do: [
           { a: 'spawn', units: { reptiles_2_melee: 3, reptiles_2_ranged: 3 }, at: 0.26, post: 0.26 },
-          { a: 'spawn', units: { reptiles_2_heavy: 2, reptiles_2_melee: 2, reptiles_2_ranged: 3, reptiles_2_special: 1 }, at: 0.52, post: 0.52 },
-          { a: 'spawn', units: { reptiles_2_heavy: 3, reptiles_2_melee: 4, reptiles_2_ranged: 4, reptiles_2_special: 2 }, at: 0.78, post: 0.78 },
+          { a: 'spawn', units: { reptiles_2_heavy: 1, reptiles_2_melee: 2, reptiles_2_ranged: 3, reptiles_2_special: 1 }, at: 0.52, post: 0.52 },
+          { a: 'spawn', units: { reptiles_2_heavy: 2, reptiles_2_melee: 3, reptiles_2_ranged: 3, reptiles_2_special: 1 }, at: 0.78, post: 0.78 },
         ],
       },
       {
@@ -738,18 +767,19 @@ const MACHINES: MissionDef[] = [
         )],
       },
       { id: 'raid', when: ['time', '>=', 55], every: 45, do: [{ a: 'spawn', units: { reptiles_2_fast: 2 }, grow: 0.1 }] },
+      ...[0, 1, 2].map((i): Trigger => ({ id: `take${i}`, when: [`held:${i}`, '>=', 1], do: [{ a: 'add', what: 'depots', n: 1 }] })),
       {
-        id: 'depot1', when: ['held:0', '>=', 1], do: [{ a: 'gold', amount: 700 }, tell(
+        id: 'depot1', when: ['var:depots', '>=', 1], do: [{ a: 'gold', amount: 700 }, tell(
           torgnole('Dépôt récupéré. Contenu : 700 pièces et une chaussette.', 'Depot recovered. Contents: 700 gold and one sock.'),
         )],
       },
       {
-        id: 'depot2', when: ['held:1', '>=', 1], do: [{ a: 'gold', amount: 900 }, tell(
+        id: 'depot2', when: ['var:depots', '>=', 2], do: [{ a: 'gold', amount: 900 }, tell(
           notice('Étape 5 : ne pas perdre la chaussette.', 'Step 5: do not lose the sock.'),
         )],
       },
       {
-        id: 'depot3', when: ['held:2', '>=', 1], do: [{ a: 'gold', amount: 1300 }, { a: 'xp', amount: 1500 }, { a: 'unlockAge', age: 3 }, tell(
+        id: 'depot3', when: ['var:depots', '>=', 3], do: [{ a: 'gold', amount: 1300 }, { a: 'xp', share: 1 }, { a: 'unlockAge', age: 3 }, tell(
           torgnole('Troisième dépôt. Deuxième chaussette. Mise à jour « Âge de la poudre » disponible.', 'Third depot. Second sock. "Gunpowder Age" update available.'),
         )],
       },
@@ -782,9 +812,9 @@ const MACHINES: MissionDef[] = [
       L('Si l\'ennemi y arrive avant toi, c\'est perdu.', 'If the enemy gets there first, you lose.'),
     ],
     foes: [
-      { name: 'Fort-Gribouille', race: 'humans', brain: { difficulty: 'normal', personality: 'economist' }, mods: purse(0.65), fort: { wall: 2, turrets: ['gunner', 'mortar'] } },
-      { name: 'Croqueville', race: 'reptiles', brain: { difficulty: 'normal', personality: 'balanced' }, mods: purse(0.65), from: 2 },
-      { name: 'Gribouille-les-Bains', race: 'humans', brain: { difficulty: 'normal', personality: 'balanced' }, mods: purse(0.65), from: 3 },
+      { name: 'Fort-Gribouille', race: 'humans', brain: { difficulty: 'normal', personality: 'economist' }, mods: purse(0.8), fort: { wall: 2, turrets: ['gunner', 'mortar'] } },
+      { name: 'Croqueville', race: 'reptiles', brain: { difficulty: 'normal', personality: 'balanced' }, mods: purse(0.8), from: 2 },
+      { name: 'Gribouille-les-Bains', race: 'humans', brain: { difficulty: 'normal', personality: 'balanced' }, mods: purse(0.8), from: 3 },
     ],
     outposts: [0.5],
     objectives: [
@@ -793,8 +823,8 @@ const MACHINES: MissionDef[] = [
         id: 'cut', main: true, mode: 'keep', text: L('Ne laisse pas l\'ennemi la tenir 3 min 30', 'Do not let the enemy hold it for 3:30'),
         track: 'foeOutpost', target: 210, fail: ['foeOutpost', '>=', 210], show: 'time',
       },
-      { id: 'grip', main: false, text: L('Garde la ligne 75 secondes sans coupure', 'Keep the line open for 75 seconds straight'), track: 'grip', target: 75, show: 'time' },
-      { id: 'quick', main: false, text: L('Termine en moins de 8 minutes', 'Finish within 8 minutes'), track: 'outpost', target: 210, deadline: 480, show: 'time' },
+      { id: 'grip', main: false, text: L('Garde la ligne 2 minutes sans coupure', 'Keep the line open for 2 minutes straight'), track: 'grip', target: 120, show: 'time' },
+      { id: 'quick', main: false, text: L('Termine en moins de 6 minutes', 'Finish within 6 minutes'), track: 'outpost', target: 210, deadline: 360, show: 'time' },
     ],
     triggers: [
       {
@@ -846,6 +876,7 @@ const MACHINES: MissionDef[] = [
       L('À la troisième nuit, il ne rentre plus se coucher.', 'On the third night, he no longer goes back to bed.'),
     ],
     foes: [{ name: 'Crypte Goutte', race: 'undead', brain: 'script', portal: true }],
+    horde: 2.5,
     objectives: [
       { id: 'count', main: true, text: L('Mets le Comte Goutte K.-O.', 'Knock out Count Drip'), track: 'ko:count', target: 100, show: 'percent' },
       {
@@ -867,7 +898,7 @@ const MACHINES: MissionDef[] = [
       { id: 'dusk', when: ['time', '>=', 20], every: 32, do: [{ a: 'spawn', units: { undead_3_melee: 3, undead_3_ranged: 1 }, grow: 0.12 }] },
       {
         id: 'night1', when: ['time', '>=', 75], do: [
-          { a: 'spawn', units: { undead_champion: 1 }, key: 'count', level: 3, boss: { hp: 3.8, dmg: 0.85, size: 1.45 } },
+          { a: 'spawn', units: { undead_champion: 1 }, key: 'count', level: 3, boss: { hp: 13, dmg: 0.85, size: 1.45 } },
           { a: 'spawn', units: { undead_3_heavy: 1, undead_3_fast: 3 } },
           tell(comte('Qui sonne à ma crypte ? J\'avais presque fermé l\'œil. Depuis 1347.', 'Who rings at my crypt? I had almost nodded off. Since 1347.')),
         ],
@@ -939,8 +970,9 @@ const UNDEAD: MissionDef[] = [
       L('La crypte est classée monument historique : ni tourelle, ni mur, ni piège.', 'The crypt is a listed monument: no turrets, no walls, no traps.'),
     ],
     foes: [{ name: 'Chantier Gadin', race: 'humans', brain: 'script', mods: [mul('baseHp', 0.6)] }],
+    horde: 1.4,
     outposts: [0.5],
-    meters: [{ name: 'noise', rate: 0.08, perFoe: 0.006, perKey: { drill: 0.22 }, perKill: -0.65 }],
+    meters: [{ name: 'noise', rate: 0.06, perFoe: 0.006, perKey: { drill: 0.14 }, perKill: -0.65 }],
     objectives: [
       { id: 'site', main: true, text: L('Rase le chantier', 'Flatten the building site'), track: 'siege', target: 100, show: 'percent' },
       {
@@ -948,8 +980,8 @@ const UNDEAD: MissionDef[] = [
         track: 'var:noise', target: 100, fail: ['var:noise', '>=', 100], show: 'count',
       },
       {
-        id: 'calm', main: false, mode: 'keep', text: L('Ne dépasse jamais 60 décibels', 'Never go above 60 decibels'),
-        track: 'var:noise', target: 60, fail: ['var:noise', '>=', 60], show: 'count',
+        id: 'calm', main: false, mode: 'keep', text: L('Ne dépasse jamais 50 décibels', 'Never go above 50 decibels'),
+        track: 'var:noise', target: 50, fail: ['var:noise', '>=', 50], show: 'count',
       },
       { id: 'sappers', main: false, text: L('Fais taire 5 sapeurs', 'Silence 5 sappers'), track: 'down:drill', target: 5, show: 'count' },
     ],
@@ -972,7 +1004,7 @@ const UNDEAD: MissionDef[] = [
           jeanne('Partout !', 'Everywhere!'),
         )],
       },
-      { id: 'loud', when: ['var:noise', '>=', 50], do: [say(comte('Cinquante décibels ! Mon cercueil vibre !', 'Fifty decibels! My coffin is buzzing!'))] },
+      { id: 'loud', when: ['var:noise', '>=', 40], do: [say(comte('Quarante décibels ! Mon cercueil vibre !', 'Forty decibels! My coffin is buzzing!'))] },
       { id: 'louder', when: ['var:noise', '>=', 80], do: [tell(comte('Je vais me lever. Et vous n\'aimerez pas ma coiffure.', 'I am about to get up. And you will not like my hair.'))] },
       {
         id: 'bone', when: ['siege', '>=', 45], do: [{ a: 'spawn', units: { humans_3_giant: 1 }, key: 'cannon', boss: { hp: 0.7, dmg: 0.7, size: 1 } }, { a: 'spawn', units: { humans_3_melee: 2 } }, say(
@@ -1004,6 +1036,7 @@ const UNDEAD: MissionDef[] = [
     ],
     mods: [mul('cost', 0.33, ['champion']), mul('championRespawn', 0.25), mul('goldPassive', 0.8)],
     foes: [{ name: 'Les Plaignants', race: 'humans', brain: 'script', portal: true }],
+    horde: 3,
     objectives: [
       { id: 'd1', main: true, text: L('Bats Croc-Monsieur', 'Beat Lord Chompion'), track: 'ko:croc', target: 100, show: 'percent' },
       { id: 'd2', main: true, after: 'd1', text: L('Bats T0RGN0L3', 'Beat W4LL0P'), track: 'ko:torgnole', target: 100, show: 'percent' },
@@ -1016,7 +1049,7 @@ const UNDEAD: MissionDef[] = [
         id: 'style', main: false, mode: 'keep', text: L('Ton champion tombe une fois au plus', 'Your champion falls once at most'),
         track: 'falls', target: 1, fail: ['falls', '>=', 2], show: 'count',
       },
-      { id: 'brisk', main: false, text: L('Termine en moins de 6 minutes', 'Finish within 6 minutes'), track: 'ko:jeanne', target: 100, deadline: 360, show: 'percent' },
+      { id: 'brisk', main: false, text: L('Termine en moins de 8 minutes', 'Finish within 8 minutes'), track: 'ko:jeanne', target: 100, deadline: 480, show: 'none' },
     ],
     triggers: [
       {
@@ -1027,7 +1060,7 @@ const UNDEAD: MissionDef[] = [
       },
       {
         id: 'enter1', when: ['time', '>=', 40], do: [
-          { a: 'spawn', units: { reptiles_champion: 1 }, key: 'croc', level: 3, boss: { hp: 1.5, dmg: 0.85, size: 1.3 } },
+          { a: 'spawn', units: { reptiles_champion: 1 }, key: 'croc', level: 3, boss: { hp: 4, dmg: 1.2, size: 1.3 } },
           { a: 'spawn', units: { reptiles_3_melee: 2 } },
           tell(croc('En garde, cher comte. J\'ai apporté ma serviette.', 'On guard, dear Count. I brought my napkin.')),
         ],
@@ -1036,7 +1069,7 @@ const UNDEAD: MissionDef[] = [
       { id: 'purse1', when: ['done:d1', '>=', 1], do: [{ a: 'gold', amount: 500 }] },
       {
         id: 'enter2', when: ['since:purse1', '>=', 22], do: [
-          { a: 'spawn', units: { machines_champion: 1 }, key: 'torgnole', level: 3, boss: { hp: 1.7, dmg: 0.95, size: 1.3 } },
+          { a: 'spawn', units: { machines_champion: 1 }, key: 'torgnole', level: 3, boss: { hp: 4.6, dmg: 1.2, size: 1.3 } },
           { a: 'spawn', units: { machines_3_melee: 2, machines_3_ranged: 1 } },
           tell(torgnole('Duel accepté. Mode politesse : désactivé.', 'Duel accepted. Politeness mode: off.')),
         ],
@@ -1045,7 +1078,7 @@ const UNDEAD: MissionDef[] = [
       { id: 'purse2', when: ['done:d2', '>=', 1], do: [{ a: 'gold', amount: 700 }] },
       {
         id: 'enter3', when: ['since:purse2', '>=', 22], do: [
-          { a: 'spawn', units: { humans_champion: 1 }, key: 'jeanne', level: 3, boss: { hp: 2, dmg: 1, size: 1.3 } },
+          { a: 'spawn', units: { humans_champion: 1 }, key: 'jeanne', level: 3, boss: { hp: 5.4, dmg: 1.2, size: 1.3 } },
           { a: 'spawn', units: { humans_3_melee: 2, humans_3_ranged: 2 } },
           tell(
             jeanne('Un contre un ! Enfin, un contre un et mes amis.', 'One on one! Well, one on one and my friends.'),
@@ -1068,7 +1101,7 @@ const UNDEAD: MissionDef[] = [
     },
   },
   {
-    id: 'undead_3', race: 'undead', order: 12, chapter: 3, map: 'necropolis', startAge: 4, maxAge: 5, gold: 2000,
+    id: 'undead_3', race: 'undead', order: 12, chapter: 3, map: 'necropolis', startAge: 4, maxAge: 5, gold: 2000, horde: 0.9,
     title: L('La paix royale', 'Rest in Peace Treaty'),
     briefing: L(
       'Le traité est prêt : la paix, un jour férié, et le silence de huit heures à vingt heures. Il manque trois signatures. Les autres peuples veulent bien signer, mais ils négocient avec les poings.',

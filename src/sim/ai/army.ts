@@ -1,10 +1,10 @@
 import type { ShopRole } from '../types';
 import { QUEUE_MAX, TICK_RATE } from '../constants';
 import { SHOP_ROLES } from '../data/index';
-import { powi, shopUnit, trainTicks, unitCost } from '../queries';
+import { check, powi, shopUnit, trainTicks, unitCost } from '../queries';
 import { rand, randRange } from '../rng';
-import { buy, foesOf, forgets, hunch, type Mind, purse, spare, timeLeft } from './mind';
-import { worthAgainst } from './scout';
+import { buy, foesOf, forgets, hunch, type Mind, purse, spare } from './mind';
+import { DIET, worthAgainst } from './scout';
 import { type Fighter, recruit } from './value';
 
 /** Une vague en cours d'achat est une chaîne : une lettre par troupe, dans l'ordre de sortie. */
@@ -13,7 +13,7 @@ const ROLE_OF: Record<string, ShopRole> = { m: 'melee', r: 'ranged', h: 'heavy',
 const isBack = (r: ShopRole): boolean => r === 'ranged' || r === 'special';
 const isBig = (r: ShopRole): boolean => r === 'giant' || r === 'champion';
 
-interface Option {
+export interface Option {
   role: ShopRole;
   f: Fighter;
   cost: number;
@@ -48,10 +48,9 @@ function appraise(m: Mind, storm: boolean): Option[] {
     const cost = unitCost(p, role);
     const f = recruit(p, role, sc.meleeOnly);
     f.q *= cost / (cost + (def.pop * m.gold - cost) * cramped);
-    let worth = worthAgainst(foesOf(m), sc.crowd, f);
-    // Un soutien vaut ce qu'il ajoute aux autres, et deux infirmiers ne soignent pas deux fois plus.
-    const helpers = role === 'special' ? sc.roles.special / cost : 0;
-    worth += Math.min(1.6, (f.prof.support * Math.min(squad, m.gold * 14)) / (cost * (1 + helpers)));
+    let worth = worthAgainst(foesOf(m), sc.crowd, f, p.age, sc.meleeOnly);
+    // Un soutien vaut ce qu'il ajoute aux autres : presque rien dans une petite troupe, beaucoup dans une grande.
+    if (f.prof.support > 0.05) worth *= 0.6 + 0.8 * Math.min(1, squad / (m.gold * 14));
     // À la porte d'en face, ce qui casse les murs prend de la valeur.
     if (siege) worth *= 0.85 + 0.4 * Math.min(1.4, f.prof.siege);
     // Un géant qui met dix secondes à sortir arrive après la bataille si la base n'en a plus que quinze.
@@ -59,7 +58,7 @@ function appraise(m: Mind, storm: boolean): Option[] {
     // Plus l'IA est fine, plus elle tranche en faveur des bons contres.
     const thrift = 1 + m.talent.cheap * (m.gold / cost - 1);
     const pet = PETS[m.v.pet!] === role ? 1.5 : 1;
-    const want = lean((2 * worth) / (1 + worth), m.talent.counter) * thrift * pet * (m.temper.taste[role] ?? 1) * hunch(m);
+    const want = DIET[role] * lean((2 * worth) / (1 + worth), m.talent.counter) * thrift * pet * (m.temper.taste[role] ?? 1) * hunch(m);
     list.push({ role, f, cost, pop: def.pop, worth, want: Math.max(0.001, want) });
   }
   return list;
@@ -104,12 +103,9 @@ function compose(m: Mind, options: Option[], budget: number, room: number, count
     let best: Option | null = null;
     let top = -1e9;
     for (const o of options) {
-      if (o.cost > gold || o.pop > pop) continue;
+      if (isBig(o.role) || o.cost > gold || o.pop > pop) continue;
       // Un lourd tout seul n'est pas une vague.
-      if (wave.length === 0 && !isBig(o.role) && o.cost > budget * 0.7 && budget > m.gold * 2) continue;
-      if (o.role === 'champion' && wave.includes(o)) continue;
-      // Un géant à la fois, deux sur le tard ; davantage quand c'est la place qui manque et non l'or.
-      if (o.role === 'giant' && have.giant > o.cost * (budget > m.gold * 40 ? 2.6 : m.p.age < 3 ? 0.6 : 1.4)) continue;
+      if (wave.length === 0 && o.cost > budget * 0.7 && budget > m.gold * 2) continue;
       // Jamais de tireurs sans personne devant, jamais de soutien sans armée.
       if (isBack(o.role) && front < (total + o.cost) * 0.42) continue;
       if (o.role === 'special' && (have.special > total * 0.2 || total < m.gold * 3)) continue;
@@ -132,30 +128,30 @@ function compose(m: Mind, options: Option[], budget: number, room: number, count
 /** Les lents partent devant pour que tout le monde arrive ensemble ; les tireurs suivent la ligne de front. */
 const marchOrder = (o: Option): number => o.f.prof.def.speed + (isBack(o.role) ? 14 : 0) + (o.role === 'fast' ? 30 : 0);
 
-/**
- * Prochain objectif de vague, en fantassins : ordinaire, avec le champion, ou avec un géant. Plus la grosse
- * troupe surclasse les autres face à l'armée d'en face, plus l'IA accepte d'économiser longtemps pour elle.
- */
+/** Taille de la prochaine vague, en fantassins. */
 export function nextGoal(m: Mind): void {
   const { p, v, talent, temper } = m;
-  const first = !v.waves;
-  let units = temper.wave * talent.wave * (first ? 0.5 + 0.25 * temper.opening : 1 + 0.06 * p.age) * (v.mood ?? 1) * randRange(m.s, 0.85, 1.2);
-  v.usual = Math.round(Math.max(2, units) * 10) / 10;
-  const options = appraise(m, false);
-  let common = 0.05;
-  for (const o of options) if (!isBig(o.role)) common = Math.max(common, o.worth);
-  for (const role of ['champion', 'giant'] as const) {
-    const o = options.find((q) => q.role === role);
-    if (!o || (role === 'giant' && rand(m.s) > temper.giant)) continue;
-    const better = Math.min(2, Math.max(0.6, o.worth / common));
-    const within = (Math.max(0, purse(m, 'army')) + m.income * 0.6 * talent.saving * better) / m.gold;
-    const cost = o.cost / m.gold + 2;
-    if (cost > within) continue;
-    units = Math.max(units, cost);
-    break;
-  }
-  v.goal = Math.max(v.usual, Math.round(units * 10) / 10);
+  const units = temper.wave * talent.wave * (v.waves ? 1 + 0.06 * p.age : 0.5 + 0.25 * temper.opening) * (v.mood ?? 1) * randRange(m.s, 0.85, 1.2);
+  v.goal = Math.round(Math.max(2, units) * 10) / 10;
 }
+
+/** Vedette pour laquelle on met de l'or de côté : le champion et un géant, chacun son tour, un seul géant à la fois. */
+export function nextStar(m: Mind): Option | null {
+  const { options } = outlook(m);
+  const hero = options.find((o) => o.role === 'champion') ?? null;
+  const giant = m.sc.roles.giant > 0 ? null : options.find((o) => o.role === 'giant') ?? null;
+  return hero && (!giant || m.v.encore !== 1) ? hero : giant;
+}
+
+/** L'or est là et la base ne s'écroule pas : la vedette entre en scène. */
+export function callStar(m: Mind, o: Option): void {
+  const { stance } = outlook(m);
+  if (o.pop > m.sc.popFree || purse(m, 'star') < o.cost * 0.85 || (stance !== 'calm' && trainTicks(m.p, o.role) / TICK_RATE > m.sc.holdout * 0.6)) return;
+  if (!buy(m, { k: 'train', role: o.role }, o.cost, 'star')) return;
+  m.sc.popFree -= o.pop;
+  m.v.encore = o.role === 'champion' ? 1 : 0;
+}
+
 export const goalGold = (m: Mind): number => m.v.goal! * m.gold;
 
 function train(m: Mind, role: ShopRole, priority = false): boolean {
@@ -166,57 +162,43 @@ function train(m: Mind, role: ShopRole, priority = false): boolean {
   return true;
 }
 
-/** Fait vivre l'armée : finir la vague commencée, défendre, sinon en lancer une quand c'est le bon moment. */
+/** Fait vivre l'armée : une vague est décidée d'un bloc, puis achetée troupe après troupe, dès que l'or rentre. */
 export function leadArmy(m: Mind): void {
-  const { sc, ai, p, talent } = m;
-  if (ai.plan) {
-    marchOn(m);
-    return;
-  }
-  if (sc.popFree < 1 || p.queue.length > QUEUE_MAX - 3) return;
-  const near = sc.danger > talent.alarm;
-  if (near && outlook(m).stance === 'last') {
-    launch(m, compose(m, outlook(m).options, p.gold - (m.v.drawer ?? 0), sc.popFree, QUEUE_MAX - p.queue.length));
-    return;
-  }
-  if (near && talent.composure < 1) {
-    // Les nerveux envoient ce qu'ils ont dès qu'ils l'ont : leurs renforts meurent un par un et enrichissent l'ennemi.
-    const enough = Math.max(m.gold, goalGold(m) * talent.composure);
-    if (spare(m) - Math.max(0, purse(m, 'def')) >= enough) launch(m, compose(m, outlook(m).options, enough * 1.35, sc.popFree, QUEUE_MAX - p.queue.length));
-    return;
-  }
-  const rest = (m.s.tick - (m.v.waveAt ?? 0)) / TICK_RATE;
-  if (rest < talent.mercy && sc.lead > 0.6 && sc.allies >= 3 && sc.ally > sc.enemy * 1.25) return;
-  // Assez attendu le champion ou le géant : une vague ordinaire fera l'affaire.
-  const goal = (rest > talent.boredom ? m.v.usual! : m.v.goal!) * m.gold;
-  if (purse(m, 'army') < goal * 0.75 || spare(m) < goal || forgets(m)) return;
-  const budget = Math.min(spare(m), Math.max(goal * 1.35, purse(m, 'army')));
-  const wave = compose(m, outlook(m).options, budget, sc.popFree, QUEUE_MAX + 2);
-  // Trop faible pour sortir : on garde l'or au chaud, il servira devant nos tourelles.
-  const strength = sc.ally + wave.reduce((n, o) => n + o.cost * o.worth, 0);
-  if (sc.target && !near && timeLeft(m) > 0 && strength < sc.enemy * m.temper.nerve && spare(m) < goalGold(m) * 2) return;
-  launch(m, wave);
+  if (!m.ai.plan) muster(m);
+  if (m.ai.plan) marchOn(m);
 }
 
-function launch(m: Mind, wave: Option[]): void {
+/** Compose la prochaine vague, sauf si ce n'est pas le moment. */
+function muster(m: Mind): void {
+  const { sc, p, v, talent } = m;
+  if (sc.popFree < 1 || p.queue.length > QUEUE_MAX - 3 || forgets(m)) return;
+  const near = sc.danger > talent.alarm;
+  const rest = (m.s.tick - (v.waveAt ?? 0)) / TICK_RATE;
+  if (!near && rest < talent.mercy && sc.lead > 0.6 && sc.allies >= 3 && sc.ally > sc.enemy * 1.25) return;
+  const wave = compose(m, outlook(m).options, goalGold(m), sc.popFree, QUEUE_MAX + 2);
   if (wave.length === 0) return;
   wave.sort((a, b) => marchOrder(a) - marchOrder(b));
   m.ai.plan = wave.map((o) => LETTER[o.role]).join('');
-  m.v.owed = wave.reduce((n, o) => n + o.cost, 0);
-  m.v.waves = (m.v.waves ?? 0) + 1;
-  m.v.waveAt = m.s.tick;
+  v.waves = (v.waves ?? 0) + 1;
+  v.waveAt = m.s.tick;
   nextGoal(m);
-  marchOn(m);
 }
 
-/** Achète la suite de la vague, au rythme des clics. */
+/** Achète la suite de la vague, au rythme des clics et des rentrées d'or. */
 function marchOn(m: Mind): void {
-  while (m.ai.plan && m.clicks > 0 && m.p.queue.length < QUEUE_MAX) {
-    const role = ROLE_OF[m.ai.plan[0]!]!;
-    m.v.owed = Math.max(0, (m.v.owed ?? 0) - unitCost(m.p, role));
-    // Trop cher maintenant (l'âge a changé) ou champion indisponible : on passe au suivant.
-    train(m, role, true);
-    m.ai.plan = m.ai.plan.slice(1);
+  const { sc, p, ai } = m;
+  const { stance } = outlook(m);
+  while (ai.plan && m.clicks > 0 && p.queue.length < QUEUE_MAX) {
+    const role = ROLE_OF[ai.plan[0]!]!;
+    const cost = unitCost(p, role);
+    // Attaquée, elle pioche dans toutes les bourses ; en danger de mort, même dans celle de l'âge suivant.
+    const funds = stance === 'last' ? p.gold - (m.v.drawer ?? 0) : stance === 'siege' ? spare(m) : Math.min(spare(m), purse(m, 'army') + cost * 0.5);
+    const barred = check(m.s, p, { k: 'train', role });
+    if (barred && barred !== 'gold') ai.plan = ai.plan.slice(1); // champion indisponible
+    else if (funds >= cost) {
+      train(m, role, true);
+      ai.plan = ai.plan.slice(1);
+    } else if (stance !== 'calm' && cost > m.gold * 2.5 && sc.holdout < 60) ai.plan = ai.plan.slice(1); // trop cher pour l'urgence
+    else return;
   }
-  if (!m.ai.plan) delete m.v.owed;
 }

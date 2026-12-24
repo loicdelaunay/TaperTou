@@ -19,48 +19,48 @@ interface RoleTemplate {
 
 export const ROLE_TEMPLATES: Record<UnitRole, RoleTemplate> = {
   melee: {
-    cost: 50, train: 2.4, pop: 1, hp: 135, armor: 0.6, armorType: 'leather', speed: 80, radius: 22, crit: 0.08, critMult: 1.8, dodge: 0.03, pen: 0.35,
-    weapon: { kind: 'melee', dmg: 15, type: 'slash', pen: 0, range: 24, cooldown: 1.0, windup: 0.3, knock: 45, fx: 'sword' },
+    cost: 50, train: 1.6, pop: 1, hp: 195, armor: 0.6, armorType: 'leather', speed: 80, radius: 22, crit: 0.08, critMult: 1.8, dodge: 0.03, pen: 0.35,
+    weapon: { kind: 'melee', dmg: 18.8, type: 'slash', pen: 0, range: 30, cooldown: 1.0, windup: 0.3, knock: 45, fx: 'sword' },
   },
   ranged: {
-    cost: 60, train: 2.8, pop: 1, hp: 78, armor: 0.2, armorType: 'flesh', speed: 74, radius: 20, crit: 0.1, critMult: 1.9, dodge: 0.04, pen: 0.55,
-    weapon: { kind: 'projectile', dmg: 15, type: 'pierce', pen: 0, range: 310, cooldown: 1.45, windup: 0.4, projSpeed: 640, knock: 18, fx: 'arrow' },
-    melee: { kind: 'melee', dmg: 9, type: 'blunt', pen: 0, range: 22, cooldown: 1.1, windup: 0.3, knock: 60, fx: 'fist' },
+    cost: 60, train: 1.9, pop: 1, hp: 93, armor: 0.2, armorType: 'flesh', speed: 74, radius: 20, crit: 0.1, critMult: 1.9, dodge: 0.04, pen: 0.55,
+    weapon: { kind: 'projectile', dmg: 13.7, type: 'pierce', pen: 0, range: 310, cooldown: 1.45, windup: 0.4, projSpeed: 640, knock: 18, fx: 'arrow' },
+    melee: { kind: 'melee', dmg: 8.6, type: 'blunt', pen: 0, range: 22, cooldown: 1.1, windup: 0.3, knock: 60, fx: 'fist' },
   },
   heavy: {
-    cost: 135, train: 4.6, pop: 2, hp: 430, armor: 1.6, armorType: 'plate', speed: 56, radius: 31, crit: 0.06, critMult: 1.8, dodge: 0, pen: 0.9,
-    weapon: { kind: 'melee', dmg: 36, type: 'blunt', pen: 0, range: 30, cooldown: 1.6, windup: 0.5, knock: 150, splash: 34, fx: 'hammer' },
+    cost: 180, train: 3.6, pop: 2, hp: 405, armor: 1.3, armorType: 'plate', speed: 56, radius: 31, crit: 0.06, critMult: 1.8, dodge: 0, pen: 0.9,
+    weapon: { kind: 'melee', dmg: 33.9, type: 'blunt', pen: 0, range: 34, cooldown: 1.6, windup: 0.5, knock: 70, splash: 32, fx: 'hammer' },
   },
   fast: {
-    cost: 100, train: 3.4, pop: 2, hp: 195, armor: 0.5, armorType: 'leather', speed: 150, radius: 30, crit: 0.12, critMult: 1.9, dodge: 0.1, pen: 0.45,
-    weapon: { kind: 'melee', dmg: 23, type: 'slash', pen: 0, range: 28, cooldown: 0.95, windup: 0.26, knock: 70, fx: 'spear' },
+    cost: 110, train: 2.6, pop: 2, hp: 370, armor: 0.5, armorType: 'leather', speed: 150, radius: 30, crit: 0.12, critMult: 1.9, dodge: 0.1, pen: 0.45,
+    weapon: { kind: 'melee', dmg: 33.6, type: 'slash', pen: 0, range: 34, cooldown: 0.95, windup: 0.26, knock: 70, fx: 'spear' },
   },
   special: {
-    cost: 115, train: 4.2, pop: 1, hp: 105, armor: 0.25, armorType: 'flesh', speed: 70, radius: 21, crit: 0.06, critMult: 1.8, dodge: 0.04, pen: 0.5,
-    weapon: { kind: 'projectile', dmg: 12, type: 'energy', pen: 0, range: 270, cooldown: 1.6, windup: 0.45, projSpeed: 480, knock: 10, fx: 'soul' },
-    melee: { kind: 'melee', dmg: 8, type: 'blunt', pen: 0, range: 22, cooldown: 1.2, windup: 0.3, knock: 50, fx: 'club' },
+    cost: 85, train: 2.4, pop: 1, hp: 195, armor: 0.25, armorType: 'flesh', speed: 70, radius: 21, crit: 0.06, critMult: 1.8, dodge: 0.04, pen: 0.5,
+    weapon: { kind: 'projectile', dmg: 17.6, type: 'energy', pen: 0, range: 270, cooldown: 1.6, windup: 0.45, projSpeed: 480, knock: 10, fx: 'soul' },
+    melee: { kind: 'melee', dmg: 7.8, type: 'blunt', pen: 0, range: 22, cooldown: 1.2, windup: 0.3, knock: 50, fx: 'club' },
   },
   giant: {
-    cost: 520, train: 11, pop: 6, hp: 2100, armor: 1.9, armorType: 'plate', speed: 44, radius: 64, crit: 0.05, critMult: 1.7, dodge: 0, pen: 1.2,
-    weapon: { kind: 'melee', dmg: 105, type: 'blunt', pen: 0, range: 52, cooldown: 2.2, windup: 0.75, knock: 280, splash: 78, structMul: 1.5, fx: 'stomp' },
+    cost: 1000, train: 9, pop: 8, hp: 2220, armor: 1.5, armorType: 'plate', speed: 44, radius: 64, crit: 0.05, critMult: 1.7, dodge: 0, pen: 1.2,
+    weapon: { kind: 'melee', dmg: 90.7, type: 'blunt', pen: 0, range: 52, cooldown: 2.2, windup: 0.75, knock: 180, splash: 72, structMul: 1.5, fx: 'stomp' },
   },
   champion: {
     // Le champion s'adapte à l'âge du joueur au moment où il sort (voir state.ts, makeUnit).
-    cost: 420, train: 7, pop: 4, hp: 1250, armor: 1.3, armorType: 'mail', speed: 84, radius: 32, crit: 0.16, critMult: 2.1, dodge: 0.08, pen: 1.1,
-    weapon: { kind: 'melee', dmg: 52, type: 'slash', pen: 0, range: 34, cooldown: 1.1, windup: 0.32, knock: 140, splash: 40, fx: 'sword' },
+    cost: 600, train: 6, pop: 4, hp: 1030, armor: 1.1, armorType: 'mail', speed: 84, radius: 32, crit: 0.16, critMult: 2.1, dodge: 0.08, pen: 1.1,
+    weapon: { kind: 'melee', dmg: 41.1, type: 'slash', pen: 0, range: 38, cooldown: 1.1, windup: 0.32, knock: 100, splash: 38, fx: 'sword' },
   },
   summon: {
-    cost: 0, train: 1, pop: 0, hp: 70, armor: 0.2, armorType: 'flesh', speed: 84, radius: 19, crit: 0.05, critMult: 1.6, dodge: 0, pen: 0.3,
-    weapon: { kind: 'melee', dmg: 10, type: 'slash', pen: 0, range: 22, cooldown: 1.1, windup: 0.3, knock: 25, fx: 'claw' },
+    cost: 0, train: 1, pop: 0, hp: 110, armor: 0.2, armorType: 'flesh', speed: 84, radius: 19, crit: 0.05, critMult: 1.6, dodge: 0, pen: 0.3,
+    weapon: { kind: 'melee', dmg: 13, type: 'slash', pen: 0, range: 26, cooldown: 1.1, windup: 0.3, knock: 25, fx: 'claw' },
   },
 };
 
 /** Tendance de fond de chaque race, appliquée à toutes ses troupes. */
-export const RACE_SCALE: Record<RaceId, { hp: number; dmg: number; armor: number; speed: number; cost: number; train: number }> = {
-  humans: { hp: 1, dmg: 1, armor: 1, speed: 1, cost: 1, train: 1 },
-  reptiles: { hp: 1.04, dmg: 1.02, armor: 1.1, speed: 1.06, cost: 1.05, train: 1 },
-  machines: { hp: 1.24, dmg: 1.05, armor: 1.4, speed: 0.86, cost: 1.2, train: 1.12 },
-  undead: { hp: 0.84, dmg: 0.94, armor: 0.75, speed: 0.98, cost: 0.8, train: 0.8 },
+export const RACE_SCALE: Record<RaceId, { hp: number; dmg: number; pen: number; armor: number; speed: number; cost: number; train: number }> = {
+  humans: { hp: 0.965, dmg: 0.965, pen: 0.85, armor: 1, speed: 1, cost: 1, train: 1 },
+  reptiles: { hp: 1.12, dmg: 1.03, pen: 1, armor: 1.1, speed: 1.06, cost: 1.05, train: 1 },
+  machines: { hp: 1.2, dmg: 1.085, pen: 1, armor: 2.2, speed: 0.86, cost: 1.2, train: 1.12 },
+  undead: { hp: 0.92, dmg: 0.96, pen: 1, armor: 0.75, speed: 0.98, cost: 0.8, train: 0.8 },
 };
 
 export interface UnitSpec {
@@ -128,8 +128,8 @@ export function unit(s: UnitSpec): UnitDef {
     armorType: s.armorType ?? t.armorType,
     speed: r1(t.speed * race.speed * tune.speed),
     radius: Math.round(t.radius * tune.radius),
-    weapon: weapon(t.weapon, s.weapon, dmgMul, scale.armor, t.pen),
-    ...(hasMelee ? { melee: weapon(meleeBase, s.melee, dmgMul, scale.armor, 0.4) } : {}),
+    weapon: weapon(t.weapon, s.weapon, dmgMul, scale.armor * race.pen, t.pen),
+    ...(hasMelee ? { melee: weapon(meleeBase, s.melee, dmgMul, scale.armor * race.pen, 0.4) } : {}),
     crit: s.crit ?? t.crit,
     critMult: s.critMult ?? t.critMult,
     dodge: s.dodge ?? t.dodge,

@@ -1,6 +1,6 @@
 import type { AgeId, PlayerState, Scheduled, Team, Unit, WeaponFx } from './types';
 import { LANE_DEPTH, TICK_RATE, sec } from './constants';
-import { type Ctx, byTurn, defOf, eachNear, frontBase, touchable } from './ctx';
+import { type Ctx, ageOf, byTurn, defOf, eachNear, frontBase, healing, touchable } from './ctx';
 import { addEffect } from './effects';
 import { type Blow, splashUnits, strikeStruct, strikeUnit } from './fight';
 import { dirOf } from './layout';
@@ -15,12 +15,12 @@ import { unitFor } from './data/index';
 
 /** Frappe : nombre d'impacts, rayon de chacun, dégâts (âge 0) et durée d'étalement en secondes. */
 const STRIKES: Record<AgeId, { n: number; r: number; dmg: number; over: number; fx: WeaponFx; type: Blow['type'] }> = {
-  0: { n: 8, r: 74, dmg: 74, over: 1.7, fx: 'boulder', type: 'blunt' },
-  1: { n: 20, r: 42, dmg: 34, over: 1.6, fx: 'arrow', type: 'pierce' },
-  2: { n: 7, r: 86, dmg: 82, over: 1.7, fx: 'boulder', type: 'blunt' },
-  3: { n: 10, r: 72, dmg: 58, over: 1.8, fx: 'cannonball', type: 'explosive' },
-  4: { n: 7, r: 98, dmg: 78, over: 1.1, fx: 'rocket', type: 'explosive' },
-  5: { n: 14, r: 84, dmg: 40, over: 1.6, fx: 'laser', type: 'energy' },
+  0: { n: 8, r: 74, dmg: 61, over: 1.7, fx: 'boulder', type: 'blunt' },
+  1: { n: 20, r: 42, dmg: 28, over: 1.6, fx: 'arrow', type: 'pierce' },
+  2: { n: 7, r: 86, dmg: 67, over: 1.7, fx: 'boulder', type: 'blunt' },
+  3: { n: 10, r: 72, dmg: 48, over: 1.8, fx: 'cannonball', type: 'explosive' },
+  4: { n: 7, r: 98, dmg: 64, over: 1.1, fx: 'rocket', type: 'explosive' },
+  5: { n: 14, r: 84, dmg: 33, over: 1.6, fx: 'laser', type: 'energy' },
 };
 
 export function castPower(c: Ctx, p: PlayerState, slot: 0 | 1 | 2, x: number): void {
@@ -80,7 +80,7 @@ export function castPower(c: Ctx, p: PlayerState, slot: 0 | 1 | 2, x: number): v
 function powerBlow(e: Scheduled, dmg: number, type: Blow['type'], fx: WeaponFx, knock: number): Blow {
   return {
     owner: e.owner, team: e.team, src: null, dmg: dmg * AGES[e.age]!.dmgMul, type, pen: AGES[e.age]!.armor * 1.3, crit: 0.05, critMult: 1.6,
-    how: 'area', fx, dir: dirOf(e.team), knock, structMul: 0.35, hunter: 1,
+    how: 'area', fx, dir: dirOf(e.team), knock, structMul: 0.35, hunter: 1, by: 'power',
   };
 }
 
@@ -169,7 +169,7 @@ function run(c: Ctx, e: Scheduled): void {
         strikeUnit(c, u, b);
       });
       eachNear(c, e.x, e.y, e.r + 160, (u) => {
-        if (u.team === e.team) u.hp = Math.min(u.maxHp, u.hp + u.maxHp * Math.min(0.5, 0.1 + 0.05 * souls));
+        if (u.team === e.team) u.hp = Math.min(u.maxHp, u.hp + healing(c, u, Math.min(0.5, 0.1 + 0.05 * souls)));
       });
       return;
     }
@@ -211,7 +211,7 @@ export function tickZones(c: Ctx): void {
       if (z.kind === 'supply') {
         if (u.team !== z.team) return;
         // p = fraction totale rendue sur la durée de la zone
-        const amount = (u.maxHp * z.p * 10) / z.dur;
+        const amount = (healing(c, u, z.p) * 10) / z.dur;
         u.hp = Math.min(u.maxHp, u.hp + amount);
         addEffect(c, u, 'guard', 3, Math.max(6, u.stats.armor * 0.35), z.owner);
         return;
@@ -219,7 +219,8 @@ export function tickZones(c: Ctx): void {
       if (u.team === z.team || !touchable(u)) return;
       // Entretenu, jamais renforcé : rester dans la zone fait exactement p dégâts par seconde.
       addEffect(c, u, z.kind === 'burn' ? 'burn' : 'poison', 1.1, z.p, z.owner, -1, true);
-      if (z.kind === 'swamp') addEffect(c, u, 'slow', 1.1, 0.4, z.owner);
+      if (z.kind !== 'swamp') return;
+      addEffect(c, u, 'slow', 1.1, 0.4, z.owner);
     });
   }
   s.zones = s.zones.filter((z) => z.t > 0);

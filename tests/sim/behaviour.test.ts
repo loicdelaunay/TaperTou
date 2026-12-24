@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { LANE_DEPTH, RACE_IDS, WALL_OFFSET, createMatch, dirOf, popCap, popUsed, step, type MutatorId, type SimState, type Unit } from '../../src/sim/index';
+import {
+  LANE_DEPTH, MUSTER_AT, MUSTER_SIZE, MUSTER_TIME, RACE_IDS, WALL_OFFSET, createMatch, dirOf, popCap, popUsed, step,
+  type MutatorId, type SimState, type Unit,
+} from '../../src/sim/index';
 import { addEffect, hasEffect } from '../../src/sim/effects';
 import { strikeUnit } from '../../src/sim/fight';
 import { barrierX } from '../../src/sim/layout';
-import { BOW, arena, blow, config, ctx, def, dummy, mid, pick, place, run, until, waitFor } from './core-harness';
+import { BOW, arena, blow, config, ctx, def, dummy, mid, order, pick, place, run, until, waitFor } from './core-harness';
 
 const wall = (s: SimState, id: number, hp = 5000): void => {
   s.players[id]!.base.wall = { level: 1, hp, maxHp: hp };
@@ -147,6 +150,83 @@ describe('personne ne reste bloqué', () => {
   });
 });
 
+describe('marche en bande', () => {
+  /** Achète n fantassins et attend que le dernier soit sorti. */
+  const buy = (s: SimState, id: number, n: number): Unit[] => {
+    s.players[id]!.gold = 1e5;
+    order(s, id, ...Array.from({ length: n }, () => ({ k: 'train', role: 'melee' }) as const));
+    until(s, () => s.players[id]!.queue.length === 0, 60 * 20);
+    return s.units.filter((u) => u.owner === id);
+  };
+  const out = (s: SimState, u: Unit): number => (u.x - s.players[u.owner]!.base.gate) * dirOf(u.team);
+
+  it('trop peu nombreuses, les troupes achetées attendent devant la porte, puis partent quand même', () => {
+    const s = arena();
+    const pair = buy(s, 0, 2);
+    run(s, 6 * 20);
+    for (const u of pair) {
+      expect(u).toMatchObject({ act: 'idle', muster: true });
+      expect(out(s, u)).toBeGreaterThan(MUSTER_AT - 30);
+      expect(out(s, u)).toBeLessThan(MUSTER_AT + 190);
+    }
+    run(s, MUSTER_TIME * 20);
+    expect(pair.every((u) => !u.muster && out(s, u) > MUSTER_AT + 200)).toBe(true);
+  });
+
+  it('au complet, la bande part aussitôt et arrive groupée', () => {
+    const s = arena();
+    const band = buy(s, 1, MUSTER_SIZE);
+    until(s, () => band.every((u) => !u.muster), 5 * 20);
+    run(s, 12 * 20);
+    const xs = band.map((u) => out(s, u));
+    expect(Math.min(...xs)).toBeGreaterThan(MUSTER_AT + 500);
+    expect(Math.max(...xs) - Math.min(...xs)).toBeLessThan(320);
+  });
+
+  it('assiégées en sous-nombre, elles restent à l’abri ; assez nombreuses, elles sortent toutes ensemble', () => {
+    const s = arena();
+    const { base } = s.players[0]!;
+    for (let i = 0; i < 6; i++) place(s, 1, dummy({ hp: 1e6 }), base.gate + 200 + 20 * i, { y: 12 + 20 * i });
+    const few = buy(s, 0, 2);
+    run(s, 5 * 20);
+    expect(few.every((u) => u.muster && out(s, u) <= 0 && u.hp === u.maxHp)).toBe(true);
+    const all = buy(s, 0, 3);
+    until(s, () => all.every((u) => !u.muster), 3 * 20);
+    run(s, 4 * 20);
+    expect(all.every((u) => out(s, u) > 0)).toBe(true);
+  });
+
+  it('un renfort qui n’est pas passé par la caserne n’attend personne', () => {
+    const s = arena();
+    const u = place(s, 0, def(), s.players[0]!.base.gate + 40);
+    run(s, 100);
+    expect(out(s, u)).toBeCloseTo(40 + 5 * 80, 0);
+  });
+
+  it('la tête de colonne ralentit pour les traînards, sauf s’ils sont trop loin', () => {
+    const walk = (gap: number): number => {
+      const s = arena();
+      const head = place(s, 0, def(), 1500);
+      place(s, 0, def({ speed: 1 }), 1500 - gap);
+      run(s, 20);
+      return head.x - 1500;
+    };
+    expect(walk(60)).toBeGreaterThan(70);
+    expect(walk(250)).toBeCloseTo(40, 0);
+    expect(walk(900)).toBeCloseTo(80, 6);
+  });
+
+  it('un rapide passe derrière la mêlée pour s’en prendre aux tireurs', () => {
+    const s = arena();
+    const u = place(s, 0, def({ role: 'fast', speed: 150, radius: 30, hp: 1e6 }), mid(s) - 200);
+    for (let i = 0; i < 4; i++) place(s, 1, dummy({ hp: 1e6 }), mid(s), { y: 15 + 33 * i });
+    const archer = place(s, 1, dummy({ role: 'ranged', hp: 1e6 }), mid(s) + 120);
+    const ev = run(s, 8 * 20);
+    expect(u.tid).toBe(archer.id);
+    expect(pick(ev, 'hit').filter((e) => e.src === u.id).some((e) => e.dst === archer.id)).toBe(true);
+  });
+});
+
 describe('invariants sur de vraies parties', () => {
   const MUTATORS: MutatorId[] = ['meleeOnly', 'goldRush', 'giants', 'critFest', 'glassCannons', 'noTurrets', 'volatile', 'storm', 'turbo'];
 
@@ -201,7 +281,9 @@ describe('invariants sur de vraies parties', () => {
         const foe = s.players.filter((p) => p.team !== u.team && p.alive).sort((a, b) => a.slot - b.slot)[0];
         must(!foe || (u.x - barrierX(foe)) * dirOf(u.team) <= 1, 'a traversé une porte debout', u);
         const last = busy.get(u.id);
-        if (!last || Math.abs(u.x - last.x) > 12) busy.set(u.id, { t: s.tick, x: u.x });
+        // Au rassemblement, on attend sa bande, mais jamais indéfiniment.
+        if (u.muster) must(u.act !== 'idle' || u.actT <= MUSTER_TIME * 20 + 5, 'oubliée au rassemblement', u);
+        if (!last || u.muster || Math.abs(u.x - last.x) > 12) busy.set(u.id, { t: s.tick, x: u.x });
         else must(s.tick - last.t < 300, 'ne fait rien depuis 15 s', u);
       }
       for (const p of s.players) {

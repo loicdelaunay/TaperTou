@@ -44,6 +44,9 @@ function mirror(s: SimState, m: SimState): SimState {
   return m;
 }
 
+/** Les arrondis d'un miroir (largeur - x) grossissent à chaque bousculade ; une vraie préférence de camp se voit tout de suite. */
+const DUST = 1e-3;
+
 /** Premier écart entre une bataille et son reflet, ou null. */
 function diverges(a: SimState, b: SimState): string | null {
   if (a.units.length !== b.units.length) return `effectifs ${a.units.length} / ${b.units.length}`;
@@ -52,7 +55,7 @@ function diverges(a: SimState, b: SimState): string | null {
     const v = other.get(u.id);
     if (!v) return `unité ${u.id} (${u.def}) absente du reflet`;
     if (u.act !== v.act || u.tk !== v.tk || u.tid !== (u.tk > 1 ? 1 - v.tid : v.tid)) return `unité ${u.id} (${u.def}) : ${u.act}/${u.tid} contre ${v.act}/${v.tid}`;
-    if (Math.abs(u.x + v.x - a.width) > 1e-6 || Math.abs(u.y - v.y) > 1e-6 || Math.abs(u.hp - v.hp) > 1e-6) {
+    if (Math.abs(u.x + v.x - a.width) > DUST || Math.abs(u.y - v.y) > DUST || Math.abs(u.hp - v.hp) > DUST) {
       return `unité ${u.id} (${u.def}) : x ${u.x} contre ${a.width - v.x}, pv ${u.hp} contre ${v.hp}`;
     }
   }
@@ -60,7 +63,7 @@ function diverges(a: SimState, b: SimState): string | null {
   for (const k of [0, 1]) {
     const p = a.players[k]!;
     const q = b.players[1 - k]!;
-    if (Math.abs(p.base.hp - q.base.hp) > 1e-6 || Math.abs(p.base.wall.hp - q.base.wall.hp) > 1e-6) return `base du joueur ${k}`;
+    if (Math.abs(p.base.hp - q.base.hp) > DUST || Math.abs(p.base.wall.hp - q.base.wall.hp) > DUST) return `base du joueur ${k}`;
   }
   return null;
 }

@@ -21,26 +21,31 @@ export interface Needs {
   siege: number;
 }
 
-/** Gain de puissance d'une troupe pour un bonus donné, en fraction. */
+/**
+ * Gain de puissance d'une troupe pour un bonus donné, en fraction de son prix : +10 % de dégâts valent 6 % de troupes en plus.
+ * Mesuré dans des centaines de combats (tools/balance/techs.ts).
+ */
 function troopGain(m: Mind, mod: TechMod): number {
   const v = mod.value;
   const more = v - 1;
   switch (mod.stat) {
-    case 'hp': case 'dmg': case 'haste': return more;
-    case 'cost': return 1 / v - 1;
-    case 'armor': return more * 0.5;
-    case 'pen': return more * (0.12 + 0.55 * shareOf(foesOf(m), armored));
-    case 'range': return more * 0.9;
-    case 'speed': return more * 0.2;
-    case 'train': return -more * 0.2;
-    case 'skillCd': return -more * 0.35;
-    case 'crit': return v * 1.1;
+    case 'hp': case 'dmg': return more * 0.6;
+    case 'haste': return more * 0.42;
+    // Une remise réservée à un rôle vaut plus que sa part : l'armée se tourne vers lui.
+    case 'cost': return (1 / v - 1) * (mod.roles ? 1.4 : 1);
+    case 'armor': return more * 0.2;
+    case 'pen': return more * (0.02 + 0.1 * shareOf(foesOf(m), armored));
+    case 'range': return more * 0.2;
+    case 'speed': return more * 0.1;
+    case 'train': return -more * 0.1;
+    case 'skillCd': return -more * 0.2;
+    case 'crit': return v * 0.5;
     case 'critMult': return v * 0.12;
-    case 'dodge': return v * 1.1;
-    case 'parry': return v * (0.3 + 0.6 * shareOf(foesOf(m), (f) => !f.distant));
-    case 'ricochet': return v * (0.15 + 0.8 * shareOf(foesOf(m), (f) => f.distant));
-    case 'lifesteal': return v * 1.2;
-    case 'regen': return v * 14;
+    case 'dodge': return v * 0.6;
+    case 'parry': return v * (0.15 + 0.35 * shareOf(foesOf(m), (f) => !f.distant));
+    case 'ricochet': return v * (0.05 + 0.4 * shareOf(foesOf(m), (f) => f.distant));
+    case 'lifesteal': return v * 0.45;
+    case 'regen': return v * 5;
     default: return 0;
   }
 }
@@ -56,14 +61,14 @@ function incomeGain(m: Mind, mod: TechMod): number {
     case 'bounty': return more * Math.max(0, m.income - incomePerSec(p));
     case 'xpGain': return more * m.income * 0.4;
     case 'unitXp': return more * m.income * 0.08;
-    case 'researchCost': return -more * m.income * 0.16;
-    case 'researchTime': return -more * m.income * 0.05;
+    case 'researchCost': return -more * m.income * 0.08;
+    case 'researchTime': return -more * m.income * 0.03;
     default: return 0;
   }
 }
 
 /** Ce qu'a coûté un piège à chaque niveau, en fantassins. */
-const TRAP_WORTH = [0, 1.6, 5, 10];
+const TRAP_WORTH = [0, 1.6, 4.6, 9];
 
 /** Valeur immédiate d'un bonus de défense. */
 function wallGain(m: Mind, mod: TechMod, need: number): number {
@@ -91,31 +96,32 @@ function flagGain(m: Mind, f: TechFlag, n: Needs): number {
   const sh = n.share;
   const near = sh.melee + sh.heavy + sh.fast + sh.giant + sh.champion;
   switch (f) {
-    case 'startLevel2': return 0.2;
+    case 'startLevel2': return 0.11;
     case 'extraUnit': return 0.12 * (1 - sh.giant - sh.champion);
     case 'twins': return 0.1 * (1 - sh.giant - sh.champion);
-    case 'tightFormation': return 0.07;
-    case 'bayonet': return 0.3 * sh.ranged;
+    case 'tightFormation': return 0.04;
+    case 'bayonet': return 0.12 * sh.ranged;
     case 'doubleShot': return 0.2 * (sh.ranged + sh.special * 0.5);
-    case 'lastSquare': return 0.17;
-    case 'tailDrop': return 0.1;
-    case 'venomAll': return 0.16 * shareOf(foesOf(m), (f) => !f.def.tags.includes('mech'));
-    case 'sunderAll': return 0.08 + 0.14 * shareOf(foesOf(m), armored);
-    case 'killHeal': return 0.1 * near;
-    case 'coreOverload': return 0.08;
-    case 'reactiveArmor': return 0.07;
-    case 'faraday': return 0.13;
+    case 'lastSquare': return 0.1;
+    case 'tailDrop': return 0.05;
+    case 'venomAll': return 0.05 * shareOf(foesOf(m), (f) => !f.def.tags.includes('mech'));
+    case 'sunderAll': return 0.03 + 0.06 * shareOf(foesOf(m), armored);
+    case 'killHeal': return 0.06 * near;
+    case 'coreOverload': return 0.06;
+    case 'reactiveArmor': return 0.05 + 0.12 * shareOf(foesOf(m), (f) => f.w.kind !== 'melee' && f.w.kind !== 'projectile');
+    case 'faraday': return 0.07;
     case 'recycle': return 0.2;
-    case 'graveBreath': return 0.12 * near;
-    case 'plagueKill': return 0.07 * shareOf(foesOf(m), (f) => !f.def.tags.includes('mech'));
-    case 'boneArmor': return 0.05;
-    case 'eternalLegion': return 0.12;
+    case 'graveBreath': return 0.07 * near;
+    case 'plagueKill': return 0.09 * shareOf(foesOf(m), (f) => !f.def.tags.includes('mech'));
+    case 'boneArmor': return 0.03;
+    case 'eternalLegion': return 0.07;
+    case 'harvest': return 0.3 * POWERS_SHARE;
     default: return 0;
   }
 }
 
-/** Ce que rapportent les pouvoirs par seconde : à peu près cinq fantassins par lancer. */
-const powerRate = (m: Mind): number => (m.gold * 5 * Math.min(3, m.p.age + 1)) / 65;
+/** Les pouvoirs font à peu près un cinquième du travail des troupes. */
+const POWERS_SHARE = 0.2;
 
 export function techWorth(m: Mind, t: TechDef, n: Needs): number {
   const p = m.p;
@@ -129,17 +135,16 @@ export function techWorth(m: Mind, t: TechDef, n: Needs): number {
       total += gain * share * n.army * n.horizon;
     }
     total += incomeGain(m, mod) * n.horizon + wallGain(m, mod, need);
-    if (mod.stat === 'powerCd') total += (1 - mod.value) * powerRate(m) * n.horizon;
-    else if (mod.stat === 'reanimate') total += mod.value * 0.5 * n.army * n.horizon;
+    if (mod.stat === 'powerCd') total += (1 / mod.value - 1) * POWERS_SHARE * n.army * n.horizon;
+    else if (mod.stat === 'reanimate') total += mod.value * 0.3 * n.army * n.horizon;
     else if (mod.stat === 'popCap') total += mod.value * m.gold * (m.sc.popFree < popCap(m.s, p) * 0.3 ? 2.2 : 0.8);
   }
   for (const f of t.flags ?? []) {
     total += flagGain(m, f, n) * n.army * n.horizon;
     if (f === 'outpostPlus') total += AGES[p.age]!.passive * p.mods.goldPassive * 0.28 * 0.55 * n.horizon;
-    else if (f === 'goldInterest') total += Math.min(m.gold * 4 * 0.0024, incomePerSec(p) * 0.3) * n.horizon;
-    else if (f === 'harvest') total += 0.3 * powerRate(m) * n.horizon;
-    else if (f === 'baseShield') total += m.gold * 9 * need;
-    else if (f === 'wallThorns') total += m.gold * 2.5 * need;
+    else if (f === 'goldInterest') total += Math.min(m.gold * 4 * 0.005, incomePerSec(p) * 0.3) * n.horizon;
+    else if (f === 'baseShield') total += m.gold * 7 * need;
+    else if (f === 'wallThorns') total += m.gold * 3.5 * need;
   }
   return total;
 }

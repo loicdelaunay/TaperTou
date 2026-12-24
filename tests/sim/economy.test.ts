@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  AGES, QUEUE_MAX, TECH_BY_ID, check, evolveInfo, incomePerSec, mineCost, popCap, popUsed, roleUpgradeCost, techCost, techTicks, trainTicks,
+  AGES, MINE_BASE_INCOME, QUEUE_MAX, TECH_BY_ID, WALL_TIME, check, evolveInfo, incomePerSec, mineCost, popCap, popUsed, roleUpgradeCost, techCost, techTicks, trainTicks,
   trapCost, turretCost, turretRefund, turretUpgradeCost, unitCost, wallCost, wallHpAt,
   type PlayerState, type SimState,
 } from '../../src/sim/index';
@@ -23,13 +23,13 @@ const spent = (s: SimState, p: PlayerState, run_: () => void): number => {
 describe('revenus', () => {
   it('revenu régulier et mine, au centime près', () => {
     const s = arena();
-    const p = rich(s, 0, 100);
+    const p = rich(s, 0, 200);
     order(s, 0, { k: 'upgradeMine' });
     expect(p.mine).toBe(1);
     const { gold } = p;
     run(s, 100);
     expect(p.gold - gold).toBeCloseTo(incomePerSec(p) * 5, 6);
-    expect(incomePerSec(p)).toBeCloseTo((5 + 2) * 1.12, 6);
+    expect(incomePerSec(p)).toBeCloseTo((AGES[0]!.passive + MINE_BASE_INCOME) * 1.12, 6);
   });
 
   it('l’expérience goutte, et plus vite pour celui qui a pris du retard', () => {
@@ -54,6 +54,24 @@ describe('revenus', () => {
     s.players[1]!.alive = false;
     kill();
     expect(s.players.slice(0, 3).map((p) => p.xp)).toEqual([75, 6.25, 18.75]);
+  });
+
+  it('les troupes d’un éliminé rapportent à ses alliés encore debout', () => {
+    const s = arena({ size: 3 });
+    const [, gone] = s.players as [PlayerState, PlayerState];
+    gone.alive = false;
+    const orphan = place(s, 1, dummy(), mid(s) - 60);
+    const before = s.players.map((p) => ({ gold: p.gold, xp: p.xp }));
+    strikeUnit(ctx(s), place(s, 3, dummy(), mid(s)), blow(orphan, { dmg: 1e6 }));
+    const [a, b, c] = [0, 1, 2].map((i) => ({ gold: s.players[i]!.gold - before[i]!.gold, xp: s.players[i]!.xp - before[i]!.xp }));
+    expect(b).toEqual({ gold: 0, xp: 0 });
+    expect(a!.gold).toBeGreaterThan(5);
+    expect(a).toEqual(c);
+    expect(a!.xp * 2).toBeCloseTo(50, 6);
+    // Sa propre mort instruit aussi les survivants.
+    const { xp } = s.players[0]!;
+    strikeUnit(ctx(s), orphan, blow(null, { owner: 3, team: 1, dmg: 1e6 }));
+    expect(s.players[0]!.xp - xp).toBeCloseTo(15, 6);
   });
 });
 
@@ -218,13 +236,16 @@ describe('constructions', () => {
     };
     for (let i = 1; i <= 3; i++) {
       buy({ k: 'upgradeWall' }, () => wallCost(p));
-      expect(p.base.wall).toMatchObject({ level: i, hp: wallHpAt(p, i) });
+      expect(check(s, p, { k: 'upgradeWall' })).toBe('busy'); // un chantier à la fois
+      run(s, WALL_TIME * 20);
+      expect(p.base.wall).toEqual({ level: i, hp: wallHpAt(p, i), maxHp: wallHpAt(p, i) });
       buy({ k: 'upgradeTrap' }, () => trapCost(p));
     }
     expect(check(s, p, { k: 'upgradeWall' })).toBe('max');
     expect(check(s, p, { k: 'upgradeTrap' })).toBe('max');
     p.base.wall.hp *= 0.5;
     buy({ k: 'upgradeWall' }, () => wallCost(p)); // remise à neuf
+    run(s, WALL_TIME * 20);
     expect(p.base.wall).toMatchObject({ level: 3, hp: wallHpAt(p, 3) });
     for (let i = 0; i < 2; i++) buy({ k: 'upgradeMine' }, () => mineCost(p));
     expect(check(s, p, { k: 'upgradeMine' })).toBe('max');

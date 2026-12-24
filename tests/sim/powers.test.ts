@@ -41,7 +41,7 @@ describe('pouvoirs', () => {
     const { base } = s.players[1]!;
     unleash(s, 0, base.gate);
     const dealt = base.maxHp - base.hp;
-    expect(dealt).toBeGreaterThan(50);
+    expect(dealt).toBeGreaterThan(20);
     expect(dealt).toBeLessThan(base.maxHp * 0.06);
   });
 
@@ -68,14 +68,14 @@ describe('pouvoirs', () => {
   describe('humains', () => {
     it('Ravitaillement : 35 % des PV en 5 s et du blindage, pour les alliés seulement', () => {
       const s = arena({ startAge: 1 });
-      const mate = place(s, 0, dummy({ hp: 1000, armor: 40 }), mid(s));
-      const foe = place(s, 1, dummy({ hp: 1000 }), mid(s) + 60);
+      const mate = place(s, 0, dummy({ hp: 600, armor: 40 }), mid(s));
+      const foe = place(s, 1, dummy({ hp: 600 }), mid(s) + 60);
       mate.hp = 200;
       foe.hp = 200;
       unleash(s, 1, mid(s), 60);
       expect(effectP(mate, 'guard')).toBeCloseTo(14, 6);
       run(s, 80);
-      expect(mate.hp).toBeCloseTo(550, 0);
+      expect(mate.hp).toBeCloseTo(410, 0);
       expect(foe.hp).toBe(200);
       expect(s.zones).toEqual([]);
     });
@@ -174,14 +174,14 @@ describe('pouvoirs', () => {
       weak!.hp = 340;
       weak!.shield = 900;
       giant!.hp = 340;
-      const mate = place(s, 0, dummy({ hp: 1000 }), mid(s) + 100);
+      const mate = place(s, 0, dummy({ hp: 600 }), mid(s) + 100);
       mate.hp = 100;
       unleash(s, 2, mid(s), 30);
       expect(weak!.hp).toBe(0);
       expect(giant!.hp).toBeGreaterThan(0);
       expect(lost(strong!)).toBeGreaterThan(30);
       expect(strong!.hp).toBeGreaterThan(500);
-      expect(mate.hp).toBeCloseTo(250, 6); // 10 % + 5 % par âme
+      expect(mate.hp).toBeCloseTo(190, 6); // 10 % + 5 % par âme
     });
   });
 

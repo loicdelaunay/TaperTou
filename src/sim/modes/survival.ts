@@ -34,7 +34,8 @@ export function upcomingWave(s: SimState): Wave | null {
 
 /** Vague en cours ou tout juste repoussée, null avant la première. */
 export function currentWave(s: SimState): Wave | null {
-  return s.survival && s.survival.wave > 0 ? buildWave(s.config, s.survival.wave, alliesOf(s).length) : null;
+  const v = s.survival;
+  return v && v.wave > 0 ? buildWave(s.config, v.wave, v.team ?? alliesOf(s).length) : null;
 }
 
 export function tickSurvival(c: Ctx): void {
@@ -71,7 +72,8 @@ export function tickSurvival(c: Ctx): void {
 
 function begin(c: Ctx, v: SurvivalState, horde: PlayerState): void {
   const s = c.s;
-  const w = buildWave(s.config, v.wave + 1, alliesOf(s).length);
+  v.team = alliesOf(s).length;
+  const w = buildWave(s.config, v.wave + 1, v.team);
   v.wave = w.n;
   v.phase = 'fight';
   v.t = 0;
@@ -116,7 +118,7 @@ function release(c: Ctx, v: SurvivalState, horde: PlayerState): void {
 
 function clear(c: Ctx, v: SurvivalState, allies: PlayerState[]): void {
   const s = c.s;
-  const w = buildWave(s.config, v.wave, allies.length);
+  const w = currentWave(s)!;
   v.cleared = v.wave;
   v.phase = 'prep';
   v.bossId = -1;

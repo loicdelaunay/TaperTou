@@ -1,6 +1,6 @@
 import type { CommandEnvelope, Controller, PlayerCommand, PlayerState } from './types';
 import type { Ctx } from './ctx';
-import { TICK_RATE, WALL_LEVELS } from './constants';
+import { TICK_RATE, WALL_LEVELS, WALL_TIME, sec } from './constants';
 import { DIFFICULTIES, PERSONALITIES } from './data/misc';
 import { TECH_BY_ID } from './data/techs';
 import { baseDown } from './fight';
@@ -120,7 +120,9 @@ export function execute(c: Ctx, p: PlayerState, cmd: PlayerCommand): boolean {
       pay(p, wallCost(p));
       w.level = Math.min(WALL_LEVELS, w.level + 1);
       w.maxHp = wallHpAt(p, w.level);
-      w.hp = w.maxHp;
+      // Les premières pierres arrêtent déjà le passage, le reste monte en quelques secondes.
+      w.hp = Math.max(w.hp, w.maxHp * 0.1);
+      w.work = sec(WALL_TIME);
       c.ev.push({ k: 'build', player: p.id, what: 'wall', socket: -1, level: w.level });
       break;
     }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  AGES, RACE_IDS, TECHS, TECH_BY_ID, popCap, popUsed, techCost, techStatus, unitCost, wallHpAt,
+  AGES, BOUNTY, RACE_IDS, TECHS, TECH_BY_ID, popCap, popUsed, techCost, techStatus, unitCost, wallHpAt,
   type PlayerState, type SimState, type TechDef, type TechFlag, type TechMod, type Unit,
 } from '../../src/sim/index';
 import { addEffect, effectP, hasEffect } from '../../src/sim/effects';
@@ -53,7 +53,7 @@ const MODS: Record<TechMod['stat'], { op: TechMod['op']; value: number; see: (s:
   parry: { op: 'add', value: 0.4, see: (s) => { place(s, 1, def({ hp: 1e6 }), mid(s) + 46); place(s, 0, dummy({ hp: 1e6 }), mid(s)); return pick(run(s, 4000), 'parry').length / 200; }, want: () => 0.4, digits: 0.4 },
   ricochet: { op: 'add', value: 0.3, see: (s) => { const t = place(s, 0, dummy({ armor: 40, hp: 1e6 }), mid(s)); const c = ctx(s); return Array.from({ length: 2000 }, () => strikeUnit(c, t, blow(null, { owner: 1, team: 1, how: 'projectile', pen: 36 }))).filter((d) => d < 0).length / 2000; }, want: (b) => b + 0.3, digits: 1 },
   lifesteal: { op: 'add', value: 0.5, see: (s) => { const u = place(s, 0, def({ hp: 1e5 }), mid(s) - 46); u.hp = 1; const t = place(s, 1, dummy({ hp: 1e6 }), mid(s)); run(s, 400); return (u.hp - 1) / lost(t); }, want: () => 0.5, digits: 6 },
-  regen: { op: 'add', value: 0.01, see: (s) => { const u = place(s, 0, dummy(), mid(s)); u.hp = 500; run(s, 100); return u.hp - 500; }, want: () => 50 },
+  regen: { op: 'add', value: 0.01, see: (s) => { const u = place(s, 0, dummy({ hp: 600 }), mid(s)); u.hp = 500; run(s, 100); return u.hp - 500; }, want: () => 30 },
   skillCd: {
     // Une compétence attend la fin du coup en cours : on mesure à une attaque près.
     op: 'mul', value: 0.5, digits: -1.4, want: (b) => b / 2,
@@ -67,13 +67,13 @@ const MODS: Record<TechMod['stat'], { op: TechMod['op']; value: number; see: (s:
   },
   goldPassive: { op: 'mul', value: 2, see: (s, p) => income(s, p), want: (b) => b * 2 },
   goldMine: { op: 'mul', value: 2, see: (s, p) => { p.mine = 2; return income(s, p); }, want: (b) => b + mineIncome(2) * 1.12 },
-  bounty: { op: 'mul', value: 2, see: (s, p) => { const g = p.gold; kill(s, place(s, 1, dummy(), mid(s))); return p.gold - g; }, want: () => 64 },
+  bounty: { op: 'mul', value: 2, see: (s, p) => { const g = p.gold; kill(s, place(s, 1, dummy(), mid(s))); return p.gold - g; }, want: () => 200 * BOUNTY },
   xpGain: { op: 'mul', value: 2, see: (s, p) => { kill(s, place(s, 1, dummy(), mid(s))); return p.xp; }, want: () => 100 },
   unitXp: { op: 'mul', value: 2, see: (s) => { const u = place(s, 0, dummy(), mid(s)); gainUnitXp(ctx(s), u, 10); return u.xp; }, want: () => 0.2 },
-  researchCost: { op: 'mul', value: 0.5, see: (s, p) => { p.gold = 1000; order(s, 0, { k: 'research', tech: 'war_1' }); return p.research!.paid; }, want: () => 45 },
+  researchCost: { op: 'mul', value: 0.5, see: (s, p) => { p.gold = 1000; order(s, 0, { k: 'research', tech: 'war_1' }); return p.research!.paid; }, want: () => TECH_BY_ID.war_1!.cost / 2 },
   researchTime: { op: 'mul', value: 0.5, see: (s, p) => { p.gold = 1000; order(s, 0, { k: 'research', tech: 'war_1' }); until(s, () => p.techs.includes('war_1')); return s.tick; }, want: (b) => b / 2, digits: -0.4 },
   baseHp: { op: 'mul', value: 1.5, see: (_, p) => p.base.maxHp, want: (b) => b * 1.5 },
-  baseRegen: { op: 'add', value: 0.01, see: (s, p) => { p.base.hp = 1000; run(s, 121); const h = p.base.hp; run(s, 100); return p.base.hp - h; }, want: () => 300 },
+  baseRegen: { op: 'add', value: 0.01, see: (s, p) => { p.base.hp = 1000; run(s, 121); const h = p.base.hp; run(s, 100); return p.base.hp - h; }, want: () => 0.05 * AGES[0]!.baseHp },
   turretDmg: { op: 'mul', value: 2, see: (s, p) => mean(turret(s, p).map((e) => e.dmg)), want: (b) => b * 2, digits: -0.7 },
   turretRange: {
     op: 'mul', value: 1.5, digits: -1, want: (b) => b * 1.5,
@@ -89,7 +89,7 @@ const MODS: Record<TechMod['stat'], { op: TechMod['op']; value: number; see: (s:
   sockets: { op: 'add', value: 1, see: (_, p) => p.base.sockets.length, want: () => 2 },
   championRespawn: {
     op: 'mul', value: 0.5, digits: -0.4, want: (b) => b / 2,
-    see: (s, p) => { p.gold = 1e5; order(s, 0, { k: 'train', role: 'champion' }); until(s, () => s.units[0]?.act === 'walk'); s.units[0]!.stood = true; kill(s, s.units[0]!); const t = s.tick; until(s, () => p.champion.status === 'ready', 2000); return s.tick - t; },
+    see: (s, p) => { p.gold = 1e5; order(s, 0, { k: 'train', role: 'champion' }); until(s, () => s.units[0]?.act === 'walk'); Object.assign(s.units[0]!, { stood: true, stats: { ...s.units[0]!.stats, dodge: 0, parry: 0 } }); kill(s, s.units[0]!); const t = s.tick; until(s, () => p.champion.status === 'ready', 2000); return s.tick - t; },
   },
   reanimate: {
     op: 'add', value: 0.5, digits: 0.5, want: () => 0.6,
@@ -155,19 +155,20 @@ const FLAGS: Record<TechFlag, () => void> = {
       return { a, dealt: strikeStruct(ctx(s), foe, 2, blow(a)) };
     };
     const { a, dealt } = thorns([flag('wallThorns')]);
-    expect(lost(a)).toBeCloseTo(dealt * 0.25, 6);
+    expect(lost(a)).toBeCloseTo(dealt * 0.4, 6);
     expect(lost(thorns([]).a)).toBe(0);
   },
   baseShield: () => {
     const s = arena();
     const p = learn(s, 0, flag('baseShield'));
-    expect(p.base).toMatchObject({ maxShield: 900, shield: 0 });
+    const full = Math.round(0.12 * AGES[0]!.baseHp);
+    expect(p.base).toMatchObject({ maxShield: full, shield: 0 });
     run(s, 8 * 20 + 12 * 20 + 5);
-    expect(p.base.shield).toBe(900);
+    expect(p.base.shield).toBe(full);
     strikeStruct(ctx(s), p, 3, blow(null, { owner: 1, team: 1, dmg: 1000 }));
     expect(p.base.hp).toBe(p.base.maxHp);
     const left = p.base.shield;
-    expect(left).toBeLessThan(900);
+    expect(left).toBeLessThan(full);
     run(s, 150);
     expect(p.base.shield).toBe(left); // pas de recharge avant 8 s de calme
   },
@@ -179,7 +180,7 @@ const FLAGS: Record<TechFlag, () => void> = {
       run(s, 100);
       return p.gold;
     };
-    expect(rich([flag('goldInterest')]) - rich([])).toBeCloseTo((300 + 5 * 5.6) * 0.012, 1);
+    expect(rich([flag('goldInterest')]) - rich([])).toBeCloseTo((300 + 5 * AGES[0]!.passive * 1.12) * 0.025, 1);
   },
   extraUnit: () => expect(doubled('extraUnit')).toBeCloseTo(0.12, 1),
   twins: () => expect(doubled('twins')).toBeCloseTo(0.1, 1),
@@ -193,7 +194,7 @@ const FLAGS: Record<TechFlag, () => void> = {
       run(s, 6);
       return effectP(u, 'guard');
     };
-    expect(guard([flag('tightFormation')]) / guard([])).toBeCloseTo(1.5, 6);
+    expect(guard([flag('tightFormation')]) / guard([])).toBeCloseTo(2, 6);
   },
   bayonet: () => {
     const s = arena();
@@ -229,11 +230,11 @@ const FLAGS: Record<TechFlag, () => void> = {
     expect(gold([])).toBeGreaterThan(5);
     expect(gold([flag('outpostPlus')]) / gold([])).toBeCloseTo(2, 0);
   },
-  lastSquare: () => saves('lastSquare', 0.25, (s, u) => {
-    expect(u.hp).toBe(1);
+  lastSquare: () => saves('lastSquare', 0.5, (s, u) => {
+    expect(u.hp).toBeCloseTo(u.maxHp * 0.25, 6);
     expect(hasEffect(u, 'invuln')).toBe(true);
     kill(s, u);
-    expect(u.hp).toBe(1);
+    expect(u.hp).toBeCloseTo(u.maxHp * 0.25, 6);
   }),
   tailDrop: () => {
     saves('tailDrop', 0.2, (_, u) => {
@@ -253,10 +254,10 @@ const FLAGS: Record<TechFlag, () => void> = {
   killHeal: () => {
     const s = arena();
     learn(s, 0, flag('killHeal'));
-    const u = place(s, 0, dummy({ hp: 1000, cost: 1e6 }), mid(s));
+    const u = place(s, 0, dummy({ hp: 500, cost: 1e6 }), mid(s));
     u.hp = 100;
     kill(s, place(s, 1, dummy(), mid(s) + 40), u);
-    expect(u.hp).toBeCloseTo(220, 6);
+    expect(u.hp).toBeCloseTo(160, 6);
   },
   coreOverload: () => {
     const boom = (techs: string[]): { r: number; dmg: number } => {
@@ -268,20 +269,16 @@ const FLAGS: Record<TechFlag, () => void> = {
       return { r: pick(c.ev, 'blast')[0]!.r, dmg: lost(near) };
     };
     const [plain, over] = [boom([]), boom([flag('coreOverload')])];
-    expect(over.r / plain.r).toBeCloseTo(1.6, 6);
-    expect(over.dmg / plain.dmg).toBeGreaterThan(1.3);
+    expect(over.r / plain.r).toBeCloseTo(1.25, 6);
+    expect(over.dmg / plain.dmg).toBeGreaterThan(1.1);
   },
   reactiveArmor: () => {
     const s = arena();
     learn(s, 1, flag('reactiveArmor'));
     const t = place(s, 1, dummy({ hp: 1e6 }), mid(s));
-    const hit = (): number => strikeUnit(ctx(s), t, blow(null));
-    expect(hit()).toBeLessThan(34);
-    expect(hit()).toBeGreaterThan(89);
-    run(s, 119);
-    expect(hit()).toBeGreaterThan(89);
-    run(s, 122);
-    expect(hit()).toBeLessThan(34);
+    const hit = (how: 'melee' | 'area'): number => mean(Array.from({ length: 60 }, () => strikeUnit(ctx(s), t, blow(null, { how }))));
+    expect(hit('melee')).toBeCloseTo(100, -1);
+    expect(hit('area') / 70).toBeCloseTo(1, 1);
   },
   faraday: () => {
     const s = arena();
@@ -339,7 +336,7 @@ const FLAGS: Record<TechFlag, () => void> = {
     const p = learn(s, 0, flag('harvest'));
     p.powers = [500, 5, 0];
     kill(s, place(s, 1, dummy(), mid(s)));
-    expect(p.powers).toEqual([492, 0, 0]);
+    expect(p.powers).toEqual([484, 0, 0]);
   },
 };
 

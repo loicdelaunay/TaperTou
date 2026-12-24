@@ -11,6 +11,7 @@
  *     --pace normal           rythme (fast, normal, epic)
  *     --mutators goldRush     mutateurs
  *     --age 0                 âge de départ
+ *     --max-age 5             âge à ne pas dépasser (avec le même --age : partie bloquée à cet âge)
  *     --seed 1                graine : même graine, mêmes parties
  *     --workers 2             fils d'exécution
  *     --units                 détail de toutes les troupes
@@ -23,7 +24,7 @@ import {
   AGES, DIFFICULTIES, getUnit, MUTATORS, PERSONALITIES, RACE_IDS, RACES, SHOP_ROLES, TECH_BY_ID, TURRETS, TURRET_TYPES,
   type AgeId, type Difficulty, type MutatorId, type Pace, type Personality, type RaceId, type TurretType,
 } from '../../src/sim/index';
-import { type Fixture, type GameReport, playMatch, type Seat, type SeatReport, type UnitTally } from './match';
+import { type Fixture, type GameReport, type LossCause, playMatch, type Seat, type SeatReport, type Spending, type UnitTally } from './match';
 
 const LADDER: readonly Difficulty[] = ['easy', 'normal', 'hard', 'brutal'];
 
@@ -35,7 +36,7 @@ const options = () => {
       games: { type: 'string', default: '48' }, ladder: { type: 'string', default: '24' }, size: { type: 'string', default: '1' },
       races: { type: 'string', default: RACE_IDS.join(',') }, difficulty: { type: 'string', default: 'hard' },
       personality: { type: 'string', default: Object.keys(PERSONALITIES).join(',') }, pace: { type: 'string', default: 'normal' },
-      mutators: { type: 'string', default: '' }, age: { type: 'string', default: '0' }, seed: { type: 'string', default: '1' },
+      mutators: { type: 'string', default: '' }, age: { type: 'string', default: '0' }, 'max-age': { type: 'string', default: '5' }, seed: { type: 'string', default: '1' },
       workers: { type: 'string', default: '2' }, units: { type: 'boolean', default: false }, json: { type: 'string' },
     } }).values;
   } catch (e) {
@@ -51,7 +52,7 @@ async function main(): Promise<void> {
   const personas = pickFrom('personality', o.personality, Object.keys(PERSONALITIES) as Personality[]);
   const [pace] = pickFrom('pace', o.pace, ['fast', 'normal', 'epic'] as const);
   const mutators = o.mutators ? pickFrom('mutators', o.mutators, MUTATORS.map((m) => m.id)) : [];
-  const setup = { pace: pace!, mutators: mutators as MutatorId[], startAge: whole('age', o.age, 0, 5) as AgeId };
+  const setup = { pace: pace!, mutators: mutators as MutatorId[], startAge: whole('age', o.age, 0, 5) as AgeId, maxAge: whole('max-age', o['max-age'], 0, 5) as AgeId };
   const seed = whole('seed', o.seed, 0, 1e9);
   const games = whole('games', o.games, 0, 1e5);
   const ladder = whole('ladder', o.ladder, 0, 1e5);
@@ -77,6 +78,7 @@ async function main(): Promise<void> {
   console.log(`${head}, rythme ${pace}, graine ${seed}${mutators.length ? `, défis ${mutators.join(', ')}` : ''} (${seconds.toFixed(0)} s)\n`);
   if (even.length > 0) {
     printLength(even);
+    printArmies(even);
     printRaces(even, races);
     printPersonas(even, personas);
     printTroops(even, races, o.units);
@@ -105,7 +107,7 @@ function fail(message: string): never {
 
 /* ───────────────────────── Calendrier ───────────────────────── */
 
-type Setup = Pick<Fixture, 'pace' | 'mutators' | 'startAge'>;
+type Setup = Pick<Fixture, 'pace' | 'mutators' | 'startAge' | 'maxAge'>;
 
 /** Petit générateur pour tirer les équipes ; la même graine redonne le même calendrier. */
 function dice(seed: number): (n: number) => number {
@@ -204,13 +206,60 @@ function printLength(games: GameReport[]): void {
   const top = Math.max(...bins);
   bins.forEach((n, i) => console.log(`   ${i === bins.length - 1 ? '25 et +' : `${steps[i]} à ${steps[i + 1]}`}`.padEnd(13) + ` ${bar(n, top)} ${n}`));
   const none = games.filter((g) => g.winner === null || g.winner === -1).length;
-  console.log(`Fin          mort subite ${pct(games.filter((g) => g.sudden).length, games.length)} · sans vainqueur ${pct(none, games.length)}`);
+  const late = games.filter((g) => g.sudden).map((g) => g.overtime);
+  console.log(`Fin          mort subite ${pct(late.length, games.length)}${late.length ? `, tranchée en ${min(mean(late))} min (au plus ${min(Math.max(...late))})` : ''} · sans vainqueur ${pct(none, games.length)}`);
   console.log(`Retournements  vainqueur mené à la mi-temps ${pct(games.filter((g) => g.behindAtHalf).length, games.length)} · mené nettement à un moment ${pct(games.filter((g) => g.behindOnce).length, games.length)}`);
   const ages = AGES.slice(1).map((a) => {
     const when = games.flatMap((g) => g.seats.map((p) => p.ages[a.id]!)).filter((x) => x >= 0);
     return `${a.name.fr} ${min(quantile(when, 0.5))} (${pct(when.length, games.length * games[0]!.seats.length)})`;
   });
   console.log(`Âges         ${ages.join(' · ')}\n`);
+}
+
+const SPENDINGS: readonly (readonly [Spending, string])[] = [
+  ['troops', 'troupes'], ['age', 'âges'], ['mine', 'mines'], ['tech', 'recherches'], ['role', 'améliorations'], ['turret', 'tourelles'], ['wall', 'murs'], ['trap', 'pièges'],
+];
+const CAUSES: readonly (readonly [LossCause, string])[] = [
+  ['unit', 'troupes'], ['turret', 'tourelles'], ['power', 'pouvoirs'], ['effect', 'poison et feu'], ['trap', 'pièges'], ['blast', 'explosions'], ['outpost', 'avant-poste'],
+];
+
+/** Taille des armées, achats, dépenses et causes de perte. */
+function printArmies(games: GameReport[]): void {
+  const seats = games.flatMap((g) => g.seats);
+  const perAge = (value: (p: SeatReport, age: number) => number): string => AGES.map((a) => {
+    const time = seats.reduce((n, p) => n + p.time[a.id]!, 0);
+    return time > 0 ? seats.reduce((n, p) => n + value(p, a.id), 0) / time : NaN;
+  }).map((n) => (Number.isNaN(n) ? '-' : n.toFixed(1)).padStart(6)).join('');
+  console.log(`Armées       troupes debout par joueur, de l'âge 1 à 6  ${perAge((p, a) => p.army[a]! * p.time[a]!)}`);
+  console.log(`             achats par minute                        ${perAge((p, a) => p.bought[a]! * 60)}`);
+  const crowd = games.flatMap((g) => g.crowd);
+  console.log(`             en scène : médiane ${quantile(crowd, 0.5)}, 1 fois sur 10 plus de ${quantile(crowd, 0.9)}, record moyen ${mean(games.map((g) => g.peakUnits)).toFixed(0)} (max ${Math.max(...games.map((g) => g.peakUnits))})`);
+  const units = Object.entries(sumTallies(games));
+  const lives = SHOP_ROLES.map((r) => {
+    const mine = units.filter(([id]) => getUnit(id).role === r).map(([, t]) => t);
+    return `${r} ${(mine.reduce((n, t) => n + t.lived, 0) / Math.max(1, mine.reduce((n, t) => n + t.fallen, 0))).toFixed(0)} s`;
+  });
+  console.log(`             durée de vie : ${lives.join(' · ')}`);
+  const spent = SPENDINGS.map(([k, label]) => [label, seats.reduce((n, p) => n + p.spent[k], 0)] as const);
+  const all = spent.reduce((n, [, v]) => n + v, 0);
+  console.log(`Dépenses     ${spent.map(([label, v]) => `${label} ${pct(v, all)}`).join(' · ')}`);
+  const deaths = CAUSES.map(([k, label]) => [label, games.reduce((n, g) => n + g.losses[k], 0)] as const);
+  const dead = deaths.reduce((n, [, v]) => n + v, 0);
+  console.log(`Pertes       ${deaths.map(([label, v]) => `${label} ${pct(v, dead)}`).join(' · ')}`);
+  const bought = (role: string): number => units.filter(([id]) => getUnit(id).role === role).reduce((n, [, t]) => n + t.bought, 0) / seats.length;
+  console.log(`Vedettes     ${bought('giant').toFixed(1)} géants et ${bought('champion').toFixed(1)} sorties du champion par joueur et par partie`);
+  console.log(`Front        ${pct(mean(games.map((g) => g.siege)), 1)} des combats devant une base · le front repasse le milieu ${mean(games.map((g) => g.swings)).toFixed(1)} fois par partie\n`);
+}
+
+function sumTallies(games: GameReport[]): Record<string, UnitTally> {
+  const sum: Record<string, UnitTally> = {};
+  for (const g of games) {
+    for (const [id, t] of Object.entries(g.units)) {
+      const s = (sum[id] ??= { bought: 0, gold: 0, dmg: 0, taken: 0, kills: 0, fallen: 0, lived: 0 });
+      for (const k of Object.keys(s) as (keyof UnitTally)[]) s[k] += t[k];
+    }
+  }
+  return sum;
 }
 
 const seatsOf = (g: GameReport): { seat: Seat; team: number; index: number }[] =>
@@ -255,46 +304,30 @@ function printPersonas(games: GameReport[], personas: Personality[]): void {
 
 interface Row extends UnitTally {
   id: string;
-  /** Dégâts par pièce, 1 = moyenne des troupes du même âge ; idem pour les éliminations. */
-  bite: number;
-  slay: number;
+  /** Dégâts infligés et encaissés par pièce, à parts égales ; 1 = moyenne des troupes du même âge. */
+  use: number;
 }
 
 function troopRows(games: GameReport[]): Row[] {
-  const sum: Record<string, UnitTally> = {};
-  for (const g of games) {
-    for (const [id, t] of Object.entries(g.units)) {
-      const s = (sum[id] ??= { bought: 0, gold: 0, dmg: 0, kills: 0 });
-      s.bought += t.bought;
-      s.gold += t.gold;
-      s.dmg += t.dmg;
-      s.kills += t.kills;
-    }
-  }
-  const rows = Object.entries(sum).filter(([, t]) => t.gold > 0);
-  const perAge = AGES.map((a) => {
-    const same = rows.filter(([id]) => getUnit(id).age === a.id && getUnit(id).role !== 'champion');
-    const gold = same.reduce((n, [, t]) => n + t.gold, 0);
-    return { dmg: same.reduce((n, [, t]) => n + t.dmg, 0) / gold, kills: same.reduce((n, [, t]) => n + t.kills, 0) / gold };
-  });
-  const all = { gold: 0, dmg: 0, kills: 0 };
-  for (const [, t] of rows) {
-    all.gold += t.gold;
-    all.dmg += t.dmg;
-    all.kills += t.kills;
-  }
+  const rows = Object.entries(sumTallies(games)).filter(([, t]) => t.gold > 0);
+  const ratios = (list: typeof rows): { dmg: number; taken: number } => {
+    const gold = list.reduce((n, [, t]) => n + t.gold, 0);
+    return { dmg: list.reduce((n, [, t]) => n + t.dmg, 0) / gold, taken: list.reduce((n, [, t]) => n + t.taken, 0) / gold };
+  };
+  const perAge = AGES.map((a) => ratios(rows.filter(([id]) => getUnit(id).age === a.id && getUnit(id).role !== 'champion')));
+  const all = ratios(rows);
   return rows.map(([id, t]) => {
     const d = getUnit(id);
     // Le champion suit l'âge de son maître : on le compare à l'ensemble.
-    const ref = d.role === 'champion' ? { dmg: all.dmg / all.gold, kills: all.kills / all.gold } : perAge[d.age]!;
-    return { id, ...t, bite: t.dmg / t.gold / ref.dmg, slay: t.kills / t.gold / ref.kills };
+    const ref = d.role === 'champion' ? all : perAge[d.age]!;
+    return { id, ...t, use: (t.dmg / t.gold / ref.dmg + t.taken / t.gold / ref.taken) / 2 };
   });
 }
 
 function printTroops(games: GameReport[], races: RaceId[], detail: boolean): void {
   const rows = troopRows(games);
   const byId = new Map(rows.map((r) => [r.id, r]));
-  console.log('Troupes        part de l\'or, puis dégâts par pièce à chaque âge (1 = moyenne de l\'âge, - = jamais achetée)');
+  console.log('Troupes        part de l\'or, puis dégâts infligés et encaissés par pièce à chaque âge (1 = moyenne de l\'âge, - = jamais achetée)');
   for (const race of races) {
     const gold = rows.filter((r) => getUnit(r.id).race === race).reduce((n, r) => n + r.gold, 0);
     console.log(`  ${RACES[race].name.fr}`);
@@ -302,19 +335,19 @@ function printTroops(games: GameReport[], races: RaceId[], detail: boolean): voi
       const mine = rows.filter((r) => getUnit(r.id).race === race && getUnit(r.id).role === role);
       const share = pct(mine.reduce((n, r) => n + r.gold, 0), gold);
       const cells = role === 'champion'
-        ? (mine[0]?.bite.toFixed(2) ?? '-').padStart(6)
-        : AGES.map((a) => (byId.get(`${race}_${a.id}_${role}`)?.bite.toFixed(2) ?? '-').padStart(6)).join('');
+        ? (mine[0]?.use.toFixed(2) ?? '-').padStart(6)
+        : AGES.map((a) => (byId.get(`${race}_${a.id}_${role}`)?.use.toFixed(2) ?? '-').padStart(6)).join('');
       console.log(`    ${role.padEnd(10)}${share.padStart(6)}  ${cells}`);
     }
   }
-  const solid = rows.filter((r) => r.bought >= Math.max(8, games.length / 4)).sort((a, b) => b.bite - a.bite);
-  const line = (r: Row): string => `${getUnit(r.id).name.fr} [${r.id}] ${r.bite.toFixed(2)}`;
+  const solid = rows.filter((r) => r.bought >= Math.max(8, games.length / 4)).sort((a, b) => b.use - a.use);
+  const line = (r: Row): string => `${getUnit(r.id).name.fr} [${r.id}] ${r.use.toFixed(2)}`;
   console.log(`  Les plus rentables   ${solid.slice(0, 5).map(line).join(' · ') || '-'}`);
   console.log(`  Les moins rentables  ${solid.slice(-5).reverse().map(line).join(' · ') || '-'}`);
   if (detail) {
-    console.log('\n  Détail'.padEnd(29) + '  achats/partie   dégâts/pièce  éliminations/1000 pièces');
+    console.log('\n  Détail'.padEnd(29) + '  achats/partie   dégâts/pièce  encaissés/pièce  éliminations/1000 pièces');
     for (const r of rows.sort((a, b) => a.id.localeCompare(b.id))) {
-      console.log(`  ${r.id.padEnd(26)}${(r.bought / games.length).toFixed(1).padStart(12)}${(r.dmg / r.gold).toFixed(2).padStart(15)}${((1000 * r.kills) / r.gold).toFixed(2).padStart(16)}`);
+      console.log(`  ${r.id.padEnd(26)}${(r.bought / games.length).toFixed(1).padStart(12)}${(r.dmg / r.gold).toFixed(2).padStart(15)}${(r.taken / r.gold).toFixed(2).padStart(17)}${((1000 * r.kills) / r.gold).toFixed(2).padStart(16)}`);
     }
   }
   console.log('');

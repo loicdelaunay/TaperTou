@@ -36,7 +36,7 @@ export const POWERS: Record<RaceId, [PowerDef, PowerDef, PowerDef]> = {
     {
       id: 'reptiles_swamp', race: 'reptiles', slot: 1, kind: 'swamp',
       names: [{ fr: 'Marais toxique', en: 'Toxic Swamp' }],
-      desc: { fr: 'Le sol devient un bain de poison : dégâts continus et ralentissement pendant 8 s.', en: 'The ground turns to poison soup: damage over time and slow for 8 s.' },
+      desc: { fr: 'Le sol devient un bain de poison : dégâts continus et ralentissement pendant 8 s. Les machines y rouillent.', en: 'The ground turns to poison soup: damage over time and slow for 8 s. Machines rust in it.' },
       cd: 52, radius: 200, delay: 0.7, minAge: 1, icon: 'swamp',
     },
     {

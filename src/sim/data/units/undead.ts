@@ -19,7 +19,7 @@ const STONE_AGE: UnitDef[] = [
   undead({
     age: 0, role: 'melee', name: L('Sac d\'os', 'Bag of Bones'),
     flavor: L('Il n\'a que la peau sur les os. Moins la peau.', 'All skin and bones. Minus the skin.'),
-    armorType: 'mail', tune: { hp: 0.84, dmg: 0.92, cost: 0.92, train: 0.9 },
+    armorType: 'mail', tune: { hp: 0.65, dmg: 0.75, cost: 0.92, train: 0.9 },
     weapon: { type: 'blunt', fx: 'club' },
     skills: [{ id: 'dodge', name: L('Entre les côtes', 'Between the Ribs'), chance: 0.12 }],
     technique: { id: 'bash', name: L('Huile de coude', 'Elbow Grease'), cd: 8, dmg: 1.5, stun: 0.9 },
@@ -31,10 +31,10 @@ const STONE_AGE: UnitDef[] = [
   undead({
     age: 0, role: 'ranged', name: L('Joueur d\'osselets', 'Knucklebone Player'),
     flavor: L('Il joue avec ses os. Bientôt avec les vôtres.', 'Plays with his own bones. Would like to try yours.'),
-    armorType: 'leather', tune: { hp: 1.08, dmg: 1.08 },
+    armorType: 'leather', tune: { hp: 0.9, dmg: 0.96 },
     weapon: { type: 'pierce', fx: 'bone', range: 285, projSpeed: 540 },
     melee: { fx: 'club' },
-    skills: [{ id: 'grenade', name: L('Œuf pas frais', 'Vintage Egg'), cd: 11, range: 300, dmg: 0.75, radius: 62, type: 'explosive', fx: 'grenade', effect: 'poison', dur: 3, p: 0.08 }],
+    skills: [{ id: 'grenade', name: L('Œuf pas frais', 'Vintage Egg'), cd: 11, range: 300, dmg: 0.5, radius: 54, type: 'explosive', fx: 'grenade', effect: 'poison', dur: 3, p: 0.08 }],
     technique: { id: 'volley', name: L('Partie d\'osselets', 'Roll the Bones'), cd: 10, count: 5, dmg: 0.5 },
     look: {
       rig: 'biped', scale: 0.95,
@@ -44,9 +44,9 @@ const STONE_AGE: UnitDef[] = [
   undead({
     age: 0, role: 'heavy', name: L('Os des cavernes', 'Cave Bare'),
     flavor: L('C\'était un ours. Il a perdu deux lettres et la fourrure.', 'Used to be a cave bear. Now it\'s just bare.'),
-    armorType: 'plate', tune: { hp: 1.16, dmg: 1.14 },
-    weapon: { type: 'slash', fx: 'claw', cooldown: 1.3, windup: 0.4, dmg: 0.81, knock: 110 },
-    skills: [{ id: 'bash', name: L('Câlin d\'ours', 'Bear Hug'), cd: 8, dmg: 2.4, stun: 1.4 }],
+    armorType: 'plate', tune: { hp: 0.88, dmg: 0.94 },
+    weapon: { type: 'slash', fx: 'claw', cooldown: 1.3, windup: 0.4, dmg: 0.81, knock: 60 },
+    skills: [{ id: 'bash', name: L('Câlin d\'ours', 'Bear Hug'), cd: 7, dmg: 2.8, stun: 1.5 }],
     technique: { id: 'rage', name: L('Réveillé trop tôt', 'Woken Too Early'), dmg: 0.8, haste: 0.5 },
     look: {
       rig: 'brute', scale: 1.35,
@@ -56,7 +56,7 @@ const STONE_AGE: UnitDef[] = [
   undead({
     age: 0, role: 'fast', name: L('Chat à neuf morts', 'Cat of Nine Deaths'),
     flavor: L('Neuf vies, neuf morts. Il attaque la dixième.', 'Used up all nine lives. Nobody told the cat.'),
-    armorType: 'leather', tune: { dmg: 1.04 },
+    armorType: 'leather', tune: { hp: 0.61, dmg: 0.68 },
     weapon: { type: 'pierce', fx: 'bite', knock: 40 },
     skills: [{ id: 'reanimate', name: L('Dixième vie', 'Tenth Life'), chance: 0.5, hp: 0.5 }],
     technique: { id: 'leap', name: L('Retombe sur ses pattes', 'Lands on Its Feet'), cd: 8, min: 70, max: 240, dmg: 1.5, radius: 48, stun: 0.3 },
@@ -68,7 +68,7 @@ const STONE_AGE: UnitDef[] = [
   undead({
     age: 0, role: 'special', name: L('Chaman os-culte', 'Spare-Rib Shaman'),
     flavor: L('Un os en moins ? Il en retrouve toujours un.', 'Missing a bone? He always has a spare.'),
-    armorType: 'leather', tune: { hp: 0.88, dmg: 0.86 },
+    armorType: 'leather', tune: { hp: 0.9, dmg: 0.94 },
     weapon: { type: 'energy', fx: 'soul' },
     skills: [{ id: 'raise', name: L('Debout les morts !', 'Up and At \'Em'), cd: 11, radius: 260, count: 2, unit: 'undead_risen', life: 16 }],
     technique: { id: 'heal', name: L('Colle d\'os', 'Bone Glue'), cd: 9, range: 290, amount: 0.18, count: 2 },
@@ -80,11 +80,11 @@ const STONE_AGE: UnitDef[] = [
   undead({
     age: 0, role: 'giant', name: L('Pièce de musée', 'Museum Piece'),
     flavor: L('Prière de ne pas toucher. Elle, elle a le droit.', 'Please do not touch the exhibit. It touches back.'),
-    armorType: 'plate', tune: { hp: 0.95, dmg: 0.93 },
+    armorType: 'plate', tune: { hp: 0.85, dmg: 0.88 },
     weapon: { type: 'blunt', fx: 'stomp' },
     skills: [
-      { id: 'cleave', name: L('Visite guidée', 'Guided Tour'), cd: 9, dmg: 0.9, radius: 130 },
-      { id: 'dread', name: L('Silence dans la galerie', 'Quiet, Please'), radius: 170, weak: 0.15 },
+      { id: 'cleave', name: L('Visite guidée', 'Guided Tour'), cd: 9, dmg: 0.7, radius: 120 },
+      { id: 'dread', name: L('Silence dans la galerie', 'Quiet, Please'), radius: 170, weak: 0.1 },
     ],
     technique: { id: 'stomp', name: L('Fin de l\'exposition', 'Exhibit Closed'), cd: 11, radius: 160, dmg: 0.9, stun: 1.1, knock: 220 },
     look: {
@@ -100,7 +100,7 @@ const ANTIQUITY: UnitDef[] = [
   undead({
     age: 1, role: 'melee', name: L('Momie emballée', 'Wrap Artist'),
     flavor: L('Emballée à l\'idée de vous rencontrer.', 'Gift-wrapped. The gift is a beating.'),
-    armorType: 'leather', tune: { hp: 1.14, dmg: 1.1 },
+    armorType: 'leather', tune: { hp: 0.84, dmg: 0.83 },
     weapon: { type: 'slash', fx: 'sword' },
     skills: [{ id: 'cleave', name: L('Déballage', 'Unboxing'), cd: 8, dmg: 1.4, radius: 72 }],
     technique: { id: 'dread', name: L('Malédiction ancestrale', 'Family Curse'), radius: 110, weak: 0.14 },
@@ -112,10 +112,10 @@ const ANTIQUITY: UnitDef[] = [
   undead({
     age: 1, role: 'ranged', name: L('Donneur d\'organes', 'Organ Donor'),
     flavor: L('Il lance son foie. Il ne s\'en servait plus.', 'Throws his own liver. He wasn\'t using it.'),
-    armorType: 'flesh', tune: { hp: 0.78, dmg: 0.78 },
-    weapon: { kind: 'lob', type: 'explosive', fx: 'poison', range: 300, minRange: 60, cooldown: 1.9, windup: 0.45, dmg: 0.9, projSpeed: 400, splash: 38, knock: 45 },
+    armorType: 'flesh', tune: { hp: 0.8, dmg: 0.84 },
+    weapon: { kind: 'lob', type: 'explosive', fx: 'poison', range: 300, minRange: 60, cooldown: 1.9, windup: 0.45, dmg: 0.9, projSpeed: 400, splash: 32, knock: 40 },
     melee: { fx: 'fist' },
-    skills: [{ id: 'grenade', name: L('Estomac noué', 'Knotted Stomach'), cd: 11, range: 300, dmg: 0.4, radius: 75, type: 'blunt', fx: 'acid', effect: 'slow', dur: 3, p: 0.35 }],
+    skills: [{ id: 'grenade', name: L('Estomac noué', 'Knotted Stomach'), cd: 11, range: 300, dmg: 0.3, radius: 65, type: 'blunt', fx: 'acid', effect: 'slow', dur: 3, p: 0.35 }],
     technique: { id: 'cloud', name: L('Crise de foie', 'Liver Delivery'), cd: 12, range: 300, radius: 90, dps: 0.4, dur: 4, effect: 'poison' },
     look: {
       rig: 'biped', scale: 1,
@@ -125,7 +125,7 @@ const ANTIQUITY: UnitDef[] = [
   undead({
     age: 1, role: 'heavy', name: L('Videur de pyramide', 'Pyramid Bouncer'),
     flavor: L('Vous n\'êtes pas sur la liste. Pas encore.', 'You\'re not on the list. Yet.'),
-    armorType: 'plate', tune: { hp: 1.05, dmg: 0.94, speed: 0.95 },
+    armorType: 'plate', tune: { hp: 1.01, dmg: 0.94, speed: 0.95 },
     weapon: { type: 'blunt', fx: 'club', cooldown: 1.5, windup: 0.45, dmg: 0.94 },
     skills: [{ id: 'taunt', name: L('Soirée privée', 'Private Party'), cd: 11, radius: 150, dur: 3, armor: 0.9 }],
     technique: { id: 'bash', name: L('Dehors !', 'Out!'), cd: 8, dmg: 2.2, stun: 1.2 },
@@ -137,7 +137,7 @@ const ANTIQUITY: UnitDef[] = [
   undead({
     age: 1, role: 'fast', name: L('Scarabée de course', 'Racing Scarab'),
     flavor: L('Six pattes motrices, zéro airbag.', 'Six-leg drive. Zero airbags.'),
-    armorType: 'mail', tags: ['mounted'], tune: { hp: 0.84, dmg: 0.82, speed: 1.05 },
+    armorType: 'mail', tags: ['mounted'], tune: { hp: 0.73, dmg: 0.76, speed: 1.05 },
     weapon: { type: 'pierce', fx: 'spear' },
     skills: [{ id: 'leap', name: L('Saut d\'obstacles', 'Hurdles'), cd: 9, min: 80, max: 250, dmg: 1.8, radius: 55, stun: 0.6 }],
     technique: { id: 'shell', name: L('Carapace cirée', 'Waxed Shell'), ricochet: 0.18, reduce: 0.35 },
@@ -149,9 +149,9 @@ const ANTIQUITY: UnitDef[] = [
   undead({
     age: 1, role: 'special', name: L('Embaumeur à domicile', 'House-Call Embalmer'),
     flavor: L('Il met du baume au cœur. Puis il range le cœur.', 'He\'ll warm your heart. Then he\'ll jar it.'),
-    armorType: 'leather', tags: ['support'], tune: { hp: 1.05, dmg: 1.05 },
+    armorType: 'leather', tags: ['support'], tune: { hp: 1.05, dmg: 1.11 },
     weapon: { type: 'pierce', fx: 'dart', range: 220, projSpeed: 620 },
-    skills: [{ id: 'heal', name: L('Baume au cœur', 'Under Wraps'), cd: 7, range: 280, amount: 0.2, count: 3 }],
+    skills: [{ id: 'heal', name: L('Baume au cœur', 'Under Wraps'), cd: 7, range: 280, amount: 0.13, count: 3 }],
     technique: { id: 'net', name: L('Bande-annonce', 'That\'s a Wrap'), cd: 8, range: 270, dur: 2 },
     look: {
       rig: 'biped', scale: 1.05,
@@ -161,11 +161,11 @@ const ANTIQUITY: UnitDef[] = [
   undead({
     age: 1, role: 'giant', name: L('Sphinx impatient', 'Impatient Sphinx'),
     flavor: L('Pose une énigme. N\'attend pas la réponse.', 'Asks a riddle. Doesn\'t wait for the answer.'),
-    armorType: 'plate', tune: { hp: 0.88, dmg: 0.85 },
+    armorType: 'plate', tune: { hp: 0.89, dmg: 0.89 },
     weapon: { type: 'blunt', fx: 'claw', cooldown: 1.9, windup: 0.6, dmg: 0.86 },
     skills: [
-      { id: 'leap', name: L('Temps écoulé !', 'Time\'s Up!'), cd: 11, min: 90, max: 260, dmg: 1.1, radius: 130, stun: 0.9 },
-      { id: 'grenade', name: L('Question piège', 'Trick Question'), cd: 11, range: 330, dmg: 0.3, radius: 115, type: 'energy', fx: 'soul', effect: 'stun', dur: 1.4, p: 1 },
+      { id: 'leap', name: L('Temps écoulé !', 'Time\'s Up!'), cd: 11, min: 90, max: 260, dmg: 0.85, radius: 115, stun: 0.7 },
+      { id: 'grenade', name: L('Question piège', 'Trick Question'), cd: 11, range: 330, dmg: 0.3, radius: 105, type: 'energy', fx: 'soul', effect: 'stun', dur: 1, p: 1 },
     ],
     technique: { id: 'cleave', name: L('Mauvaise réponse', 'Wrong Answer'), cd: 9, dmg: 1.2, radius: 130 },
     look: {
@@ -181,7 +181,7 @@ const MIDDLE_AGES: UnitDef[] = [
   undead({
     age: 2, role: 'melee', name: L('Squelette en kit', 'Flat-Pack Skeleton'),
     flavor: L('Livré en 206 pièces. Il en reste toujours une.', 'Comes in 206 parts. There\'s always one left over.'),
-    armorType: 'mail', tune: { hp: 1.12, dmg: 1.18 },
+    armorType: 'mail', tune: { hp: 0.97, dmg: 1.03 },
     weapon: { type: 'slash', fx: 'sword' },
     skills: [{ id: 'laststand', name: L('Pièce en trop', 'Leftover Part'), hp: 0.25 }],
     technique: { id: 'bleed', name: L('Vis qui dépasse', 'Loose Screw'), dps: 0.22, dur: 4 },
@@ -193,7 +193,7 @@ const MIDDLE_AGES: UnitDef[] = [
   undead({
     age: 2, role: 'ranged', name: L('Archer os-tensible', 'Bow Marrow'),
     flavor: L('Vise avec l\'orbite gauche. La droite est à louer.', 'Aims with the left socket. The right one is for rent.'),
-    armorType: 'leather', tune: { hp: 0.82, dmg: 0.8 },
+    armorType: 'leather', tune: { hp: 1.03, dmg: 1.06 },
     weapon: { type: 'pierce', fx: 'arrow', range: 350, cooldown: 1.7, windup: 0.45, dmg: 1.17, projSpeed: 680 },
     melee: { type: 'slash', fx: 'claw' },
     skills: [{ id: 'aimed', name: L('Jusqu\'à la moelle', 'Straight to the Marrow'), cd: 11, dmg: 1.1, pen: 0.8 }],
@@ -206,7 +206,7 @@ const MIDDLE_AGES: UnitDef[] = [
   undead({
     age: 2, role: 'heavy', name: L('Casse-tête', 'Headbanger'),
     flavor: L('Il a perdu la tête. Elle lui sert de fléau.', 'Lost his head. Now swings it on a chain.'),
-    armorType: 'plate', tune: { hp: 0.88, dmg: 0.86 },
+    armorType: 'plate', tune: { hp: 1.02, dmg: 1.04 },
     weapon: { type: 'blunt', fx: 'hammer', range: 42, cooldown: 1.8, windup: 0.55, dmg: 1.13 },
     skills: [{ id: 'cleave', name: L('La tête qui tourne', 'Head Spin'), cd: 9, dmg: 1, radius: 92 }],
     technique: { id: 'execute', name: L('Perdre la tête', 'Heads Will Roll'), cd: 9, threshold: 0.28 },
@@ -218,7 +218,7 @@ const MIDDLE_AGES: UnitDef[] = [
   undead({
     age: 2, role: 'fast', name: L('Cheval de retour', 'Dead Horse Rider'),
     flavor: L('Le cheval est mort aussi. Depuis, ils s\'entendent bien.', 'Go on, beat the dead horse. It beats back.'),
-    armorType: 'mail', tags: ['mounted'], tune: { hp: 0.86, dmg: 0.86 },
+    armorType: 'mail', tags: ['mounted'], tune: { hp: 1.04, dmg: 1.06 },
     weapon: { type: 'pierce', fx: 'spear', range: 38, cooldown: 1.05, windup: 0.3, dmg: 1.1 },
     skills: [{ id: 'charge', name: L('Au galop, au tombeau', 'Gallop to the Grave'), cd: 9, min: 80, max: 255, speed: 520, dmg: 2.1, stun: 0.4, knock: 200 }],
     technique: { id: 'dread', name: L('Ça sent l\'écurie', 'Stable Smell'), radius: 110, weak: 0.15 },
@@ -230,7 +230,7 @@ const MIDDLE_AGES: UnitDef[] = [
   undead({
     age: 2, role: 'special', name: L('Liche-bottes', 'Bootlich'),
     flavor: L('Relève les morts. Jamais les erreurs du chef.', 'Raises the dead. Never raises an objection.'),
-    armorType: 'shield', tune: { hp: 0.78, dmg: 0.76 },
+    armorType: 'shield', tune: { hp: 1.05, dmg: 1.02 },
     weapon: { type: 'energy', fx: 'soul', range: 285 },
     melee: { fx: 'club' },
     skills: [{ id: 'raise', name: L('Relève de la garde', 'Rise and Grind'), cd: 11, radius: 270, count: 2, unit: 'undead_risen', life: 15 }],
@@ -243,11 +243,11 @@ const MIDDLE_AGES: UnitDef[] = [
   undead({
     age: 2, role: 'giant', name: L('Dragon à jeun', 'Fasting Dragon'),
     flavor: L('N\'a rien mangé depuis 400 ans. Ça se voit.', 'Hasn\'t eaten in 400 years. It shows.'),
-    armorType: 'mail', tune: { hp: 1.08, dmg: 1.02 },
+    armorType: 'mail', tune: { hp: 0.98, dmg: 0.92 },
     weapon: { kind: 'cone', type: 'energy', fx: 'soul', range: 120, cooldown: 1.7, windup: 0.55, dmg: 0.6, knock: 60, structMul: 2 },
     skills: [
-      { id: 'barrage', name: L('Remontées acides', 'Acid Reflux'), cd: 13, range: 420, count: 6, dmg: 0.5, radius: 68, fx: 'acid' },
-      { id: 'grenade', name: L('Ventre qui gargouille', 'Rumbling Stomach'), cd: 12, range: 240, dmg: 0.2, radius: 135, type: 'energy', fx: 'soul', effect: 'fear', dur: 1.9, p: 1 },
+      { id: 'barrage', name: L('Remontées acides', 'Acid Reflux'), cd: 13, range: 420, count: 6, dmg: 0.32, radius: 60, fx: 'acid' },
+      { id: 'grenade', name: L('Ventre qui gargouille', 'Rumbling Stomach'), cd: 12, range: 240, dmg: 0.2, radius: 135, type: 'energy', fx: 'soul', effect: 'fear', dur: 1.4, p: 1 },
     ],
     technique: { id: 'rage', name: L('Hypoglycémie', 'Hangry'), dmg: 0.6, haste: 0.4 },
     look: {
@@ -263,7 +263,7 @@ const GUNPOWDER_AGE: UnitDef[] = [
   undead({
     age: 3, role: 'melee', name: L('Pirate transparent', 'Transparent Pirate'),
     flavor: L('Très transparent sur ses intentions.', 'Very transparent about his intentions.'),
-    armorType: 'shield', tune: { dmg: 1.06 },
+    armorType: 'shield', tune: { hp: 1.06, dmg: 1.09 },
     weapon: { type: 'slash', fx: 'sword' },
     skills: [{ id: 'dodge', name: L('Ça passe au travers', 'Right Through Him'), chance: 0.2 }],
     technique: { id: 'blink', name: L('À travers la cloison', 'Through the Bulkhead'), cd: 11, range: 220, dmg: 1.2 },
@@ -275,7 +275,7 @@ const GUNPOWDER_AGE: UnitDef[] = [
   undead({
     age: 3, role: 'ranged', name: L('Habitué du casse-pipe', 'Working Stiff'),
     flavor: L('Il a cassé sa pipe. Il l\'a recollée.', 'Great aim. No pulse. Very long smoke breaks.'),
-    armorType: 'leather', tune: { hp: 1.08, dmg: 1.1 },
+    armorType: 'leather', tune: { hp: 1.06, dmg: 1.12 },
     weapon: { type: 'pierce', fx: 'musket', range: 375, cooldown: 2.1, windup: 0.5, dmg: 1.45, pen: 1.15, projSpeed: 950, knock: 50 },
     melee: { fx: 'club' },
     skills: [{ id: 'smoke', name: L('Poudre d\'escampette', 'Smoke Break'), cd: 13, radius: 260, dodge: 0.2, dur: 4 }],
@@ -288,8 +288,8 @@ const GUNPOWDER_AGE: UnitDef[] = [
   undead({
     age: 3, role: 'heavy', name: L('Vieux loup de mort', 'Dead in the Water'),
     flavor: L('Il a du coffre. Il chante fort et cogne avec.', 'Drowned years ago. Still won\'t stop singing.'),
-    armorType: 'plate', tune: { dmg: 0.98 },
-    weapon: { type: 'blunt', fx: 'hammer', cooldown: 1.9, windup: 0.6, dmg: 1.19, knock: 180 },
+    armorType: 'plate', tune: { hp: 1.19, dmg: 1.19 },
+    weapon: { type: 'blunt', fx: 'hammer', cooldown: 1.9, windup: 0.6, dmg: 1.19, knock: 90 },
     skills: [{ id: 'aura', name: L('Chant de marins', 'Sea Shanty'), radius: 150, dmg: 0.06, haste: 0.08 }],
     technique: { id: 'bash', name: L('Coffre-fort', 'Chest Bump'), cd: 8, dmg: 1.5, stun: 1.2 },
     look: {
@@ -300,7 +300,7 @@ const GUNPOWDER_AGE: UnitDef[] = [
   undead({
     age: 3, role: 'fast', name: L('Rat-de-marée', 'The Rat Race'),
     flavor: L('La mer monte. Elle a des dents.', 'Everybody\'s in it. Nobody wins.'),
-    armorType: 'flesh', dodge: 0.14, tune: { hp: 0.86, dmg: 0.92 },
+    armorType: 'flesh', dodge: 0.14, tune: { hp: 1.1, dmg: 1.19 },
     weapon: { type: 'pierce', fx: 'bite', cooldown: 0.6, windup: 0.18, dmg: 0.63, knock: 15 },
     skills: [{ id: 'venom', name: L('La peste ou le choléra', 'Pick Your Plague'), dps: 0.24, dur: 4 }],
     technique: { id: 'frenzy', name: L('Grande marée', 'Spring Tide'), haste: 0.4, dur: 4 },
@@ -312,7 +312,7 @@ const GUNPOWDER_AGE: UnitDef[] = [
   undead({
     age: 3, role: 'special', name: L('Docteur Peste-Soit', 'Dr. Get-Worse-Soon'),
     flavor: L('Un nuage matin, midi et mort.', 'Take two clouds and don\'t call me in the morning.'),
-    armorType: 'leather', tune: { hp: 0.88, dmg: 0.86 },
+    armorType: 'leather', tune: { hp: 0.75, dmg: 0.72 },
     weapon: { kind: 'lob', type: 'explosive', fx: 'acid', range: 290, minRange: 50, projSpeed: 430, splash: 36, dmg: 0.95 },
     skills: [{ id: 'cloud', name: L('Ordonnance illisible', 'Illegible Prescription'), cd: 10, range: 290, radius: 95, dps: 0.6, dur: 5, effect: 'poison' }],
     technique: { id: 'heal', name: L('Remède de cheval', 'Kill-or-Cure'), cd: 9, range: 300, amount: 0.18, count: 2 },
@@ -324,8 +324,8 @@ const GUNPOWDER_AGE: UnitDef[] = [
   undead({
     age: 3, role: 'giant', name: L('Kraken avarié', 'Expired Kraken'),
     flavor: L('Servi dans son encre. Avec votre équipage.', 'Served in its own ink. With a side of you.'),
-    armorType: 'leather', tune: { hp: 0.94, dmg: 0.92 },
-    weapon: { type: 'blunt', fx: 'whip', range: 84, cooldown: 1.7, windup: 0.55, dmg: 0.77, splash: 84, knock: 230 },
+    armorType: 'leather', tune: { hp: 1.37, dmg: 1.33 },
+    weapon: { type: 'blunt', fx: 'whip', range: 84, cooldown: 1.7, windup: 0.55, dmg: 0.77, splash: 84, knock: 180 },
     skills: [
       { id: 'cleave', name: L('Bras dessus, bras dessous', 'Arms Race'), cd: 9, dmg: 1.1, radius: 140 },
       { id: 'smoke', name: L('Encre sympathique', 'Invisible Ink'), cd: 13, radius: 220, dodge: 0.28, dur: 4 },
@@ -344,7 +344,7 @@ const MODERN_AGE: UnitDef[] = [
   undead({
     age: 4, role: 'melee', name: L('Zombie à bout de bras', 'Unarmed Zombie'),
     flavor: L('Il a perdu un bras. Il a gagné une matraque.', 'Lost an arm. Found a weapon.'),
-    armorType: 'flesh', tune: { hp: 0.94, dmg: 0.92 },
+    armorType: 'flesh', tune: { hp: 1.18, dmg: 1.19 },
     weapon: { type: 'blunt', fx: 'club', cooldown: 1.1, windup: 0.32, dmg: 1.1 },
     skills: [{ id: 'bash', name: L('Coup de main', 'Lending a Hand'), cd: 8, dmg: 1.7, stun: 1 }],
     technique: { id: 'parry', name: L('Bras de fer', 'At Arm\'s Length'), chance: 0.24, counter: 1.1 },
@@ -356,7 +356,7 @@ const MODERN_AGE: UnitDef[] = [
   undead({
     age: 4, role: 'ranged', name: L('Engagé à vie', 'Lifetime Enlistee'),
     flavor: L('Le contrat disait « à vie ». L\'armée a insisté.', 'Signed up for life. The army wanted more.'),
-    armorType: 'leather', tune: { hp: 0.9, dmg: 0.88 },
+    armorType: 'leather', tune: { hp: 0.89, dmg: 0.95 },
     weapon: { type: 'pierce', fx: 'bullet', range: 405, cooldown: 1.6, windup: 0.35, dmg: 0.37, burst: 3, burstDelay: 0.1, projSpeed: 1100, knock: 8 },
     melee: { fx: 'club' },
     skills: [{ id: 'grenade', name: L('Cadeau de départ', 'Parting Gift'), cd: 12, range: 380, dmg: 2, radius: 70, type: 'explosive', fx: 'grenade' }],
@@ -370,6 +370,7 @@ const MODERN_AGE: UnitDef[] = [
     age: 4, role: 'heavy', name: L('Démineur malchanceux', 'Unlucky Bomb Tech'),
     flavor: L('Il a coupé le fil rouge. C\'était le bleu.', 'Cut the red wire. It was the blue one.'),
     armorType: 'plate',
+    tune: { hp: 1.4, dmg: 1.5 },
     weapon: { type: 'slash', fx: 'claw' },
     skills: [{ id: 'deathblast', name: L('Erreur de fil', 'Wrong Wire'), radius: 115, dmg: 0.3, type: 'explosive' }],
     technique: { id: 'shell', name: L('Combinaison rembourrée', 'Padded Suit'), ricochet: 0.15, reduce: 0.4 },
@@ -381,7 +382,7 @@ const MODERN_AGE: UnitDef[] = [
   undead({
     age: 4, role: 'fast', name: L('Urgence dépassée', 'ICU Later'),
     flavor: L('Patient décédé. Brancardier aussi. Ils gardent le rythme.', 'Patient deceased. Orderly deceased. Still on schedule.'),
-    armorType: 'leather', tags: ['mounted'], tune: { hp: 0.92, dmg: 0.92 },
+    armorType: 'leather', tags: ['mounted'], tune: { hp: 1.06, dmg: 1.1 },
     weapon: { type: 'pierce', fx: 'spear', range: 36 },
     skills: [{ id: 'charge', name: L('Dégagez le couloir !', 'Clear the Hallway!'), cd: 9, min: 80, max: 255, speed: 540, dmg: 2.1, stun: 0.4, knock: 220 }],
     technique: { id: 'venom', name: L('Perfusion douteuse', 'Dubious Drip'), dps: 0.26, dur: 4 },
@@ -393,7 +394,7 @@ const MODERN_AGE: UnitDef[] = [
   undead({
     age: 4, role: 'special', name: L('Sergent recruteur', 'Recruiting Sergeant'),
     flavor: L('Il recrute chez l\'ennemi. Juste après.', 'Recruits from the enemy. Slightly after.'),
-    armorType: 'leather', tune: { hp: 0.8, dmg: 0.78 },
+    armorType: 'leather', tune: { hp: 1.37, dmg: 1.36 },
     weapon: { type: 'pierce', fx: 'bullet', range: 280, cooldown: 1.2, windup: 0.3, dmg: 0.75, projSpeed: 1000 },
     melee: { fx: 'fist' },
     skills: [{ id: 'raise', name: L('Levée en masse', 'Mass Enlistment'), cd: 14, radius: 290, count: 3, unit: 'undead_risen', life: 13 }],
@@ -406,7 +407,7 @@ const MODERN_AGE: UnitDef[] = [
   undead({
     age: 4, role: 'giant', name: L('Esprit de corps', 'Esprit de Corpse'),
     flavor: L('Toute la section, en un seul morceau.', 'The whole platoon, in one piece.'),
-    armorType: 'flesh', tune: { hp: 1.12, dmg: 0.98 },
+    armorType: 'flesh', tune: { hp: 1.55, dmg: 1.41 },
     weapon: { type: 'blunt', fx: 'fist', cooldown: 2, windup: 0.65, dmg: 0.91 },
     skills: [
       { id: 'stomp', name: L('Rompez les rangs !', 'Dismissed!'), cd: 11, radius: 160, dmg: 0.9, stun: 1.1, knock: 240 },
@@ -426,7 +427,7 @@ const FUTURE_AGE: UnitDef[] = [
   undead({
     age: 5, role: 'melee', name: L('Revenant minimum garanti', 'Guaranteed Return'),
     flavor: L('Versé tous les mois, et chaque fois qu\'on le tue.', 'The only investment that always comes back.'),
-    armorType: 'shield', tune: { hp: 1.05, dmg: 1.12 },
+    armorType: 'shield', tune: { hp: 1.1, dmg: 1.23 },
     weapon: { type: 'energy', fx: 'sword' },
     skills: [{ id: 'reanimate', name: L('Intérêts composés', 'Compound Interest'), chance: 0.55, hp: 0.5 }],
     technique: { id: 'dodge', name: L('Fonds volatils', 'Volatile Assets'), chance: 0.15 },
@@ -438,7 +439,7 @@ const FUTURE_AGE: UnitDef[] = [
   undead({
     age: 5, role: 'ranged', name: L('Spectre lumineux', 'Visible Spectre'),
     flavor: L('Visible à l\'œil nu. Pas longtemps.', 'Visible to the naked eye. Briefly.'),
-    armorType: 'shield', tune: { hp: 0.95, dmg: 0.8 },
+    armorType: 'shield', tune: { hp: 0.84, dmg: 0.57 },
     weapon: { kind: 'beam', type: 'energy', fx: 'laser', range: 440, cooldown: 1.6, windup: 0.4, dmg: 1.1, projSpeed: 1000, knock: 0 },
     melee: { type: 'energy', fx: 'claw' },
     skills: [{ id: 'volley', name: L('Décomposition spectrale', 'Prism Break'), cd: 11, count: 7, dmg: 0.28 }],
@@ -451,9 +452,9 @@ const FUTURE_AGE: UnitDef[] = [
   undead({
     age: 5, role: 'heavy', name: L('Tombe en panne', 'Tomb It May Concern'),
     flavor: L('Essayez de l\'enterrer, puis de la déterrer.', 'Have you tried burying it and digging it up again?'),
-    armorType: 'plate', tune: { hp: 1.04 },
+    armorType: 'plate', tune: { hp: 1.41, dmg: 1.47 },
     weapon: { type: 'blunt', fx: 'hammer' },
-    skills: [{ id: 'stomp', name: L('Minute de silence', 'Moment of Silence'), cd: 10, radius: 125, dmg: 1, stun: 1.2, knock: 80 }],
+    skills: [{ id: 'stomp', name: L('Minute de silence', 'Moment of Silence'), cd: 9, radius: 135, dmg: 1.3, stun: 1.4, knock: 80 }],
     technique: { id: 'bash', name: L('Ci-gît : vous', 'Here Lies You'), cd: 8, dmg: 1.6, stun: 1 },
     look: {
       rig: 'brute', scale: 1.4,
@@ -463,13 +464,13 @@ const FUTURE_AGE: UnitDef[] = [
   undead({
     age: 5, role: 'fast', name: L('Tombeau ouvert', 'Breakneck Hearse'),
     flavor: L('Roule à tombeau ouvert. C\'est de série.', 'Goes at breakneck speed. The necks are yours.'),
-    armorType: 'mail', tags: ['mounted'], tune: { hp: 1.06, dmg: 1.06, speed: 1.05 },
+    armorType: 'mail', tags: ['mounted'], tune: { hp: 1.11, dmg: 1.19, speed: 1.05 },
     weapon: { type: 'pierce', fx: 'spear', range: 34, knock: 110 },
     skills: [
-      { id: 'charge', name: L('Excès de vitesse', 'Speeding Violation'), cd: 10, min: 80, max: 255, speed: 620, dmg: 1.6, knock: 200 },
-      { id: 'trample', name: L('Cortège funèbre', 'Funeral Procession'), dmg: 0.45, knock: 30 },
+      { id: 'charge', name: L('Excès de vitesse', 'Speeding Violation'), cd: 10, min: 80, max: 255, speed: 620, dmg: 2.1, stun: 0.3, knock: 200 },
+      { id: 'trample', name: L('Cortège funèbre', 'Funeral Procession'), dmg: 0.6, knock: 30 },
     ],
-    technique: { id: 'execute', name: L('Dernier clou', 'Final Nail'), cd: 8, threshold: 0.28 },
+    technique: { id: 'execute', name: L('Dernier clou', 'Final Nail'), cd: 8, threshold: 0.35 },
     look: {
       rig: 'hover', scale: 1.35,
       prompt: 'Sleek open black coffin turned into a hovering racing speeder, violet neon strips along the polished wood, long chrome spike at the front, twin blue jet flames behind, piloted by a laughing skeleton lying back in dark sunglasses, right hand on a steering lever, left bony hand hanging out, team-colored satin lining and small flag.',
@@ -478,10 +479,10 @@ const FUTURE_AGE: UnitDef[] = [
   undead({
     age: 5, role: 'special', name: L('Liche en direct', 'Lich Streamer'),
     flavor: L('Likez, partagez, trépassez.', 'Like, share, expire.'),
-    armorType: 'leather', tune: { hp: 0.88, dmg: 0.86 },
+    armorType: 'leather', tune: { hp: 0.95, dmg: 0.94 },
     weapon: { type: 'explosive', fx: 'plasma', range: 320, projSpeed: 640, splash: 34 },
     melee: { fx: 'fist' },
-    skills: [{ id: 'summon', name: L('Nouveaux abonnés', 'New Followers'), cd: 10, unit: 'undead_follower', count: 2, max: 4, life: 16 }],
+    skills: [{ id: 'summon', name: L('Nouveaux abonnés', 'New Followers'), cd: 10, unit: 'undead_follower', count: 3, max: 6, life: 16 }],
     technique: { id: 'emp', name: L('Coupure de réseau', 'Connection Lost'), cd: 12, range: 300, radius: 100, stun: 1.4, dmg: 0.9 },
     look: {
       rig: 'biped', scale: 1.1,
@@ -491,7 +492,7 @@ const FUTURE_AGE: UnitDef[] = [
   undead({
     age: 5, role: 'giant', name: L('Faucheuse-batteuse', 'Combine Reaper'),
     flavor: L('Elle récolte ce que vous avez semé. Et vous avec.', 'You reap what you sow. It reaps you.'),
-    armorType: 'plate', tune: { hp: 1.04 },
+    armorType: 'plate', tune: { hp: 1.38, dmg: 1.38 },
     weapon: { type: 'slash', fx: 'saw', range: 46, cooldown: 1.1, windup: 0.35, dmg: 0.6, splash: 85, knock: 90, structMul: 2.3 },
     skills: [
       { id: 'cleave', name: L('Moisson annuelle', 'Annual Harvest'), cd: 9, dmg: 1.8, radius: 135 },
@@ -510,11 +511,11 @@ const FUTURE_AGE: UnitDef[] = [
 const CHAMPION: UnitDef = undead({
   age: 0, role: 'champion', name: L('Le Comte Goutte', 'Count Drip'),
   flavor: L('Boit avec modération : une goutte à la fois.', 'Drinks responsibly. One drop at a time.'),
-  armorType: 'leather', dodge: 0.12, tune: { hp: 1.12, dmg: 1.1 },
+  armorType: 'leather', dodge: 0.12, tune: { hp: 1.59, dmg: 1.57 },
   weapon: { type: 'pierce', fx: 'sword', cooldown: 0.9, windup: 0.26, dmg: 0.82, pen: 1.1, knock: 70, splash: 30 },
   skills: [
-    { id: 'drain', name: L('Compte-gouttes', 'Drop by Drop'), cd: 7, range: 230, dmg: 2, heal: 1.2 },
-    { id: 'blink', name: L('Chauve qui peut !', 'Right Off the Bat'), cd: 10, range: 255, dmg: 1.6 },
+    { id: 'drain', name: L('Compte-gouttes', 'Drop by Drop'), cd: 7, range: 230, dmg: 2.6, heal: 1.2 },
+    { id: 'blink', name: L('Chauve qui peut !', 'Right Off the Bat'), cd: 10, range: 255, dmg: 2.2 },
     { id: 'summon', name: L('Chauves-souriantes', 'Fang Club'), cd: 13, unit: 'undead_bat', count: 3, max: 6, life: 12 },
   ],
   technique: { id: 'lifesteal', name: L('La dernière goutte', 'The Last Drop'), ratio: 0.22 },

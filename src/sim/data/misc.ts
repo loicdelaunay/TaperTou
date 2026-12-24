@@ -11,7 +11,7 @@ export const MAPS: readonly MapDef[] = [
 export const MUTATORS: readonly MutatorDef[] = [
   { id: 'meleeOnly', name: { fr: 'À mains nues', en: 'Bare Hands' }, desc: { fr: 'Tout le monde se bat au corps à corps.', en: 'Everybody fights in melee.' }, icon: 'fist' },
   { id: 'goldRush', name: { fr: 'Ruée vers l\'or', en: 'Gold Rush' }, desc: { fr: 'Tous les revenus sont doublés.', en: 'All income is doubled.' }, icon: 'coins' },
-  { id: 'giants', name: { fr: 'Taille XXL', en: 'Size XXL' }, desc: { fr: 'Des troupes énormes, plus solides et plus lentes.', en: 'Huge troops, tougher and slower.' }, icon: 'dino' },
+  { id: 'giants', name: { fr: 'Taille XXL', en: 'Size XXL' }, desc: { fr: 'Des troupes énormes : plus solides, plus lentes et plus chères.', en: 'Huge troops: tougher, slower and pricier.' }, icon: 'dino' },
   { id: 'critFest', name: { fr: 'Fête du critique', en: 'Crit Fest' }, desc: { fr: 'Un coup sur deux est critique.', en: 'Every other hit is a crit.' }, icon: 'crit' },
   { id: 'glassCannons', name: { fr: 'Canons de verre', en: 'Glass Cannons' }, desc: { fr: 'Dégâts doublés, points de vie divisés par deux.', en: 'Double damage, half health.' }, icon: 'glass' },
   { id: 'noTurrets', name: { fr: 'Sans filet', en: 'No Safety Net' }, desc: { fr: 'Ni tourelles, ni murs, ni pièges.', en: 'No turrets, walls or traps.' }, icon: 'socket' },
