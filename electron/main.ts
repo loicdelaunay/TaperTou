@@ -42,6 +42,10 @@ app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
 app.commandLine.appendSwitch('ignore-gpu-blocklist');
 app.commandLine.appendSwitch('enable-unsafe-swiftshader');
 
+// Sans cela, Chromium télécharge un dictionnaire chez Google au premier lancement, même correcteur désactivé. Pour chaque
+// session : la recherche de mise à jour ouvre la sienne.
+app.on('session-created', (s) => s.setSpellCheckerLanguages([]));
+
 if (app.requestSingleInstanceLock()) {
   app.on('second-instance', focus);
   void app.whenReady().then(start);
@@ -56,8 +60,6 @@ async function start(): Promise<void> {
   ses.protocol.handle('app', (request) => serveAsset(RENDERER, request));
   ses.setPermissionRequestHandler((_, permission, reply) => reply(PERMISSIONS.has(permission)));
   ses.setPermissionCheckHandler((_, permission) => PERMISSIONS.has(permission));
-  // Sans cela, Chromium télécharge un dictionnaire chez Google au premier lancement, même correcteur désactivé.
-  ses.setSpellCheckerLanguages([]);
   // La page ne parle qu'au réseau local : un proxy d'entreprise ferait échouer ces connexions.
   await ses.setProxy({ mode: 'direct' });
   createWindow();

@@ -225,8 +225,11 @@ const code = await Promise.race([exited, pause(8000).then(() => 'toujours ouvert
 check('le jeu se ferme proprement', code === 0, String(code));
 check('l’invité apprend que l’hôte est parti', await until(() => mine.notices.includes('hostLost'), 3000), mine.notices.slice(-5));
 clearInterval(mine.loop);
-const expected = ['127.0.0.1', 'exemple.invalid', ...hosted.addresses];
-const visited = [...new Set((await readFile(journal, 'utf8')).match(/https?:\/\/[^/"\s]+/g) ?? [])].filter((u) => !expected.some((host) => u.includes(host)));
-check('le jeu ne contacte personne sur Internet', visited.length === 0, visited);
+// Seul le jeu installé cherche ses mises à jour : lui a le droit d'aller sur GitHub, et nulle part ailleurs.
+const github = appPath ? ['github.com', 'githubusercontent.com'] : [];
+const local = new Set(['127.0.0.1', 'localhost', 'exemple.invalid', ...hosted.addresses]);
+const hosts = [...new Set([...(await readFile(journal, 'utf8')).matchAll(/https?:\/\/([a-z0-9.-]+)/gi)].map((m) => m[1].toLowerCase()))];
+const strangers = hosts.filter((h) => !local.has(h) && !github.some((g) => h === g || h.endsWith(`.${g}`)));
+check(appPath ? 'le jeu ne contacte que GitHub, pour ses mises à jour' : 'le jeu ne contacte personne sur Internet', strangers.length === 0, strangers);
 console.log(`${failures === 0 ? 'Tout va bien' : `${failures} échec(s)`}. Image : ${shot}`);
 await finish(failures === 0 ? 0 : 1);
