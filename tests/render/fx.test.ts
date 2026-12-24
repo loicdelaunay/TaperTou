@@ -123,23 +123,27 @@ describe('étiquettes de dégâts', () => {
   });
 
   it('n’écrit pas un chiffre sur un autre, même quand les cibles se serrent et que les totaux grossissent', () => {
-    const n = make();
-    const hit = (target: number, value: number, wave: number): void => n.add(target, value > 200 ? 'crit' : 'hit', value, 60 * target - wave * 4 * target, (target % 2) * 14, value / 400);
-    for (let wave = 0; wave < 6; wave++) {
-      for (let target = 0; target < 5; target++) hit(target, 40 + 65 * ((target + wave) % 4), wave);
+    // Le hasard décale chaque étiquette : un seul tirage laissait passer un défaut présent une fois sur vingt-cinq.
+    for (let seed = 1; seed <= 150; seed++) {
+      seedFx(seed * 7919);
+      const n = make();
+      const hit = (target: number, value: number, wave: number): void => n.add(target, value > 200 ? 'crit' : 'hit', value, 60 * target - wave * 4 * target, (target % 2) * 14, value / 400);
+      for (let wave = 0; wave < 6; wave++) {
+        for (let target = 0; target < 5; target++) hit(target, 40 + 65 * ((target + wave) % 4), wave);
+        for (let i = 0; i < 9; i++) n.update(1 / 60, false);
+      }
       for (let i = 0; i < 9; i++) n.update(1 / 60, false);
-    }
-    for (let i = 0; i < 9; i++) n.update(1 / 60, false);
-    expect(n.count).toBe(5);
-    const boxes = n.root.children.map((l) => {
-      const digits = l.children.filter((d) => d.visible).length;
-      return { x: l.x, y: l.y, half: (digits * 18.5 * l.scale.y) / 2, tall: 34 * l.scale.y };
-    });
-    for (const a of boxes) {
-      for (const b of boxes) {
-        if (a === b) continue;
-        const apart = Math.max(Math.abs(a.x - b.x) / (a.half + b.half), (Math.abs(a.y - b.y) * 2) / (a.tall + b.tall));
-        expect(apart).toBeGreaterThan(0.8);
+      expect(n.count).toBe(5);
+      const boxes = n.root.children.map((l) => {
+        const digits = l.children.filter((d) => d.visible).length;
+        return { x: l.x, y: l.y, half: (digits * 18.5 * l.scale.y) / 2, tall: 34 * l.scale.y };
+      });
+      for (const a of boxes) {
+        for (const b of boxes) {
+          if (a === b) continue;
+          const apart = Math.max(Math.abs(a.x - b.x) / (a.half + b.half), (Math.abs(a.y - b.y) * 2) / (a.tall + b.tall));
+          expect(apart, `graine ${seed}`).toBeGreaterThan(0.8);
+        }
       }
     }
   });

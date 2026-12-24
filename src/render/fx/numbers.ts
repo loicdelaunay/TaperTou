@@ -97,6 +97,7 @@ export class Numbers {
       if (!this.blocker(known, known.x, y - known.up, known.half, known.tall, 0.84)) return;
       const up = this.room(known, known.x, y, known.half, known.tall);
       if (up <= this.reach(1)) known.up = up;
+      else this.push(known);
       return;
     }
     // Dans la cohue, un coup d'épingle ne mérite pas son étiquette ; un critique, si.
@@ -140,6 +141,23 @@ export class Numbers {
       up = y - (o.y - o.up - o.tall);
     }
     return up;
+  }
+
+  /**
+   * Pile déjà haute : l'étiquette garde sa place, et c'est à celles du dessus de se décaler de ce qui manque, de proche
+   * en proche. Tout ne fait que monter, donc cela s'arrête ; la limite n'est qu'un garde-fou.
+   */
+  private push(from: Label): void {
+    const moved = [from];
+    for (let i = 0; i < moved.length && i < 24; i++) {
+      const l = moved[i]!;
+      const o = this.blocker(l, l.x, l.y - l.up, l.half, l.tall, 0.84);
+      if (!o) continue;
+      const [low, high] = l.y - l.up >= o.y - o.up ? [l, o] : [o, l];
+      high.up = high.y - (low.y - low.up - low.tall);
+      // La plus basse peut encore en gêner une autre, et celle qui vient de monter aussi.
+      moved.push(low, high);
+    }
   }
 
   /** Largeur d'un texte à la taille 1. */
