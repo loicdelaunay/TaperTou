@@ -92,8 +92,16 @@ async function boot(): Promise<void> {
   followSettings();
   await Promise.all([loadManifests(), document.fonts?.ready]);
   route.value = { k: 'menu' };
+  void lookForUpdate();
+  // Pas de réseau au lancement : on redemande dès qu'il revient.
+  window.addEventListener('online', () => void lookForUpdate());
+}
+
+/** Une annonce déjà faite, même écartée, n'est pas répétée. */
+async function lookForUpdate(): Promise<void> {
+  if (update.peek().k !== 'none') return;
   const info = await window.tapertou?.updater.check().catch(() => null);
-  if (info) update.value = { k: 'offer', info };
+  if (info && update.peek().k === 'none') update.value = { k: 'offer', info };
 }
 
 let booted = false;
