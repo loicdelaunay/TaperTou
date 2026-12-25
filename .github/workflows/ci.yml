@@ -92,7 +92,6 @@ jobs:
   # L'appli sur un vrai Android : démarrage, caméra, pliage, partie en ligne, mise à jour. À la demande : « [android] » ou « [paquets] ».
   android:
     name: Appli Android
-    needs: verifier
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[android]') || contains(github.event.head_commit.message, '[paquets]')
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -114,6 +113,10 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+          # Les deux outils ne rangent pas les téléphones au même endroit si on ne le leur dit pas.
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/telephones"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
           image='system-images;android-35;google_apis;x86_64'
           outils="$ANDROID_HOME/cmdline-tools/latest/bin"
           yes | "$outils/sdkmanager" --install emulator platform-tools "$image" > /dev/null
