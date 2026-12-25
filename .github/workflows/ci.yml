@@ -89,6 +89,27 @@ jobs:
       - run: npm install --no-save playwright && npx playwright install --with-deps chromium firefox webkit
       - run: node tools/web/engines.mjs
 
+  # La clé du dépôt est-elle bien celle des applis déjà installées ? Mieux vaut le savoir avant le jour d'une publication. Elle n'est
+  # jamais affichée ; une demande venue d'une copie du dépôt ne la reçoit pas.
+  cle:
+    name: Clé de signature Android
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (contains(github.event.head_commit.message, '[android]') || contains(github.event.head_commit.message, '[paquets]')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - env:
+          ANDROID_KEY: ${{ secrets.ANDROID_KEY }}
+        run: |
+          test -n "$ANDROID_KEY" || { echo "::error::Le secret ANDROID_KEY manque : voir android/README.md."; exit 1; }
+          trap 'rm -f "$RUNNER_TEMP/cle.p12"' EXIT
+          printf %s "$ANDROID_KEY" | base64 -di > "$RUNNER_TEMP/cle.p12"
+          empreinte=$(keytool -exportcert -storetype PKCS12 -keystore "$RUNNER_TEMP/cle.p12" -storepass tapertou -alias tapertou | sha256sum | cut -d ' ' -f 1)
+          grep -qx "$empreinte" android/certificat.txt || { echo "::error::Le secret ANDROID_KEY n'est pas la clé d'android/certificat.txt, ou il a été copié à moitié."; exit 1; }
+          echo "La clé est la bonne."
+
   # L'appli sur un vrai Android : démarrage, caméra, pliage, partie en ligne, mise à jour. À la demande : « [android] » ou « [paquets] ».
   android:
     name: Appli Android
