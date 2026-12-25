@@ -1,6 +1,9 @@
-import { Texture } from 'pixi.js';
+import { Container, Texture } from 'pixi.js';
 import { describe, expect, it } from 'vitest';
-import { AGES, createMatch, GATE_OFFSET, OUTPOST_RADIUS, RACE_IDS, spawnUnit, TURRET_TYPES, wallHpAt, type AgeId, type MatchConfig } from '../../src/sim/index';
+import { HAMMER_BEAT, HAMMER_LAG } from '../../src/audio/director';
+import {
+  AGES, createMatch, GATE_OFFSET, OUTPOST_RADIUS, RACE_IDS, sec, spawnUnit, TURRET_TYPES, WALL_TIME, wallHpAt, type AgeId, type MatchConfig,
+} from '../../src/sim/index';
 import { blobs, contentBounds, findCloth, floodDark, footprint, poleEdge, soften, thicken, type Raster } from '../../src/render/bases/analyse';
 import { barrelOf, plainSite, RIGHT_EDGE, SITES } from '../../src/render/bases/data';
 import { Bits } from '../../src/render/bases/bits';
@@ -9,7 +12,9 @@ import { toScreen } from '../../src/render/bases/frame';
 import { Accordion, BANDS, foldAway, pop, Spring, springUp, toward, UNFOLD } from '../../src/render/bases/motion';
 import { eraOf, presence, teamColor } from '../../src/render/bases/outpost';
 import { shelve } from '../../src/render/bases/paper';
-import { crossings, wallAge } from '../../src/render/bases/wall';
+import type { Stock } from '../../src/render/bases/stock';
+import { BEAT, crossings, wallAge } from '../../src/render/bases/wall';
+import { COURSES, DROP, piecesLaid, Works } from '../../src/render/bases/works';
 
 const match = (perTeam = 1, age: AgeId = 0) => {
   const config: MatchConfig = {
@@ -134,6 +139,74 @@ describe('dôme', () => {
     base.maxShield = 400;
     base.shield = 100;
     expect(domeLevel(base)).toBe(0.25);
+  });
+});
+
+describe('mur en travaux', () => {
+  const stock = { prop: () => Texture.EMPTY, hammer: Texture.EMPTY, puffs: [Texture.EMPTY], scraps: [Texture.EMPTY], confetti: [Texture.EMPTY] } as unknown as Stock;
+  const PANELS = 4;
+  const PIECES = PANELS * (COURSES - 1);
+  const site = (laid = 0, instant = false): { works: Works; standing(): number; hammer(): number } => {
+    const plots = Array.from({ length: PANELS }, (_, i) => ({ leaf: new Container(), x: 0, y: i * 40, tint: 0xffffff }));
+    const slabs = Array.from({ length: COURSES }, () => new Texture());
+    const works = new Works(stock, new Bits(400), slabs, { w: 100, h: 150, pad: 8 }, plots, laid, instant);
+    const sprites = (): { texture: Texture; visible: boolean; y: number; rotation: number }[] => plots.flatMap((p) => p.leaf.children[0]!.children as never[]);
+    return {
+      works,
+      // Une pièce en l'air ne compte pas : elle est posée quand elle est à sa hauteur, un multiple de 50.
+      standing: () => sprites().filter((s) => slabs.includes(s.texture) && s.visible && Math.abs(s.y % 50) < 0.01).length,
+      hammer: () => (works['hammer'] as { y: number }).y,
+    };
+  };
+  /** Joue `ticks` ticks de travaux, à partir de `from` ticks restants, comme le fait la vue du mur. */
+  const build = (s: ReturnType<typeof site>, from: number, ticks: number, ratio = (work: number): number => 1 - (0.9 * work) / sec(WALL_TIME)): void => {
+    for (let work = from - 1; work >= from - ticks; work--) {
+      s.works.sync(piecesLaid(ratio(work), PANELS), work % BEAT === 0, true);
+      for (let i = 0; i < 3; i++) s.works.animate(1 / 60);
+    }
+  };
+
+  it('est aussi haut qu’il est solide, et le maillet tombe juste avec le bruitage', () => {
+    expect(piecesLaid(0.02, PANELS)).toBe(0);
+    expect(piecesLaid(0.1, PANELS)).toBe(0);
+    expect(piecesLaid(0.55, PANELS)).toBe(PIECES / 2);
+    expect(piecesLaid(1, PANELS)).toBe(PIECES);
+    expect(BEAT).toBe(HAMMER_BEAT);
+    expect(DROP).toBe(HAMMER_LAG);
+    expect(BEAT / 20).toBeGreaterThan(DROP);
+  });
+
+  it('pose une pièce par coup de maillet, et toutes sont là à la fin des travaux', () => {
+    const s = site();
+    build(s, sec(WALL_TIME), 12);
+    expect(s.standing()).toBe(PANELS + 1);
+    build(s, sec(WALL_TIME) - 12, BEAT);
+    expect(s.standing()).toBe(PANELS + 2);
+    build(s, sec(WALL_TIME) - 12 - BEAT, sec(WALL_TIME) - 13 - BEAT);
+    expect(s.standing()).toBe(PANELS + PIECES);
+  });
+
+  it('s’arrête quand l’ennemi est au pied : plus rien ne descend, le maillet est par terre', () => {
+    const s = site();
+    build(s, sec(WALL_TIME), 40);
+    const there = s.standing();
+    const held = s.hammer();
+    for (let i = 0; i < 100; i++) {
+      s.works.sync(piecesLaid(0.4, PANELS), false, false);
+      s.works.animate(0.05);
+    }
+    expect(s.standing()).toBe(there);
+    expect(held).toBeLessThan(-30);
+    expect(s.hammer()).toBeGreaterThan(-5);
+  });
+
+  it('perd ses dernières pièces sous les coups, et reprend un chantier en cours sans rien rejouer', () => {
+    const s = site(5, true);
+    expect(s.standing()).toBe(PANELS + 5);
+    s.works.sync(1, false, true);
+    s.works.animate(1 / 60);
+    // Une de plus que ce que valent les PV : la suivante est déjà en route pendant les travaux.
+    expect(s.standing()).toBe(PANELS + 2);
   });
 });
 

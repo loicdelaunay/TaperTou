@@ -1,7 +1,7 @@
 import { Container, type Renderer, RenderTexture, WebGLRenderer } from 'pixi.js';
 import { loadManifests } from '../../app/assets';
 import type { Settings } from '../../app/contracts';
-import { gateOf, PLAYER_COLORS, socketPos, worldWidth, type AgeId, type MatchConfig, type SimEvent, type SimState } from '../../sim/index';
+import { dirOf, gateOf, PLAYER_COLORS, socketPos, worldWidth, type AgeId, type MatchConfig, type SimEvent, type SimState } from '../../sim/index';
 import { doorstep, groundY, type BaseView, type BattleRenderer, type FxHost, type FxLayer, type OutpostView, type Pick, type UnitViewFactory } from '../contracts';
 import { Actors } from './actors';
 import { Backdrop } from './backdrop';
@@ -80,8 +80,9 @@ export class Engine implements BattleRenderer {
   private rest = 1930;
   /** Position de la caméra à l'image précédente. */
   private seenX = 0;
-  /** Base tombée pendant ce tick. */
+  /** Base tombée, et sursaut d'une base, pendant ce tick. */
   private ruin: number | null = null;
+  private wave: Extract<SimEvent, { k: 'rally' }> | null = null;
   private time = 0;
   private alpha = 0;
   /** Rideau fermé par le chargement : si personne ne demande son lever, il s'efface à la première image. */
@@ -283,7 +284,7 @@ export class Engine implements BattleRenderer {
     if (this.unseen === ASLEEP + 1) this.fx.clear();
     const shown = asleep ? NOTHING : events;
     this.actors.sync(state);
-    this.ruin = null;
+    this.ruin = this.wave = null;
     for (const e of shown) this.react(e);
     this.drama.settle();
     this.actors.prune(state, asleep);
@@ -295,8 +296,14 @@ export class Engine implements BattleRenderer {
   private react(e: SimEvent): void {
     switch (e.k) {
       case 'hit':
+        // Une base qui s'effrite toute seule n'est pas un combat.
+        if (e.by === 'crumble') break;
         this.heat.add(e.x, 0.35);
-        this.drama.blow(this.actors.hit(e) * this.nearness(e.x), e.dir);
+        this.drama.blow(this.actors.hit(e, this.wave) * this.nearness(e.x), e.dir);
+        break;
+      case 'rally':
+        this.wave = e;
+        this.heat.add(e.x + dirOf(this.config!.players[e.player]!.team) * 120, 3);
         break;
       case 'death':
         this.actors.death(e);

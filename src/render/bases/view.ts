@@ -5,13 +5,14 @@ import {
   baseCenter, dirOf, gateOf, PLAYER_COLORS, SOCKET_OFFSETS, TURRET_TYPES, type AgeId, type MatchConfig, type PlayerState, type SimEvent, type SimState,
 } from '../../sim/index';
 import type { BaseView } from '../contracts';
+import { TOUCHDOWN } from '../rally';
 import { Bits, oneOf, rand } from './bits';
 import { Dome, domeLevel, HALF as DOME_REACH } from './dome';
 import { Hearth } from './hearth';
 import { toScreen } from './frame';
 import { House, type Placed } from './house';
 import { Mine } from './mine';
-import { clamp, clamp01, easeOut, foldAway, phase, pop, springUp, toward } from './motion';
+import { clamp, clamp01, easeOut, foldAway, phase, pop, ring, smooth, springUp, toward } from './motion';
 import { mixHex } from './paper';
 import { acquirePlate, rgbOf, type Plate } from './plate';
 import { Portal } from './portal';
@@ -31,6 +32,11 @@ const FOLD = 0.4;
 const RISE = 0.46;
 /** Les ruines se déplient sous la poussière quand presque tout est tombé. */
 const RUIN_AT = 1.95;
+/** Sursaut : hauteur du bond, en px-monde, et durée de toute la scène. */
+const LEAP = 58;
+const ROAR = 1.3;
+/** Mort subite : part des PV perdue en une seconde à partir de laquelle le bâtiment part vraiment en morceaux. */
+const WRECKING = 0.007;
 /** Cartes sombres : les fenêtres restent allumées. */
 const NIGHT: ReadonlySet<string> = new Set(['necropolis', 'tundra', 'scrapyard']);
 /** Emplacement des socles, avancé pour le quatrième, qui se tient sur pilotis à côté de la porte. */
@@ -108,6 +114,10 @@ export class Base implements BaseView {
   private hold = 0;
   private pulse = 0;
   private slack = 0;
+  /** Secondes depuis le sursaut, -1 hors sursaut. */
+  private roar = -1;
+  /** Tremblement de la mort subite, en px-monde : il s'éteint en une demi-seconde. */
+  private tremor = 0;
   /** Tas de morceaux qui tient lieu de ruines quand leur image manque. */
   private rubble: Rubble | null = null;
   private readonly calm: boolean;
@@ -262,9 +272,14 @@ export class Base implements BaseView {
     let hurt = 0;
     for (const e of events) {
       switch (e.k) {
+        case 'rally':
+          // Le coup qui l'a déclenché arrive juste après : il est noyé dans le sursaut.
+          if (e.player === this.player && !this.portal) hurt = this.bristle();
+          break;
         case 'hit':
           if (e.dst !== this.player || e.dstKind < 2) break;
-          if (e.dstKind === 2) this.wall.hit(e.y, clamp01((e.dmg / Math.max(1, base.wall.maxHp)) * 22));
+          if (e.by === 'crumble') this.crumble(e.dmg / Math.max(1, base.maxHp));
+          else if (e.dstKind === 2) this.wall.hit(e.y, clamp01((e.dmg / Math.max(1, base.wall.maxHp)) * 22));
           else hurt = this.struck(e, hurt, base.maxHp);
           break;
         case 'wallDown':
@@ -289,7 +304,10 @@ export class Base implements BaseView {
           if (e.player === this.player && !this.portal) this.evolve(e.age);
           break;
         case 'baseDown':
-          if (e.player === this.player && !this.portal) this.collapse();
+          if (e.player !== this.player || this.portal) break;
+          // Un mur encore debout s'écroule avec sa base.
+          breached = true;
+          this.collapse();
           break;
         case 'powerHit':
           poked ||= e.team !== p.team && Math.abs(e.x - base.x) < DOME_REACH + e.r;
@@ -356,6 +374,96 @@ export class Base implements BaseView {
       this.loss = 0;
     }
     return Math.max(before, force);
+  }
+
+  /** Sursaut : le bâtiment bombe le torse d'un coup et bondit vers l'ennemi. Renvoie la force du choc, à la place de celle du coup reçu. */
+  private bristle(): number {
+    const { house, kit } = this;
+    if (!house || !kit || this.act.k !== 'stand') return 1;
+    this.roar = 0;
+    this.lights = 1.4;
+    house.kick.kick(this.calm ? 3 : 8);
+    house.flash = Math.max(house.flash, 0.4);
+    if (!this.calm) house.lean.kick(560);
+    kit.sign.shake(this.calm ? 0.4 : 1);
+    this.wall.brace();
+    return 1;
+  }
+
+  private playRoar(house: House, dt: number): void {
+    const before = this.roar;
+    this.roar += dt;
+    const t = this.roar;
+    if (t >= ROAR || this.act.k !== 'stand') {
+      house.puff = house.hop = 0;
+      this.roar = -1;
+      return;
+    }
+    // Il se gonfle en deux images, plane un instant, retombe, puis finit de frémir.
+    const full = pop(phase(t, 0, 0.1), 2.4) * (1 - smooth(phase(t, 0.24, 0.24))) - 0.5 * ring(t - TOUCHDOWN, 19, 6);
+    house.puff = full * (this.calm ? 0.45 : 1);
+    const u = phase(t, 0.04, TOUCHDOWN - 0.04);
+    house.hop = this.calm ? 0 : LEAP * 4 * u * (1 - u);
+    if (before >= TOUCHDOWN || t < TOUCHDOWN) return;
+    house.squash.kick(this.calm ? 1.2 : 4);
+    this.blast(1.1);
+    this.shed(5, 250);
+    // Quelques pièces tombent des coffres : le sursaut rapporte un peu d'or.
+    const kit = this.kit!;
+    const { rows } = house.plate.site.door;
+    for (let i = 0; i < 6; i++) {
+      kit.haze.add(kit.stock.prop('coin'), {
+        x: (rows[0]![1] + rows[0]![2]) / 2 + rand(-30, 30), z: rand(40, 110), vx: rand(20, 230), vz: rand(240, 480), gravity: 1200, drag: 0.4, spin: rand(-6, 6), flip: rand(8, 15),
+        life: rand(0.9, 1.4), size: rand(0.9, 1.3), floor: rand(-90, -20), delay: rand(0, 0.12),
+      });
+    }
+  }
+
+  /**
+   * Mort subite : la base s'effrite toute seule, une fois par seconde. Les morceaux se détachent un par un pendant toute la
+   * seconde, d'où ils tiennent mal, et il en tombe de plus en plus.
+   */
+  private crumble(share: number): void {
+    const { plate, kit, house } = this;
+    if (!plate || !kit || !house || this.act.k !== 'stand') return;
+    const worse = clamp01(share / WRECKING);
+    this.tremor = this.calm ? 0 : 1 + 4.5 * worse;
+    if (!this.calm) kit.sign.shake(0.15 + 0.4 * worse);
+    for (let i = 0; i < 2 + Math.round(9 * worse); i++) {
+      const [x, z] = this.loose();
+      const own = plate.chips.length > 0 && i % 3 !== 2;
+      const delay = rand(0, 0.95);
+      const floor = rand(-52, -4);
+      kit.bits.add(own ? oneOf(plate.chips) : oneOf(kit.stock.scraps), {
+        x, z, vx: rand(-34, 34), vz: rand(-10, 50), gravity: 820, drag: 0.5, spin: rand(-5, 5), flip: rand(2, 9), life: rand(1.3, 2),
+        size: (own ? rand(0.9, 1.5) / plate.k : rand(0.7, 1.1)) * (1 + 0.6 * worse), floor, delay,
+      });
+      // Une bouffée là où ça lâche, une autre là où ça tombe, et le papier qui s'émiette derrière.
+      kit.bits.add(oneOf(kit.stock.puffs), { x, z, vz: -14, life: 0.7, size: 0.24 + 0.2 * worse, grow: 1.9, alpha: 0.85, spin: rand(-1, 1), delay });
+      if (i % 2) {
+        kit.haze.add(oneOf(kit.stock.puffs), {
+          x: x + rand(-10, 10), z: floor + 6, vx: rand(-60, 60), vz: rand(8, 26), drag: 2, life: rand(0.5, 0.8), size: 0.26 + 0.28 * worse, grow: 1.9, alpha: 0.85, spin: rand(-1, 1),
+          delay: delay + Math.sqrt((2 * Math.max(20, z)) / 820),
+        });
+      }
+      for (let k = 0; k < 2; k++) {
+        kit.bits.add(kit.stock.confetti[k * 2]!, {
+          x: x + rand(-16, 16), z: z + rand(-12, 12), vx: rand(-26, 26), vz: rand(-60, 10), gravity: 330, drag: 1.7, spin: rand(-6, 6), flip: rand(5, 13), life: rand(1.4, 2.4), size: rand(0.9, 1.5),
+          tint: oneOf([0xf1e8d5, 0xf1e8d5, 0xd9b27c]), floor, delay: delay + k * 0.09,
+        });
+      }
+    }
+  }
+
+  /** Un point du bâtiment où il y a du carton, plutôt en hauteur. */
+  private loose(): readonly [number, number] {
+    const { left, right, top } = this.plate!;
+    for (let i = 0; i < 12; i++) {
+      const x = rand(left + 20, right - 20);
+      const z = top * Math.sqrt(rand(0.06, 1));
+      if (this.plate!.solid(x, z)) return [x, z];
+    }
+    return [rand(-120, 120), top * 0.5];
   }
 
   /** Des bouts du bâtiment lui-même se détachent. */
@@ -717,8 +825,10 @@ export class Base implements BaseView {
       this.pulse += dt * (5.2 + 6 * rush * rush);
       house.breath = this.calm ? 0 : Math.sin(this.pulse) * 0.011 * this.work * (0.7 + 0.6 * rush);
       const jolt = this.calm ? 0.3 : 1;
-      house.shakeX = hurry > 0 ? Math.sin(this.clock * 47) * (0.8 + 4.2 * hurry * hurry) * jolt : 0;
+      this.tremor = Math.max(0, this.tremor - dt * 9);
+      house.shakeX = (hurry > 0 ? Math.sin(this.clock * 47) * (0.8 + 4.2 * hurry * hurry) * jolt : 0) + Math.sin(this.clock * 71) * this.tremor;
       house.shakeZ = hurry > 0 ? Math.sin(this.clock * 59) * (0.4 + 2.4 * hurry * hurry) * jolt : 0;
+      if (this.roar >= 0) this.playRoar(house, dt);
       house.spin = 0.35 + 1.7 * this.work + 2.4 * hurry;
       this.hold = Math.max(0, this.hold - dt);
       house.door = toward(house.door, this.hold > 0 && this.act.k === 'stand' ? 1 : 0, dt * (this.hold > 0 ? 11 : 3.6));
@@ -728,12 +838,14 @@ export class Base implements BaseView {
       this.hearth?.animate(dt, house, this.work);
     }
     this.placeSockets(dt);
+    kit.scaffold.node.y = BASE_Y - (house?.hop ?? 0);
     kit.scaffold.animate(dt, hurry);
     kit.sign.animate(dt);
     if (alive) kit.mine.animate(dt);
     kit.dome.animate(dt);
     this.rubble?.update(dt);
-    kit.shadow.scale.x = 3.3 * (0.75 + 0.25 * (house?.upright(-30) ?? 1));
+    // En l'air, le bâtiment quitte son ombre.
+    kit.shadow.scale.x = 3.3 * (0.75 + 0.25 * (house?.upright(-30) ?? 1)) * (1 - 0.0024 * (house?.hop ?? 0));
   }
 
   private placeSockets(dt: number): void {

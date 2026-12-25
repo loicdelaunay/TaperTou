@@ -4,6 +4,7 @@
  *   npx tsx tools/balance/league.ts [options]
  *     --games 48              parties à niveau égal
  *     --ladder 24             parties entre difficultés voisines (0 pour les sauter)
+ *     --uneven 0              parties à un contre deux, le joueur seul ayant un niveau de plus
  *     --size 1                joueurs par équipe (1 à 3)
  *     --races humans,undead   races en jeu (toutes par défaut)
  *     --difficulty hard       niveau des parties à niveau égal
@@ -33,7 +34,7 @@ const LADDER: readonly Difficulty[] = ['easy', 'normal', 'hard', 'brutal'];
 const options = () => {
   try {
     return parseArgs({ options: {
-      games: { type: 'string', default: '48' }, ladder: { type: 'string', default: '24' }, size: { type: 'string', default: '1' },
+      games: { type: 'string', default: '48' }, ladder: { type: 'string', default: '24' }, uneven: { type: 'string', default: '0' }, size: { type: 'string', default: '1' },
       races: { type: 'string', default: RACE_IDS.join(',') }, difficulty: { type: 'string', default: 'hard' },
       personality: { type: 'string', default: Object.keys(PERSONALITIES).join(',') }, pace: { type: 'string', default: 'normal' },
       mutators: { type: 'string', default: '' }, age: { type: 'string', default: '0' }, 'max-age': { type: 'string', default: '5' }, seed: { type: 'string', default: '1' },
@@ -56,18 +57,21 @@ async function main(): Promise<void> {
   const seed = whole('seed', o.seed, 0, 1e9);
   const games = whole('games', o.games, 0, 1e5);
   const ladder = whole('ladder', o.ladder, 0, 1e5);
+  const uneven = whole('uneven', o.uneven, 0, 1e5);
 
   const fixtures = [
     ...evenGames(games, seed, size, races, personas, difficulty!, setup),
-    ...ladderGames(ladder, seed + 500_000, size, races, personas, setup),
+    ...ladderGames(ladder, seed + 500_000, [size, size], races, personas, setup),
+    ...ladderGames(uneven, seed + 700_000, [1, 2], races, personas, setup),
   ];
   const started = Date.now();
   const reports = await runAll(fixtures, whole('workers', o.workers, 1, 16), o.json !== '-');
   const seconds = (Date.now() - started) / 1000;
   const even = reports.slice(0, games);
-  const steps = reports.slice(games);
+  const steps = reports.slice(games, games + ladder);
+  const lonely = reports.slice(games + ladder);
   if (o.json) {
-    const text = JSON.stringify({ seed, size, difficulty, pace, mutators, seconds, games: even, ladder: steps });
+    const text = JSON.stringify({ seed, size, difficulty, pace, mutators, seconds, games: even, ladder: steps, uneven: lonely });
     if (o.json === '-') {
       console.log(text);
       return;
@@ -84,7 +88,8 @@ async function main(): Promise<void> {
     printTroops(even, races, o.units);
     printChoices(even);
   }
-  if (steps.length > 0) printLadder(steps);
+  if (steps.length > 0) printLadder('Difficultés    ', steps);
+  if (lonely.length > 0) printLadder('Un contre deux ', lonely);
   const ticks = reports.reduce((n, r) => n + r.ticks, 0);
   const denies = reports.reduce((n, r) => n + r.denies, 0);
   console.log(`\nCalcul       ${(reports.reduce((n, r) => n + r.ms, 0) / ticks).toFixed(3)} ms par tick · ${mean(reports.map((r) => r.meanUnits)).toFixed(0)} unités en moyenne, ${Math.max(...reports.map((r) => r.peakUnits))} au plus · ${denies} commandes refusées`);
@@ -135,14 +140,14 @@ function evenGames(n: number, seed: number, size: number, races: RaceId[], perso
   });
 }
 
-/** Difficultés voisines face à face, avec les mêmes races et personnalités des deux côtés, en alternant les places. */
-function ladderGames(n: number, seed: number, size: number, races: RaceId[], personas: Personality[], setup: Setup): Fixture[] {
+/** Difficultés voisines face à face, avec les mêmes races et personnalités des deux côtés, en alternant les places. `sizes` : le camp fort, puis l'autre. */
+function ladderGames(n: number, seed: number, sizes: readonly [number, number], races: RaceId[], personas: Personality[], setup: Setup): Fixture[] {
   const roll = dice(seed);
   return Array.from({ length: n }, (_, i) => {
     const low = i % (LADDER.length - 1);
-    const seats = Array.from({ length: size }, () => ({ race: races[roll(races.length)]!, personality: personas[roll(personas.length)]! }));
-    const strong = seats.map((s) => ({ ...s, difficulty: LADDER[low + 1]! }));
-    const weak = seats.map((s) => ({ ...s, difficulty: LADDER[low]! }));
+    const seats = Array.from({ length: Math.max(...sizes) }, () => ({ race: races[roll(races.length)]!, personality: personas[roll(personas.length)]! }));
+    const strong = seats.slice(0, sizes[0]).map((s) => ({ ...s, difficulty: LADDER[low + 1]! }));
+    const weak = seats.slice(0, sizes[1]).map((s) => ({ ...s, difficulty: LADDER[low]! }));
     const flip = Math.floor(i / (LADDER.length - 1)) % 2 === 1;
     return { ...setup, seed: seed + i, teams: flip ? [weak, strong] : [strong, weak] };
   });
@@ -384,13 +389,13 @@ function printChoices(games: GameReport[]): void {
   console.log(`Choix de recherche (pris, victoires)\n  ${[...pairs].map(([k, v]) => `${k} : ${v.join(' / ')}`).join('\n  ')}\n`);
 }
 
-function printLadder(games: GameReport[]): void {
+function printLadder(title: string, games: GameReport[]): void {
   const cells = LADDER.slice(1).map((d, i) => {
     const mine = games.filter((g) => g.fixture.teams.some((t) => t[0]!.difficulty === d) && g.fixture.teams.some((t) => t[0]!.difficulty === LADDER[i]));
     const win = mine.filter((g) => g.winner !== null && g.winner >= 0 && g.fixture.teams[g.winner as 0 | 1][0]!.difficulty === d).length;
     return `${DIFFICULTIES[d].name.fr} bat ${DIFFICULTIES[LADDER[i]!].name.fr} ${win}/${mine.length} (${min(mean(mine.map((g) => g.minutes)))} min)`;
   });
-  console.log(`Difficultés    ${cells.join(' · ')}`);
+  console.log(`${title}${cells.join(' · ')}`);
 }
 
 // Lire le début du rapport avec « | head » ne doit pas faire planter l'outil.

@@ -116,8 +116,8 @@ export interface CutProps {
   skew?: number;
   margin?: number;
   shadow?: number;
-  /** false : reste neuve quoi qu'il arrive à la base. */
-  worn?: boolean;
+  /** false : reste neuve quoi qu'il arrive à la base. Un nombre, 0..1 : s'use pour une autre raison qu'elle. */
+  worn?: boolean | number;
   /** Bord le long duquel se lit un texte : on n'y colle pas de scotch. */
   quiet?: 'top' | 'bottom';
 }
@@ -125,7 +125,7 @@ export interface CutProps {
 /** Fond d'une étiquette de taille fixe, en pixels de maquette (1080p). À placer dans un conteneur en position relative. */
 export function Cut({ w, h, seed, tone = 'encre', fill, skew = 5, margin = 3, shadow = 4, worn = true, quiet = 'bottom' }: CutProps): JSX.Element {
   const hud = useHud();
-  const damage = worn ? hud.wear.value : 0;
+  const damage = worn === true ? hud.wear.value : Number(worn);
   const id = useId();
   const shape = useMemo(() => {
     const tears = tearsOf(seed, w, h);

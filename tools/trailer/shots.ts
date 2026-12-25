@@ -205,6 +205,21 @@ export const SHOTS: Shot[] = [
     crop: { x: 560, y: 315, w: 1360 },
   },
   {
+    // Le sursaut : la base passe sous 60 % de PV, bondit et envoie valser les assiégeants.
+    id: 'sursaut', seconds: BAR * 2, before: 1.8, loud: 1.1,
+    match: { map: 'tundra', seed: 18, startAge: 2, cast: duel('humans', 'reptiles') },
+    setup: (s) => {
+      const { base } = s.players[0]!;
+      base.hp = base.maxHp * 0.75;
+      troop('reptiles', 2, 'mmhmrmfmhrmrms').forEach((d, i) => place(s, 1, d, base.gate + 90 + i * 42, { y: 10 + ((i * 47) % 98), level: 1 + (i % 3) }));
+    },
+    // Le prochain coup est celui de trop : le sursaut tombe sur un temps fort, quelle que soit la solidité de la base.
+    cues: [{ at: BAR * 0.62, run: (s) => { s.players[0]!.base.hp = s.players[0]!.base.maxHp * 0.6005; } }],
+    camera: travel({ x: 560, zoom: 1.12 }, { x: 640, zoom: 1.0 }, BAR * 1.4),
+    captions: [{ from: BAR * 1.05, to: BAR * 2 + 1, text: 'Même ta base cogne.', place: 'low', tone: 'baffe', size: 96 }],
+    bars: 'never',
+  },
+  {
     id: 'geants', seconds: BAR * 2, before: 0.6,
     match: { map: 'necropolis', seed: 14, startAge: 4, cast: duel('reptiles', 'machines') },
     setup: (s) => {

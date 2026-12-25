@@ -101,6 +101,16 @@ const PIECES = {
   }),
   cord: centred(150, 34, (g) => rope(g, Array.from({ length: 13 }, (_, i): Pt => [-70 + i * 11.7, -10 + 22 * (1 - ((i - 6) / 6) ** 2)]), 3.4)),
 
+  /* Mur en travaux */
+  /** Bout de scotch sur une jointure. */
+  tape: centred(46, 18, (g) => {
+    cut(g, poly([[-20, -6], [-17, -2], [-20, 1], [-18, 6], [19, 6.5], [21, 2], [18, -1], [20, -6]]), '#e9d7a6', { drop: 1.4 });
+    g.fillStyle = 'rgba(255, 255, 255, 0.4)';
+    g.fillRect(-16, -4, 32, 2.6);
+  }),
+  /** Fil des cintres, à étirer vers le haut. Ancre : le bas. */
+  thread: { box: [2, 100, 2, 0], draw: (g) => rope(g, [[0, 0], [0, -100]], 1.5) },
+
   /* Mine */
   mound: standing(184, 112, (g) => {
     const rocks: Pt[][] = [
@@ -366,19 +376,21 @@ export interface Stock {
   readonly cart: Texture | null;
   readonly chest: Texture | null;
   readonly swords: Texture | null;
+  /** Masse à manche de bois, tête en haut à droite. */
+  readonly hammer: Texture | null;
 }
 
 async function build(): Promise<{ stock: Stock; free(): void }> {
   const range = (n: number): number[] => Array.from({ length: n }, (_, i) => i);
   const orOwn = (list: Piece[], own: readonly Piece[]): readonly Piece[] => (list.length ? list : own);
-  const [puffs, flames, ghosts, scraps, cart, chest, swords] = await Promise.all([
+  const [puffs, flames, ghosts, scraps, cart, chest, swords, hammer] = await Promise.all([
     prints(art('fx_smoke'), range(6), 0.62), prints(art('fx_flames'), range(8), 0.72), prints(art('fx_flames'), range(8), 0.72, 'hue-rotate(96deg) saturate(1.15)'),
-    prints(art('fx_debris'), [0, 1, 4, 10, 13], 0.8), badge('mine', 62, true), badge('chest', 54, true), badge('melee', 58),
+    prints(art('fx_debris'), [0, 1, 4, 10, 13], 0.8), badge('mine', 62, true), badge('chest', 54, true), badge('melee', 58), badge('hammer', 74),
   ]);
   const names = Object.keys(PIECES) as PropName[];
   const groups: (readonly Piece[])[] = [
     names.map((n) => PIECES[n]), orOwn(puffs, PUFFS), orOwn(flames, FLAMES), orOwn(ghosts, GHOSTS), CONFETTI, orOwn(scraps, SCRAPS),
-    [cart, chest, swords].filter((p) => p !== null),
+    [cart, chest, swords, hammer].filter((p) => p !== null),
   ];
   const all = groups.flat();
   const { slots, height } = shelve(all.map((p) => [Math.ceil((p.box[0] + p.box[2]) * K), Math.ceil((p.box[1] + p.box[3]) * K)] as const), 2048, 4);
@@ -412,10 +424,11 @@ async function build(): Promise<{ stock: Stock; free(): void }> {
   let from = 0;
   const [props, puffT, flameT, ghostT, confettiT, scrapT, badges] = groups.map((l) => textures.slice(from, (from += l.length)));
   const byName = new Map(names.map((n, i) => [n, props![i]!]));
-  const extra = [cart, chest, swords].map((p) => (p ? badges!.shift()! : null));
+  const extra = [cart, chest, swords, hammer].map((p) => (p ? badges!.shift()! : null));
   return {
     stock: {
       prop: (n) => byName.get(n)!, puffs: puffT!, flames: flameT!, ghosts: ghostT!, confetti: confettiT!, scraps: scrapT!, cart: extra[0]!, chest: extra[1]!, swords: extra[2]!,
+      hammer: extra[3]!,
     },
     free: () => {
       for (const t of textures) t.destroy();

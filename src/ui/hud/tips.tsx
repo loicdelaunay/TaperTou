@@ -1,13 +1,16 @@
 import type { ComponentChildren, JSX } from 'preact';
+import { useEffect } from 'preact/hooks';
 import { hideTip, tipFor } from '../kit/index';
 import {
-  AGES, DAMAGE_TABLE, DIFFICULTIES, PERSONALITIES, POWERS, RACES, ROLE_LEVEL_BONUS, ROLE_LEVEL_MAX, SHOP_ROLES, TECH_BY_ID, TICK_RATE, TRAP_LEVELS, TURRETS,
-  TURRET_SOCKETS_BY_AGE, WALL_LEVELS, check, computeStats, evolveInfo, getUnit, incomePerSec, mineMax, popCap, popUsed, roleUpgradeCost,
-  shopUnit, techCost, techTicks, trainTicks, turretUpgradeCost, unitFor, upcomingWave, wallHpAt,
+  AGES, CRUMBLE_TIME, DAMAGE_TABLE, DIFFICULTIES, PERSONALITIES, POWERS, RACES, RALLY_AT, ROLE_LEVEL_BONUS, ROLE_LEVEL_MAX, SHOP_ROLES, TECH_BY_ID, TICK_RATE,
+  TRAP_LEVELS, TURRETS, TURRET_SOCKETS_BY_AGE, WALL_LEVELS, WALL_TIME, check, computeStats, evolveInfo, foesAtWall, getUnit, incomePerSec, mineMax, popCap,
+  popUsed, roleUpgradeCost, shopUnit, techCost, techTicks, trainTicks, turretUpgradeCost, unitFor, upcomingWave, wallHpAt,
   type AgeId, type ArmorType, type BaseRole, type DamageType, type PlayerCommand, type PlayerState, type ShopRole, type SkillSpec, type Unit, type UnitDef,
 } from '../../sim/index';
+import { learn } from './advice';
+import { decayOf } from './decay';
 import { isPortal, mixed, nameOf, underField } from './foes';
-import { countdown, dec, int, name, pct, priceOf, say, secs, whyNot } from './format';
+import { clock, countdown, dec, int, lasting, name, pct, priceOf, say, secs, whyNot } from './format';
 import { HudContext, type HudModel, useHud, useLive } from './model';
 import { Ico, Portrait } from './pictures';
 import { ARMOR_ICON, ARMOR_NAME, DAMAGE_ICON, DAMAGE_NAME, ROLE_TEXT, describe, reachWord, shotsPerSecond, speedWord } from './skills';
@@ -78,7 +81,7 @@ export function sweepTip(): void {
 function Refusal({ cmd }: { cmd: PlayerCommand }): JSX.Element | null {
   const text = useLive((h) => {
     const no = check(h.state, h.player, cmd);
-    return no ? whyNot(h.player, cmd, no) : '';
+    return no ? whyNot(h.state, h.player, cmd, no) : '';
   }, JSON.stringify(cmd));
   return text ? <p class="tip-no"><Ico name="lock" size={20} />{text}</p> : null;
 }
@@ -153,6 +156,7 @@ function Versus({ def }: { def: UnitDef }): JSX.Element {
 
 export function UnitTip({ role }: { role: ShopRole }): JSX.Element {
   const hud = useHud();
+  useEffect(() => learn('tips'), []);
   const v = useLive((h) => ({ def: shopUnit(h.player, role).id, level: role === 'champion' ? h.player.champion.level : 1, up: role in h.player.roleLevel ? h.player.roleLevel[role as BaseRole] : 0, techs: h.player.techs.length }), role);
   const p = hud.player;
   const def = getUnit(v.def);
@@ -254,18 +258,23 @@ export function SocketTip({ index }: { index: number }): JSX.Element {
 export function WallTip(): JSX.Element {
   const v = useLive((h) => {
     const { wall } = h.player.base;
-    return { level: wall.level, hp: Math.round(wall.hp), max: wall.maxHp, next: wallHpAt(h.player, Math.min(WALL_LEVELS, wall.level + 1)) };
+    return {
+      level: wall.level, hp: Math.round(wall.hp), max: wall.maxHp, next: wallHpAt(h.player, Math.min(WALL_LEVELS, wall.level + 1)),
+      work: wall.work ? countdown(wall.work) : '', halted: !!wall.work && foesAtWall(h.state, h.player),
+    };
   });
   return (
     <div>
       <h3>{say('hud.def.wall')}</h3>
       <p>{say('hud.def.wallText')}</p>
+      <p class="tip-how">{say('hud.def.wallHow', { t: lasting(WALL_TIME) })}</p>
       <div class="stats">
         {v.level > 0 && <Stat icon="wall" label={say('hud.def.level', { n: v.level })}>{int(v.hp)} / {int(v.max)}</Stat>}
         <Stat icon="xp" label={v.level >= WALL_LEVELS ? say('hud.def.rebuilt') : say('hud.def.level', { n: v.level + 1 })}>{say('hud.stat.hpN', { n: int(v.next) })}</Stat>
       </div>
       <div class="chips"><Cost cmd={{ k: 'upgradeWall' }} /></div>
-      <Refusal cmd={{ k: 'upgradeWall' }} />
+      {v.work && <p class={v.halted ? 'tip-no' : 'plus'}><Ico name="hammer" size={22} />{say(v.halted ? 'hud.def.wallHalted' : 'hud.def.wallWork', { t: v.work })}</p>}
+      {!v.work && <Refusal cmd={{ k: 'upgradeWall' }} />}
     </div>
   );
 }
@@ -286,8 +295,9 @@ export function MineTip(): JSX.Element {
   const v = useLive((h) => {
     const p = h.player;
     const now = incomePerSec(p);
-    return { level: p.mine, max: mineMax(p), now: dec(now), next: dec(incomePerSec({ ...p, mine: p.mine + 1 })) };
+    return { level: p.mine, max: mineMax(p), now: dec(now), next: dec(incomePerSec({ ...p, mine: p.mine + 1 })), banned: p.mods.goldMine <= 0 };
   });
+  if (v.banned) return <div><h3>{say('hud.def.mine')}</h3><Refusal cmd={{ k: 'upgradeMine' }} /></div>;
   return (
     <div>
       <h3>{say('hud.def.mine')}</h3>
@@ -371,6 +381,17 @@ export function PowerTip({ slot }: { slot: 0 | 1 | 2 }): JSX.Element {
 
 /* ───────────────────────── Haut de l'écran ───────────────────────── */
 
+/** Ce que cette base a encore dans le ventre : ses sursauts passés et à venir. */
+export function RallyLine({ id }: { id: number }): JSX.Element | null {
+  const used = useLive((h) => {
+    const p = h.state.players[id]!;
+    return !p.alive || p.base.portal ? -1 : p.base.rallies ?? 0;
+  }, id);
+  if (used < 0) return null;
+  const [a, b] = [pct(RALLY_AT[0]!), pct(RALLY_AT[1]!)];
+  return <p class="plus"><Ico name="fist" size={22} />{say(used === 0 ? 'hud.top.rally0' : used === 1 ? 'hud.top.rally1' : 'hud.top.rally2', { a, b })}</p>;
+}
+
 export function FighterTip({ id }: { id: number }): JSX.Element {
   const v = useLive((h) => {
     const p = h.state.players[id]!;
@@ -392,22 +413,59 @@ export function FighterTip({ id }: { id: number }): JSX.Element {
       )}
       <p>{c.kind === 'ai' ? say('hud.top.ai', { level: name(DIFFICULTIES[c.difficulty].name), temper: name(PERSONALITIES[c.personality].name) }) : c.kind === 'horde' ? say(v.portal ? 'hud.top.horde' : 'hud.top.script') : say('hud.top.human')}</p>
       {v.field && <p>{say('hud.top.fieldText')}</p>}
+      <RallyLine id={id} />
       {(hud.acting || !v.portal) && <p class="tip-how">{say(!hud.acting ? 'hud.top.follow' : v.portal ? 'hud.top.clickPortal' : 'hud.top.click')}</p>}
     </div>
   );
 }
 
+/** En dessous, le coup de pouce ne vaut pas la peine d'être dit : les deux camps vont aussi mal l'un que l'autre. */
+export const AID_SHOWN = 0.01;
+
 export function GoldTip(): JSX.Element {
   const v = useLive((h) => {
     const p = h.player;
-    const base = incomePerSec({ ...p, mine: 0 });
-    return { base: dec(base), mine: dec(incomePerSec(p) - base) };
+    const alone = { ...p, aid: 0 };
+    const base = incomePerSec({ ...alone, mine: 0 });
+    const own = incomePerSec(alone);
+    const aid = p.aid ?? 0;
+    return {
+      base: dec(base), mine: dec(own - base), aid: aid >= AID_SHOWN ? pct(Math.round(aid * 100) / 100) : '', more: dec(incomePerSec(p) - own), none: own <= 0,
+      own: h.acting && !h.state.players.some((q) => q.team === p.team && q.id !== p.id),
+    };
   });
+  if (v.none) return <div><h3>{say('common.gold')}</h3><p>{say('hud.top.goldNone')}</p></div>;
   return (
     <div>
       <h3>{say('common.gold')}</h3>
       <p>{say('hud.top.goldText')}</p>
-      <div class="stats"><Stat icon="coins" label={say('hud.top.steady')}>+{v.base}/s</Stat><Stat icon="mine" label={say('hud.def.mine')}>+{v.mine}/s</Stat></div>
+      <div class="stats">
+        <Stat icon="coins" label={say('hud.top.steady')}>+{v.base}/s</Stat>
+        <Stat icon="mine" label={say('hud.def.mine')}>+{v.mine}/s</Stat>
+        {v.aid && <Stat icon="heart" label={say('hud.top.aid')}>+{v.more}/s</Stat>}
+      </div>
+      {v.aid && <p>{say(v.own ? 'hud.top.aidText' : 'hud.top.aidTeam', { n: v.aid })}</p>}
+    </div>
+  );
+}
+
+/** Ce que le temps qui passe fait aux bases, et quand il décidera tout seul. */
+export function ClockTip(): JSX.Element {
+  useEffect(() => learn('wear'), []);
+  const v = useLive((h) => {
+    const d = decayOf(h.state);
+    return { mode: h.state.config.mode, wear: d ? dec(d.wear) : '', at: d ? clock(d.at) : '', on: h.state.suddenDeath >= 0 };
+  });
+  if (v.mode !== 'skirmish') return <TextTip title={say('hud.clock.title')} text={say(v.mode === 'survival' ? 'hud.clock.waves' : 'hud.clock.mission')} />;
+  return (
+    <div>
+      <h3>{say('hud.clock.title')}</h3>
+      <p>{say(v.on ? 'hud.clock.now' : 'hud.clock.text')}</p>
+      <div class="stats">
+        <Stat icon="crit" label={say('hud.clock.wear')}>×{v.wear}</Stat>
+        {!v.on && <Stat icon="hourglass" label={say('hud.sudden.soon')}>{v.at}</Stat>}
+      </div>
+      {!v.on && <p>{say('hud.clock.then', { t: lasting(CRUMBLE_TIME) })}</p>}
     </div>
   );
 }

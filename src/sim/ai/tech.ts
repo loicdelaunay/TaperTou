@@ -23,7 +23,7 @@ export interface Needs {
 
 /**
  * Gain de puissance d'une troupe pour un bonus donné, en fraction de son prix : +10 % de dégâts valent 6 % de troupes en plus.
- * Mesuré dans des centaines de combats (tools/balance/techs.ts).
+ * Mesuré dans des centaines de combats (clash, tools/balance/arena.ts, accepte des technologies pour chaque camp).
  */
 function troopGain(m: Mind, mod: TechMod): number {
   const v = mod.value;

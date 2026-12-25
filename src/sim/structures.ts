@@ -3,7 +3,7 @@ import { CRUMBLE_TIME, SOCKET_OFFSETS, TICK_RATE, TRAP_OFFSET, TRAP_RADIUS, sec 
 import { type Ctx, byTurn, defOf, eachNear, touchable } from './ctx';
 import { addEffect } from './effects';
 import { baseDown, strikeUnit } from './fight';
-import { dirOf } from './layout';
+import { barrierX, dirOf } from './layout';
 import { launch } from './projectiles';
 import { foesAtWall } from './queries';
 import { AGES } from './data/ages';
@@ -49,8 +49,14 @@ function crumble(c: Ctx): void {
     const { base } = p;
     const dmg = Math.min(base.hp, base.maxHp * share);
     base.hp -= dmg;
-    base.wall.hp = Math.max(0, base.wall.hp - base.wall.maxHp * share);
-    if (base.wall.hp <= 0) base.wall = { level: 0, hp: 0, maxHp: 0 };
+    if (base.wall.hp > 0) {
+      const x = barrierX(p);
+      base.wall.hp -= base.wall.maxHp * share;
+      if (base.wall.hp <= 0) {
+        base.wall = { level: 0, hp: 0, maxHp: 0 };
+        c.ev.push({ k: 'wallDown', player: p.id, x });
+      }
+    }
     c.ev.push({
       k: 'hit', x: base.gate, y: 65, z: 90, src: -1, dst: p.id, dstKind: 3, dmg, type: 'blunt', fx: 'stomp', crit: false, lethal: base.hp <= 0,
       dir: dirOf(p.team === 0 ? 1 : 0), eff: 0, by: 'crumble',

@@ -90,6 +90,9 @@ function folded(g: Pen, n: number, R: number, r: number): void {
   }
 }
 
+/** Dents d'une onde de choc en carton, penchées dans le sens de sa course. */
+const teeth = (): Path2D => poly([[-52, 6], [-44, -30], [-26, -14], [2, -78], [14, -32], [48, -58], [42, -18], [66, 6]]);
+
 /** Croissant de griffe, effilé aux deux bouts. */
 const claw = (x: number, y: number, len: number): Path2D =>
   drawn(`M${x - len * 0.42} ${y - len * 0.5}Q${x + len * 0.3} ${y - len * 0.16} ${x + len * 0.36} ${y + len * 0.5}Q${x + len * 0.06} ${y + len * 0.02} ${x - len * 0.42} ${y - len * 0.5}Z`);
@@ -147,6 +150,15 @@ const PIECES = {
   }),
   strip: piece(48, 9, (g) => cut(g, poly([[-23, 0], [-12, -3.4], [15, -2.8], [23, 0], [14, 3], [-13, 3.2]]), '#ffffff')),
   spike: { box: [2, 8, 60, 8], draw: (g) => cut(g, poly([[0, -6.5], [58, 0], [0, 6.5], [7, 0]]), '#ffffff') },
+  /** Crête d'une onde de carton, couchée vers la droite : la marge claire, puis le papier à teinter. Ancre : au sol. */
+  crestEdge: { box: [60, 88, 74, 12], draw: (g) => cut(g, teeth(), CREAM, { margin: 5 }) },
+  crest: {
+    box: [60, 88, 74, 12],
+    draw: (g) => {
+      cut(g, teeth(), '#ffffff');
+      cut(g, poly([[-34, 5], [-24, -12], [-12, 0], [8, -36], [14, -8], [34, -24], [32, 5]]), '#cfc7d8', { lift: 1.6 });
+    },
+  },
   leaf: piece(28, 14, (g) => {
     cut(g, drawn('M-13 0Q-4 -8 13 0Q-4 8 -13 0Z'), '#ffffff');
     g.strokeStyle = 'rgba(26,17,38,0.25)';

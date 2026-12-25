@@ -8,9 +8,9 @@ import { type Recipe, recipe } from './types';
 
 /**
  * Petites voix de chaque peuple, sans un mot intelligible : on doit reconnaître l'humeur, pas la langue.
- * « big » sert aux géants et aux champions, « talk » accompagne une réplique à l'écran.
+ * « big » sert aux géants et aux champions, « talk » accompagne une réplique à l'écran, « cheer » est poussé par toute une bande.
  */
-export type Cry = 'spawn' | 'die' | 'crit' | 'level' | 'big' | 'talk';
+export type Cry = 'spawn' | 'die' | 'crit' | 'level' | 'big' | 'talk' | 'cheer';
 
 /** Baragouin : `n` syllabes au débit de `gap` s, la voix descend et la dernière traîne ou interroge. */
 function babble(r: Rng, n: number, gap: number, say: (melody: number, dur: number) => Buf): Buf {
@@ -26,6 +26,14 @@ function babble(r: Rng, n: number, gap: number, say: (melody: number, dur: numbe
   return out;
 }
 const VOWELS: readonly Vowel[] = ['a', 'é', 'è', 'i', 'o', 'ô', 'ou', 'eu'];
+type Voices = Record<Exclude<Cry, 'cheer'>, (r: Rng) => Buf>;
+
+/** La bande s'ébranle : six voix presque ensemble, chacune à sa hauteur. */
+const cheer = (one: (r: Rng, variant: number) => Buf): Recipe => recipe(2, (r) => {
+  const out = silence(1.1);
+  for (let i = 0; i < 6; i++) mix(out, unit(one(r, i)), between(r, 0, 0.2), between(r, 0.5, 1));
+  return space(out, 0.2, 0.25, { t60: 0.7, size: 1.2, damp: 3600 });
+}, -16);
 
 /* ───────────────────────── Humains : cartoon, voix perchées ───────────────────────── */
 
@@ -39,7 +47,7 @@ interface Word {
 }
 const curve = (dur: number, p: readonly number[]): ((t: number) => number) => points(...p.map((f, i) => [(i / (p.length - 1)) * dur, f] as const));
 
-const HUMAN: Record<Exclude<Cry, 'big' | 'talk'>, readonly Word[]> = {
+const HUMAN: Record<Exclude<Cry, 'big' | 'talk' | 'cheer'>, readonly Word[]> = {
   spawn: [
     { dur: 0.2, path: [[0, 'o'], [1, 'ô']], pitch: [230, 330, 300], onset: 'h' }, // hop !
     { dur: 0.27, path: [[0, 'i'], [0.35, 'a'], [1, 'a']], pitch: [210, 340, 240] }, // yah !
@@ -93,7 +101,7 @@ const scaly = (r: Rng, dur: number, from: number, to: number, hiss: number, path
   const air = gain(filt(noise(dur, r), 'bp', glide(3600, 6600, dur), 1.3), bell(dur, dur * 0.3, 0.8));
   return drive(stack(dur, [tremolo(unit(throat), between(r, 24, 33), 0.55), 0, 0.8], [unit(tremolo(air, 41, 0.35)), 0, hiss]), 1.8);
 };
-const REPTILE: Record<Cry, (r: Rng) => Buf> = {
+const REPTILE: Voices = {
   spawn: (r) => scaly(r, between(r, 0.3, 0.42), 105, 150, 0.8, [[0, 'eu'], [1, 'è']]),
   die: (r) => scaly(r, between(r, 0.45, 0.65), 620, 95, 0.55, [[0, 'i'], [0.4, 'è'], [1, 'ô']]),
   crit: (r) => mix(scaly(r, 0.26, 190, 130, 1, [[0, 'è'], [1, 'a']]), tick(r, 3000, 0.02), 0, 0.5),
@@ -123,7 +131,7 @@ const robot = (r: Rng, dur: number, pitch: number, path: Shout['path']): Buf => 
   const b = shout(r, { dur, path, pitch, size: 0.95, shaky: 0, breath: 0.02, source: 'square', attack: 0.006, release: 0.05 });
   return crush(tremolo(unit(b), 62, 0.5), 6, 4);
 };
-const MACHINE: Record<Cry, (r: Rng) => Buf> = {
+const MACHINE: Voices = {
   spawn: (r) => stack(0.5, [chatter(r, 3, 1), 0, 0.8], [robot(r, 0.14, 147, [[0, pickOf(r, ['o', 'a', 'é'] as Vowel[])], [1, 'i']]), 0.26, 0.5]),
   die: (r) => {
     const off = perc(filt(osc(0.7, drop(between(r, 620, 880), 45, 0.75), 'square', 0, 0.35), 'lp', drop(5200, 300, 0.6), 1.2), 0.003, 0.95);
@@ -153,7 +161,7 @@ const cackle = (r: Rng, n: number, f0: number, vowel: Vowel, gap: number): Buf =
   for (let i = 0; i < n; i++) mix(out, unit(shout(r, { dur: gap * 0.95, path: [[0, vowel], [1, vowel]], pitch: glide(f * 0.93 ** i, f * 0.8 * 0.93 ** i, gap), size: 1.1, breath: 0.3, rasp: 0.35, onset: 'h', attack: 0.01, release: 0.05 })), i * gap, 0.9 - i * 0.08);
   return space(out, 0.25, 0.35, { t60: 0.7, size: 1, damp: 3400 });
 };
-const UNDEAD: Record<Cry, (r: Rng) => Buf> = {
+const UNDEAD: Voices = {
   spawn: (r) => moan(r, between(r, 0.45, 0.62), [130, 210, 170], [[0, 'ou'], [1, 'ô']], 0.35),
   die: (r) => moan(r, between(r, 0.6, 0.85), [330, 240, 90], [[0, 'a'], [0.4, 'ô'], [1, 'ou']], 0.5),
   crit: (r) => cackle(r, 3, 330, 'é', 0.1),
@@ -166,15 +174,15 @@ const UNDEAD: Record<Cry, (r: Rng) => Buf> = {
   },
 };
 
-const set = (t: Record<Cry, (r: Rng) => Buf>): Record<Cry, Recipe> => ({
+const set = (t: Voices): Record<Cry, Recipe> => ({
   spawn: recipe(4, t.spawn, -18), die: recipe(5, t.die, -16), crit: recipe(3, t.crit, -16), level: recipe(2, t.level, -17), big: recipe(2, t.big, -13),
-  talk: recipe(3, t.talk, -18),
+  talk: recipe(3, t.talk, -18), cheer: cheer(t.spawn),
 });
 
 export const CRIES: Record<RaceId, Record<Cry, Recipe>> = {
   humans: {
     spawn: recipe(5, human('spawn'), -18), die: recipe(6, human('die'), -16), crit: recipe(4, human('crit'), -16), level: recipe(3, human('level'), -17),
-    talk: recipe(4, chat, -18),
+    talk: recipe(4, chat, -18), cheer: cheer(human('spawn')),
     big: recipe(2, (r) => space(drive(unit(shout(r, { dur: 1.1, path: [[0, 'o'], [0.2, 'a'], [1, 'a']], pitch: points([0, 95], [0.2, 165], [1.1, 88]), size: 0.72, rasp: 0.85, breath: 0.25, attack: 0.03, release: 0.5, onset: 'h' })), 2.6), 0.4, 0.3, { t60: 1, size: 1.5, damp: 3200 }), -13),
   },
   reptiles: set(REPTILE),

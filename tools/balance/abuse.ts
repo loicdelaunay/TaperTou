@@ -10,11 +10,11 @@
  */
 import { parseArgs } from 'node:util';
 import {
-  check, createMatch, evolveInfo, mineMax, PERSONALITIES, RACE_IDS, step, TICK_RATE, TECHS, unitCost,
-  type Difficulty, type Personality, type PlayerCommand, type PlayerState, type ShopRole, type SimState,
+  check, createMatch, mineMax, step, TICK_RATE, TECHS, unitCost,
+  type Difficulty, type PlayerCommand, type PlayerState, type ShopRole, type SimState,
 } from '../../src/sim/index';
-import { BOTS, botDice, type Bot } from './bots';
-import { spread, stage } from './pool';
+import { BOTS, botDice, type Bot, nearlyAged } from './bots';
+import { cross, spread, stage } from './pool';
 
 const can = (s: SimState, p: PlayerState, cmd: PlayerCommand): boolean => check(s, p, cmd) === null;
 /** Première commande possible de la liste. */
@@ -23,11 +23,6 @@ const first = (s: SimState, p: PlayerState, list: readonly (PlayerCommand | fals
 const train = (...roles: ShopRole[]): PlayerCommand[] => roles.map((role) => ({ k: 'train', role }));
 const evolve: PlayerCommand = { k: 'evolve' };
 const dig: PlayerCommand = { k: 'upgradeMine' };
-/** L'expérience est là : on garde l'or pour changer d'âge. */
-const saving = (p: PlayerState): boolean => {
-  const e = evolveInfo(p);
-  return e !== null && !p.evolving && p.xp >= e.xp;
-};
 const minutes = (s: SimState): number => s.tick / TICK_RATE / 60;
 const army = (s: SimState, p: PlayerState): number => s.units.filter((u) => u.owner === p.id).length;
 /** Pouvoir prêt sur le plus gros paquet d'au moins `n` ennemis. */
@@ -52,7 +47,7 @@ const only = (...roles: ShopRole[]): Bot => plan((s, p, roll) => {
   if (can(s, p, evolve)) return evolve;
   const cmd = roll() < 0.3 ? blast(s, p, 4) : null;
   if (cmd) return cmd;
-  if (saving(p) && army(s, p) >= 4) return null;
+  if (nearlyAged(s, p) && army(s, p) >= 4) return null;
   if (p.mine < mineMax(p) && army(s, p) >= 2 && roll() < 0.4) return first(s, p, [dig]);
   return first(s, p, train(roles[p.stats.trained % roles.length]!));
 });
@@ -61,21 +56,21 @@ const PLANS: Record<string, Bot> = {
   // Tout dans l'attaque pendant cinq minutes, l'économie plus tard.
   fonceur: plan((s, p) => (minutes(s) < 5 ? first(s, p, train('melee', 'fast')) : first(s, p, [evolve, ...train('melee', 'fast', 'ranged')]))),
   // Murs, tourelles et pièges d'abord ; l'armée avec les restes.
-  tortue: plan((s, p, roll) => first(s, p, [evolve, ...(saving(p) ? [] : roll() < 0.5 ? [...forts(p), ...learn(p, 'defense'), dig] : [dig]), ...(p.gold > 6 * unitCost(p, 'melee') ? train('ranged', 'melee') : [])])),
+  tortue: plan((s, p, roll) => first(s, p, [evolve, ...(nearlyAged(s, p) ? [] : roll() < 0.5 ? [...forts(p), ...learn(p, 'defense'), dig] : [dig]), ...(p.gold > 6 * unitCost(p, 'melee') ? train('ranged', 'melee') : [])])),
   // Les mines jusqu'au bout avant la première troupe sérieuse.
-  mineur: plan((s, p, roll) => first(s, p, [evolve, ...(p.mine < mineMax(p) ? [dig] : saving(p) ? [] : [...learn(p, 'economy'), ...train(roll() < 0.6 ? 'melee' : 'ranged')])])),
+  mineur: plan((s, p, roll) => first(s, p, [evolve, ...(p.mine < mineMax(p) ? [dig] : nearlyAged(s, p) ? [] : [...learn(p, 'economy'), ...train(roll() < 0.6 ? 'melee' : 'ranged')])])),
   'que mêlée': only('melee'), 'que tireurs': only('ranged'), 'que lourds': only('heavy'), 'que rapides': only('fast'), 'que soutien': only('special'),
   // Il économise pour un géant, et rien d'autre.
-  géants: plan((s, p) => first(s, p, [evolve, ...(saving(p) ? [] : [p.mine < 2 * (p.age + 1) && dig, ...(minutes(s) < 1.5 ? train('melee') : train('giant'))])])),
-  'champion et soins': plan((s, p, roll) => first(s, p, [evolve, ...(saving(p) ? [] : [{ k: 'train', role: 'champion' } as const, ...(roll() < 0.3 ? [dig] : []), ...(p.gold > 600 * 0.5 ? train('special', 'melee') : train('special'))])])),
+  géants: plan((s, p) => first(s, p, [evolve, ...(nearlyAged(s, p) ? [] : [p.mine < 2 * (p.age + 1) && dig, ...(minutes(s) < 1.5 ? train('melee') : train('giant'))])])),
+  'champion et soins': plan((s, p, roll) => first(s, p, [evolve, ...(nearlyAged(s, p) ? [] : [{ k: 'train', role: 'champion' } as const, ...(roll() < 0.3 ? [dig] : []), ...(p.gold > 600 * 0.5 ? train('special', 'melee') : train('special'))])])),
   // Presque pas d'armée : les pouvoirs et la base font le travail.
-  pouvoirs: plan((s, p, roll) => blast(s, p, 2) ?? first(s, p, [evolve, ...(saving(p) ? [] : [dig, ...forts(p).slice(1), ...(army(s, p) < 3 && roll() < 0.5 ? train('melee') : [])])])),
+  pouvoirs: plan((s, p, roll) => blast(s, p, 2) ?? first(s, p, [evolve, ...(nearlyAged(s, p) ? [] : [dig, ...forts(p).slice(1), ...(army(s, p) < 3 && roll() < 0.5 ? train('melee') : [])])])),
   // De la piétaille à la chaîne, pour l'expérience.
-  piétaille: plan((s, p) => first(s, p, [evolve, ...(saving(p) && army(s, p) >= 3 ? [] : train('melee'))])),
+  piétaille: plan((s, p) => first(s, p, [evolve, ...(nearlyAged(s, p) && army(s, p) >= 3 ? [] : train('melee'))])),
   // Il ne change jamais d'âge.
   passéiste: plan((s, p, roll) => blast(s, p, 4) ?? first(s, p, [...(roll() < 0.3 ? [dig] : []), ...train((['melee', 'ranged', 'heavy'] as const)[Math.floor(roll() * 3)]!)])),
   // Il ne pense qu'à changer d'âge.
-  futuriste: plan((s, p, roll) => first(s, p, [evolve, ...(saving(p) ? [] : [...learn(p, 'economy').slice(0, 2), ...(p.gold > 2 * unitCost(p, 'melee') || roll() < 0.4 ? train('melee') : [])])])),
+  futuriste: plan((s, p, roll) => first(s, p, [evolve, ...(nearlyAged(s, p) ? [] : [...learn(p, 'economy').slice(0, 2), ...(p.gold > 2 * unitCost(p, 'melee') || roll() < 0.4 ? train('melee') : [])])])),
   // Il achète six troupes puis regarde.
   absent: plan((s, p) => (p.stats.trained < 6 ? first(s, p, train('melee')) : null)),
 };
@@ -90,14 +85,14 @@ interface Result {
   minutes: number;
   age: number;
 }
-const PERSONAS = Object.keys(PERSONALITIES) as Personality[];
 function play(j: Job): Result {
-  const side = (j.seed % 2) as 0 | 1;
+  const side = ((j.seed >> 4) % 2) as 0 | 1;
+  const { me: mine, foe, mood } = cross(j.seed);
   const s = createMatch({
     mode: 'skirmish', seed: j.seed * 97 + 13, pace: 'normal', map: 'canyon', mutators: [], startAge: 0, maxAge: 5, missionId: null,
     players: ([0, 1] as const).map((team) => ({
-      name: '', title: '', team, slot: 0, color: team * 3, race: RACE_IDS[team === side ? j.seed % 4 : (j.seed + (j.seed >> 2) + 1) % 4]!,
-      controller: team === side ? { kind: 'human' as const } : { kind: 'ai' as const, difficulty: j.level, personality: PERSONAS[(j.seed * 3 + 1) % 4]! },
+      name: '', title: '', team, slot: 0, color: team * 3, race: team === side ? mine : foe,
+      controller: team === side ? { kind: 'human' as const } : { kind: 'ai' as const, difficulty: j.level, personality: mood },
     })),
   });
   const bot = PLANS[j.plan]!;

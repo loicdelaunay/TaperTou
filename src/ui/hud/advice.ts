@@ -1,14 +1,15 @@
 import { signal } from '@preact/signals';
 import {
-  POWERS, TECHS, TICK_RATE, check, evolveInfo, getMission, mineCost, techStatus,
-  type PlayerState, type RaceId, type SimState, type TechDef,
+  MUSTER_AT, MUSTER_SIZE, POWERS, SIEGE_SIGHT, TECHS, TECH_BY_ID, TICK_RATE, check, dirOf, evolveInfo, getMission, mineCost, techStatus,
+  type PlayerState, type RaceId, type SimState, type TechDef, type Unit,
 } from '../../sim/index';
+import { decayOf } from './decay';
 
 /** Conseils aux débutants : bulles d'aide des premières parties, et tracé conseillé sur le patron des technologies. */
 
 /* ───────────────────────── Bulles d'aide ───────────────────────── */
 
-export type HintId = 'train' | 'camera' | 'mine' | 'power' | 'evolve' | 'tech' | 'turret' | 'role' | 'tips';
+export type HintId = 'train' | 'muster' | 'camera' | 'mine' | 'power' | 'evolve' | 'save' | 'wear' | 'tech' | 'turret' | 'role' | 'tips';
 
 const KEY = 'tapertou.hints';
 function load(): ReadonlySet<HintId> {
@@ -51,7 +52,11 @@ export function hintFor(s: SimState, p: PlayerState, known: ReadonlySet<HintId>)
   const sec = lesson ? Infinity : s.tick / TICK_RATE;
   const rules: [HintId, () => boolean][] = [
     ['train', () => sec > 3 && p.stats.trained === 0 && p.queue.length === 0],
+    ['muster', () => gathering(s, p) !== null],
     ['evolve', () => check(s, p, { k: 'evolve' }) === null],
+    // Expérience au complet, mais tout l'or file dans les troupes : sans qu'on le lui dise, un débutant ne change jamais d'âge.
+    ['save', () => !known.has('evolve') && check(s, p, { k: 'evolve' }) === 'gold'],
+    ['wear', () => besieging(s, p) && (decayOf(s)?.wear ?? 1) < 1],
     ['power', () => sec > 25 && p.powers[0] <= 0 && busiest(s, p) >= 3],
     ['mine', () => sec > 14 && p.gold >= mineCost(p) && check(s, p, { k: 'upgradeMine' }) === null],
     ['camera', () => sec > 20],
@@ -60,8 +65,28 @@ export function hintFor(s: SimState, p: PlayerState, known: ReadonlySet<HintId>)
     ['role', () => sec > 100 && (evolveInfo(p)?.gold ?? 0) > 0 && check(s, p, { k: 'upgradeRole', role: 'melee' }) === null],
     ['tips', () => sec > 70],
   ];
-  for (const [id, useful] of rules) if (!known.has(id) && (!lesson || id === lesson) && useful()) return id;
+  const taught = (id: HintId): boolean => !lesson || id === lesson || (id === 'save' && lesson === 'evolve');
+  for (const [id, useful] of rules) if (!known.has(id) && taught(id) && useful()) return id;
   return null;
+}
+
+/** Une base d'en face prend des coups, ou vient d'en prendre : entre deux assauts, c'est toujours le même siège. */
+const besieging = (s: SimState, p: PlayerState): boolean =>
+  s.players.some((q) => q.team !== p.team && q.alive && q.base.hp < q.base.maxHp && q.base.calm < 8 * TICK_RATE);
+
+/* ── Rassemblement ── */
+
+/** Troupe qui attend sa bande devant la porte. Face à un portail, elle tient une ligne sur le terrain : elle n'attend personne. */
+export const waits = (s: SimState, u: Unit): boolean => !!u.muster && u.act === 'idle' && !s.players.some((q) => q.team !== u.team && q.base.portal);
+
+/** Où se rassemblent les troupes du joueur, et combien il en faut pour partir. null si personne n'attend, ou si l'ennemi est à la porte. */
+export function gathering(s: SimState, p: PlayerState): { x: number; n: number } | null {
+  if (!s.units.some((u) => u.owner === p.id && waits(s, u))) return null;
+  const mates = s.players.filter((q) => q.team === p.team && q.alive).sort((a, b) => a.slot - b.slot);
+  const front = mates[0]!;
+  const dir = dirOf(p.team);
+  if (s.units.some((u) => u.team !== p.team && (u.x - front.base.gate) * dir < SIEGE_SIGHT)) return null;
+  return { x: front.base.gate + dir * (MUSTER_AT + 64), n: MUSTER_SIZE * mates.length + front.age };
 }
 
 /** Plus gros groupe d'ennemis à portée d'un même pouvoir. */
@@ -106,8 +131,11 @@ export function recommendedPath(race: RaceId): TechDef[] {
 export function nextAdvice(s: SimState, p: PlayerState, count: number): TechDef[] {
   // Sans tourelles, ni murs, ni pièges, la suite de la branche Défense ne sert presque à rien : l'or a mieux à faire ailleurs.
   const bare = s.config.mutators.includes('noTurrets');
+  // Mission sans revenus : une rente ne rapporterait rien, les primes d'élimination si.
+  const dry = p.mods.goldPassive <= 0;
   const out: TechDef[] = [];
-  for (const t of recommendedPath(p.race)) {
+  for (const step of recommendedPath(p.race)) {
+    const t = dry && step.id === 'economy_2B' ? TECH_BY_ID['economy_2A']! : step;
     if (bare && t.branch === 'defense' && t.tier > 1) continue;
     const st = techStatus(p, t);
     if (st === 'done' || st === 'researching' || st === 'excluded') continue;

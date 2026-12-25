@@ -4,7 +4,7 @@ import type { UnitView } from '../contracts';
 import { Bits } from './bits';
 import { drape, type Pin, type Sheet } from './drape';
 import { type Cause, endingOf, Finale, mixRgb } from './finale';
-import { ink, type Layer, Paper } from './paper';
+import { ink, type Layer, Paper, RUST } from './paper';
 import { INK, type Props } from './props';
 import { Puppeteer } from './puppeteer';
 import { clamp, dice, mix } from './random';
@@ -30,6 +30,12 @@ export interface Workshop {
 
 const WHITE = 0xffffff;
 const SHADE = ink(INK, 0.2);
+/**
+ * Liseré : la figure est contrecollée sur une feuille à la couleur du joueur, qui dépasse un peu de la marge claire. Dans la
+ * mêlée, on voit qui est à qui. Épaisseur en pixels à l'écran, et sens où la feuille est décalée pour dépasser partout.
+ */
+const RIM = 1.8;
+const AROUND = [[0, -1], [0.92, 0.5], [-0.92, 0.5]] as const;
 /** En dessous de cette taille à l'écran (px), une feuille grossière suffit. */
 const FAR = 58;
 const WORN: NonNullable<UnitView['wears']> = new Set(['shield', 'invuln', 'stun', 'slow'] as const);
@@ -55,6 +61,7 @@ export class PuppetView implements UnitView {
   private readonly rnd: () => number;
   private readonly bits = new Bits();
   private readonly grain: number;
+  private readonly rim: number;
   private readonly scale: number;
   private level = 0;
   private stars = 0;
@@ -63,6 +70,8 @@ export class PuppetView implements UnitView {
   private bubbleHit = 0;
   /** Secondes pendant lesquelles la bulle reste bien visible après un changement. */
   private bubbleSeen = 0;
+  /** Part de la figure mangée par la rouille, 0..1 : elle gagne, puis s'en va, peu à peu. */
+  private rust = 0;
   private time = 0;
   private drip = 0;
   private lastX = NaN;
@@ -79,6 +88,7 @@ export class PuppetView implements UnitView {
     this.puppet = new Puppeteer(def, seed, shop.gentle);
     this.rnd = dice(seed * 31 + 7);
     this.grain = Math.floor(this.rnd() * 40000);
+    this.rim = ink(cloth, 1);
     this.scale = 0.97 + this.rnd() * 0.06;
     costume.users++;
   }
@@ -174,6 +184,7 @@ export class PuppetView implements UnitView {
     this.bubble = clamp(this.bubble + (this.shield > 0 ? dt * 5 : -dt * 9));
     this.bubbleHit = Math.max(0, this.bubbleHit - dt * 6);
     this.bubbleSeen = Math.max(0, this.bubbleSeen - dt);
+    this.rust = clamp(this.rust + (puppet.mood.rust ? dt * 1.7 : -dt * 0.9));
     this.bits.update(dt, Math.abs(slide) > 120 ? 0 : slide);
     if (!this.root.visible) {
       puppet.puff = 0;
@@ -202,9 +213,17 @@ export class PuppetView implements UnitView {
       }
       puppet.puff = 0;
     }
-    this.drip += dt * (mood.slow > 0.2 ? 1.8 : 0);
+    this.drip += dt * (mood.slow > 0.2 ? 1.8 : mood.rust ? 3 : 0);
     if (this.drip < 1) return;
     this.drip = 0;
+    if (mood.slow <= 0.2) {
+      // Des écailles de rouille tombent des jointures.
+      bits.add('scrap', {
+        x: (rnd() - 0.5) * h * 0.6, y: h * (0.3 + rnd() * 0.5), vx: (rnd() - 0.5) * 40, vr: (rnd() - 0.5) * 9, size: 0.45 + rnd() * 0.4, life: 0.8, gravity: 420,
+        flutter: 7 + rnd() * 6, bounce: 0.2, rgb: rnd() < 0.5 ? 0xd06a2c : 0x8f4a22,
+      });
+      return;
+    }
     bits.add('snow', { x: (rnd() - 0.5) * h * 0.7, y: h * (0.45 + rnd() * 0.6), vy: -26, vr: 2, size: 0.55, life: 0.9, gravity: 0, sway: 26, bounce: -1 });
   }
 
@@ -236,9 +255,22 @@ export class PuppetView implements UnitView {
     if (mood.burn) rgb = mixRgb(rgb, 0xffb277, 0.4 + 0.14 * Math.sin(this.time * 23));
     const alpha = mood.evade ? 0.78 : 1;
     body.begin(texture);
-    if (near) body.shape(sheet, f.uv, SHADE, 1, 5, 4);
+    if (near) body.backing(sheet, f.uv, SHADE, 5, 4);
+    // Une figure transparente laisserait voir la feuille de couleur derrière elle.
+    if (alpha === 1) {
+      const wide = clamp(RIM / this.zoom, 1.3, 2.6);
+      for (const [dx, dy] of AROUND) body.backing(sheet, f.uv, this.rim, dx * wide, dy * wide);
+    }
+    const rusty = this.rust > 0 && !mood.burn;
+    if (rusty) {
+      // De loin, des plaques ne se verraient pas : la figure entière roussit.
+      if (near) this.corrode(sheet, out.frame);
+      else rgb = mixRgb(rgb, 0xd98a52, 0.6 * this.rust);
+    }
     if (mood.burn && near) this.smoulder(sheet, out.frame);
-    body.shape(sheet, f.uv, ink(rgb, alpha), flash, 0, 0, this.grain);
+    body.shape(sheet, f.uv, ink(rgb, alpha), flash, 0, 0, this.grain, rusty ? RUST : 0);
+    // Le tissu ne rouille pas.
+    if (rusty) sheet.burn = null;
     if (f.cloth) body.shape(sheet, f.cloth, ink(mixRgb(mixRgb(this.cloth, rgb, rgb === WHITE ? 0 : 0.2), WHITE, flash), alpha), flash, 0, 0, this.grain);
     sheet.burn = null;
 
@@ -266,6 +298,14 @@ export class PuppetView implements UnitView {
     const burn = sheet.kindle();
     const pulse = 0.59 + 0.03 * Math.sin(this.time * 9) + 0.02 * Math.sin(this.time * 23);
     for (let i = 0; i < sheet.n; i++) burn[i] = clamp(pulse - heart[i]! * 0.42, 0.01, 0.585);
+  }
+
+  /** Rouille : elle part des bords et des arêtes, là où la peinture s'use, et gagne le milieu. */
+  private corrode(sheet: Sheet, frame: number): void {
+    const heart = this.costume.heart(frame, sheet);
+    const burn = sheet.kindle();
+    const level = 0.04 + 0.47 * this.rust;
+    for (let i = 0; i < sheet.n; i++) burn[i] = clamp(level - heart[i]! * 0.1, 0.005, 1);
   }
 
   private ground(x: number, h: number): void {

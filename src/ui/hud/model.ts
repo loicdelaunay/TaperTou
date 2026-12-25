@@ -9,13 +9,15 @@ import {
   CHAMPIONS, PLAYER_COLORS, POWERS, check, getMission,
   type AgeId, type DenyReason, type LText, type PingKind, type PlayerCommand, type PlayerState, type SimEvent, type SimState,
 } from '../../sim/index';
+import { LAST_ACT, decayOf } from './decay';
 import { isPortal, nameOf, underField } from './foes';
-import { say, whyNot } from './format';
+import { clock, dec, say, whyNot } from './format';
 import { wobble } from '../kit/index';
 import { type HintId, forget, learn, learned } from './advice';
 import { Billboard } from './billboard';
 import { BIG_FACE, faceOf } from './pictures';
 import { react } from './react';
+import { Tremor } from './tremor';
 
 /** Tout ce que l'interface sait en plus de l'état du jeu : panneaux ouverts, annonces, visée. */
 
@@ -25,6 +27,8 @@ const PULSE_MS = 100;
 export const CURTAIN_MS = 1500;
 /** Une bulle s'attarde un peu quand personne n'a rien à ajouter. */
 const LINGER_MS = 1500;
+/** Temps minimal entre deux avis « population au maximum », en ms. */
+const CROWDED_EVERY = 90_000;
 /** Crans d'usure : assez pour voir l'interface s'abîmer, assez peu pour ne la redessiner que rarement. */
 const WEAR_STEPS = 8;
 
@@ -119,8 +123,15 @@ export class HudModel {
   /** Éléments secoués quand la base encaisse. */
   readonly shaken = new Set<HTMLElement>();
   /** Suivi des événements, rangé ici pour que react.ts reste sans mémoire. */
-  readonly memo = { hurt: 0, shookAt: -1e9, alertAt: -1e9, evolveReady: false, seenStars: new Set<number>(), fields: new Set<number>(), speechQueue: [] as Speech[] };
+  readonly memo = {
+    /** Base attaquée hors champ : dernier coup, dernière alerte, et ses PV à ce moment-là. */
+    hitAt: -1e9, alertAt: -1e9, alertHp: 1,
+    crowdedAt: -1e9, evolveReady: false, seenStars: new Set<number>(), fields: new Set<number>(), speechQueue: [] as Speech[],
+    /** La fin approche-t-elle ? null tant qu'on n'a pas encore regardé l'heure. */
+    late: null as boolean | null,
+  };
 
+  private readonly tremor = new Tremor();
   /** Panneau sous celui qui est ouvert, et pause déjà en place avant d'ouvrir un menu. */
   private above: Panel | null = null;
   private wasPaused = false;
@@ -223,6 +234,7 @@ export class HudModel {
     this.lastTick = this.state.tick;
     this.readWear();
     this.watchFields();
+    this.watchClock();
     this.beat.value++;
   }
 
@@ -279,6 +291,17 @@ export class HudModel {
       key: 'field', tone: 'good', icon: 'dome', text: say('hud.note.fieldDown'), go: this.homeX(open[0]!.id), ttl: 7000,
       sub: open.length > 1 ? say('hud.note.fieldsDownSub') : say('hud.note.fieldDownSub', { name: nameOf(open[0]) }),
     });
+  }
+
+  /** Dernier acte avant la mort subite : un avis, une seule fois, et rien pour celui qui arrive déjà au milieu. */
+  private watchClock(): void {
+    const d = decayOf(this.state);
+    if (!d) return;
+    const late = d.share >= LAST_ACT;
+    if (late && this.memo.late === false) {
+      this.note({ key: 'late', tone: 'info', icon: 'hourglass', text: say('hud.note.late'), sub: say('hud.note.lateSub', { x: `×${dec(d.wear)}`, t: clock(d.at) }), ttl: 9000 });
+    }
+    this.memo.late = late;
   }
 
   private onNotice(n: SessionNotice): void {
@@ -341,7 +364,7 @@ export class HudModel {
 
   deny(cmd: PlayerCommand, why: DenyReason, at?: Element | null): void {
     this.audio.ui('error');
-    this.refuse(whyNot(this.state.players[this.me]!, cmd, why), at);
+    this.refuse(whyNot(this.state, this.state.players[this.me]!, cmd, why), at);
   }
 
   refuse(text: string, at?: Element | null): void {
@@ -359,6 +382,12 @@ export class HudModel {
     const { ttl = 5500, ...rest } = n;
     const list = this.notes.value.filter((x) => x.key !== n.key);
     this.notes.value = [...list.slice(-3), { ...rest, id: this.newId(), until: this.now + ttl }];
+  }
+  /** Population au maximum. Une armée pleine le reste longtemps, à une troupe près : on ne le redit que de loin en loin. */
+  crowded(): void {
+    if (this.now - this.memo.crowdedAt < CROWDED_EVERY) return;
+    this.memo.crowdedAt = this.now;
+    this.note({ key: 'pop', tone: 'info', icon: 'pop', text: say('hud.no.pop'), sub: say('hud.note.popSub') });
   }
   dismiss(id: number): void {
     this.notes.value = this.notes.value.filter((n) => n.id !== id);
@@ -525,13 +554,7 @@ export class HudModel {
   jolt(share: number): void {
     const force = settings.value.shake;
     if (force <= 0 || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const { memo } = this;
-    memo.hurt += share;
-    const ms = performance.now();
-    if (ms - memo.shookAt < 240) return;
-    memo.shookAt = ms;
-    const px = Math.min(13, Math.sqrt(memo.hurt) * 58) * force * this.unit.value;
-    memo.hurt = 0;
+    const px = this.tremor.take(share, performance.now()) * force * this.unit.value;
     if (px < 0.8) return;
     const list = [...this.shaken].filter((e) => e.isConnected);
     const target = list[Math.floor(Math.random() * list.length)];

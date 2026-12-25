@@ -8,16 +8,17 @@
  *     --levels easy,normal,hard,brutal  adversaires (duel)
  *     --missions humans_1,undead_3      missions (toutes par défaut)
  *     --players 1                       joueurs dans l'équipe (survie, campagne)
- *     --games 12                        parties par case
+ *     --games 16                        parties par case (un multiple de 16 : voir cross, dans pool.ts)
  *     --seed 1, --workers 2
  */
 import { parseArgs } from 'node:util';
 import {
-  createMatch, MISSIONS, missionStars, PERSONALITIES, RACE_IDS, step, TICK_RATE,
-  type Controller, type Difficulty, type MatchConfig, type Personality, type PlayerSetup, type RaceId, type SimState,
+  check, createMatch, getMission, MISSIONS, missionObjectives, missionStars, PERSONALITIES, RACE_IDS, step, TICK_RATE,
+  type Controller, type Difficulty, type MatchConfig, type Personality, type PlayerCommand, type PlayerSetup, type PlayerState, type RaceId,
+  type SimState,
 } from '../../src/sim/index';
 import { BOTS, botDice, type BotName } from './bots';
-import { spread, stage } from './pool';
+import { cross, spread, stage } from './pool';
 
 type Who = BotName | Difficulty;
 type Mode = 'duel' | 'survie' | 'campagne';
@@ -48,6 +49,16 @@ function seat(who: Who, i: number, seed: number, race: RaceId): PlayerSetup {
   return { name: who, title: '', team: 0, slot: i, race, color: i, controller };
 }
 
+/** Même distrait, un joueur suit la consigne affichée : une mine, une tourelle, une recherche. */
+const LESSONS: Partial<Record<string, PlayerCommand>> = {
+  mine: { k: 'upgradeMine' }, turrets: { k: 'buildTurret', socket: 0, turret: 'gunner' }, techs: { k: 'research', tech: 'war_1' },
+};
+function lesson(s: SimState, p: PlayerState): PlayerCommand | null {
+  const now = missionObjectives(s).find((o) => o.main && o.status === 'active');
+  const cmd = now && LESSONS[getMission(s.campaign!.missionId).objectives.find((d) => d.id === now.id)!.track];
+  return cmd && check(s, p, cmd) === null ? cmd : null;
+}
+
 function play(j: Job): Result {
   const races = (k: number): RaceId => RACE_IDS[(j.seed + k) % 4]!;
   const team = Array.from({ length: j.players }, (_, i) => seat(j.who, i, j.seed, races(i)));
@@ -57,10 +68,8 @@ function play(j: Job): Result {
     startAge: mission?.startAge ?? 0, maxAge: mission?.maxAge ?? 5, missionId: mission?.id ?? null, players: team,
   };
   if (j.mode === 'duel') {
-    team.push({
-      name: j.against, title: '', team: 1, slot: 0, race: RACE_IDS[(j.seed + (j.seed >> 2) + 1) % 4]!, color: 3,
-      controller: { kind: 'ai', difficulty: j.against as Difficulty, personality: PERSONAS[(j.seed * 3 + 1) % 4]! },
-    });
+    const { foe, mood } = cross(j.seed);
+    team.push({ name: j.against, title: '', team: 1, slot: 0, race: foe, color: 3, controller: { kind: 'ai', difficulty: j.against as Difficulty, personality: mood } });
   }
   const s: SimState = createMatch(cfg);
   const bot = BOTS[j.who as BotName];
@@ -68,7 +77,7 @@ function play(j: Job): Result {
   while (s.winner === null && s.tick < LIMIT) {
     const orders = bot ? s.players.flatMap((p) => {
       if (p.controller.kind !== 'human' || !p.alive || (s.tick + 7 * p.id) % bot.every !== 0) return [];
-      const cmd = bot.play(s, p, rolls[p.id]!);
+      const cmd = (mission && lesson(s, p)) ?? bot.play(s, p, rolls[p.id]!);
       return cmd ? [{ player: p.id, cmd }] : [];
     }) : [];
     step(s, orders);
@@ -85,7 +94,7 @@ async function main(): Promise<void> {
   const { values: o, positionals } = parseArgs({ allowPositionals: true, options: {
     who: { type: 'string', default: 'enfant,débutant,moyen,bon' }, levels: { type: 'string', default: LEVELS.join(',') },
     missions: { type: 'string', default: MISSIONS.map((m) => m.id).join(',') }, players: { type: 'string', default: '1' },
-    games: { type: 'string', default: '12' }, seed: { type: 'string', default: '1' }, workers: { type: 'string', default: '2' },
+    games: { type: 'string', default: '16' }, seed: { type: 'string', default: '1' }, workers: { type: 'string', default: '2' },
   } });
   const mode = positionals[0] as Mode;
   if (!['duel', 'survie', 'campagne'].includes(mode)) throw new Error('Premier mot attendu : duel, survie ou campagne.');

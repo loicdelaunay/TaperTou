@@ -129,6 +129,26 @@ describe('papier', () => {
     for (const l of g.light) expect(l).toBeCloseTo(1, 5);
   });
 
+  it('le liseré, en maille légère, dépasse de la même façon tout autour de la figure', () => {
+    for (const [cols, rows] of [[4, 6], [6, 4], [2, 6], [4, 4], [2, 3], [5, 3]] as const) {
+      const g = new Sheet(cols, rows);
+      drape(g, { ...stance(), bend: 0.4, lean: 0.2 }, FIGURE, 1);
+      const layer = new Paper([[1, 1]]).layers[0]!;
+      layer.begin(null);
+      layer.backing(g, { u: 0, v: 0, du: 1, dv: 1 }, 0xff112233, 3, -2);
+      layer.commit();
+      const xs = (a: ArrayLike<number>, step: number, n: number, at: number): number[] => Array.from({ length: n }, (_, i) => a[i * step + at]!);
+      for (const [axis, shift] of [[0, 3], [1, -2]] as const) {
+        const mine = xs(layer.f32, 7, layer.attributeSize, axis);
+        const figure = xs(g.xy, 2, g.n, axis);
+        expect(Math.min(...mine)).toBeCloseTo(Math.min(...figure) + shift, 3);
+        expect(Math.max(...mine)).toBeCloseTo(Math.max(...figure) + shift, 3);
+      }
+      expect(layer.attributeSize).toBeLessThan(g.n);
+      expect(Math.max(...layer.idx.subarray(0, layer.indexSize))).toBe(layer.attributeSize - 1);
+    }
+  });
+
   it('couchée vers le fond, elle garde un peu de hauteur ; de profil, aucune largeur', () => {
     const g = new Sheet(4, 6);
     drape(g, { ...stance(), fold: -Math.PI / 2 }, FIGURE, 1);

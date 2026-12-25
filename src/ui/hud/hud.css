@@ -197,6 +197,14 @@
   background: var(--ok);
   transform-origin: 0 50%;
 }
+/* Repère : un pointillé de ciseaux, là où la base se rebiffera. */
+.bar > em {
+  position: absolute;
+  inset-block: 0;
+  left: calc(var(--at) * 100%);
+  width: max(2px, calc(2.5 * var(--u)));
+  background: repeating-linear-gradient(180deg, var(--bulle) 0 calc(4.5 * var(--u)), rgb(26 17 38 / 0.55) calc(4.5 * var(--u)) calc(8 * var(--u)));
+}
 .coins {
   color: #cdc4da;
   font: 700 var(--f16) / 1 var(--texte);
@@ -562,6 +570,30 @@
   position: absolute;
   inset: auto calc(6 * var(--u)) calc(-2 * var(--u));
 }
+/* Mur en travaux : une pancarte de chantier à la place du prix. */
+.site-sign {
+  position: absolute;
+  inset: auto calc(6 * var(--u)) calc(-2 * var(--u));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(4 * var(--u));
+  height: calc(25 * var(--u));
+  background: repeating-linear-gradient(-55deg, var(--recit) 0 calc(9 * var(--u)), var(--recit-2) calc(9 * var(--u)) calc(18 * var(--u)));
+  color: var(--encre);
+  font: 700 var(--f16) / 1 var(--texte);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  clip-path: polygon(1% 7%, 99% 0, 100% 93%, 0 100%);
+}
+.site-sign.halted {
+  background: var(--baffe-2);
+  color: var(--bulle);
+  font-size: var(--f15);
+}
+.work.site .bar > i {
+  background: var(--recit);
+}
 .work-ok {
   position: absolute;
   right: calc(8 * var(--u));
@@ -578,6 +610,25 @@
   right: calc(8 * var(--u));
   color: var(--recit);
   font: 700 var(--f16) / 1 var(--texte);
+}
+/* Mission sans revenus : la mine est rayée de la carte, et le dit. */
+.mine.forbidden .work-pic {
+  opacity: 0.35;
+  filter: grayscale(1);
+}
+.mine.forbidden::after {
+  content: '';
+  position: absolute;
+  inset: calc(24 * var(--u)) calc(6 * var(--u)) auto;
+  height: calc(5 * var(--u));
+  background: var(--baffe);
+  transform: rotate(-24deg);
+}
+.mine-ban {
+  position: absolute;
+  left: calc(8 * var(--u));
+  bottom: calc(8 * var(--u));
+  font: 700 var(--f15) / 1 var(--texte);
 }
 /* Défi « Sans filet » : le bandeau barre les tourelles, le mur et le piège. La mine reste permise, elle passe devant. */
 .banned {
@@ -1137,6 +1188,10 @@
 .side1 .fighter-life .bar > i {
   transform-origin: 100% 50%;
 }
+.side1 .fighter-life .bar > em {
+  right: calc(var(--at) * 100%);
+  left: auto;
+}
 .fighter.out {
   opacity: 0.6;
 }
@@ -1190,6 +1245,13 @@
 .gold small {
   margin-left: auto;
   font: 700 var(--f17) / 1 var(--texte);
+}
+/* Coup de pouce en cours : un pansement collé sur le coin de la bourse. */
+.aided {
+  position: absolute;
+  top: calc(-9 * var(--u));
+  right: calc(-9 * var(--u));
+  transform: rotate(9deg);
 }
 .pop {
   gap: calc(8 * var(--u));
@@ -1378,6 +1440,11 @@
 }
 .inspect .weak {
   color: #51466a;
+}
+.inspect .plus {
+  flex-wrap: nowrap;
+  max-width: calc(366 * var(--u));
+  margin-top: calc(3 * var(--u));
 }
 .inspect-hp {
   position: relative;

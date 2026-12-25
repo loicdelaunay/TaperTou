@@ -45,9 +45,9 @@ export interface Talent {
 }
 
 /**
- * Étalonné sur les joueurs scriptés de tools/balance/bots.ts (`bench.ts duel`) : un enfant bat Facile une fois sur deux, un
- * débutant ou un joueur moyen en fait autant contre Normal, un bon joueur contre Difficile. Brutal joue à peine mieux que
- * Difficile, mais son or en plus (mods.ts) vaut à lui seul un niveau.
+ * Étalonné sur les joueurs scriptés de tools/balance/bots.ts (`bench.ts duel`) : un enfant bat Facile un peu plus d'une fois sur deux,
+ * un débutant ou un joueur moyen bat Normal deux ou trois fois sur quatre, un bon joueur Difficile une fois sur deux. Brutal joue à
+ * peine mieux que Difficile, mais son or en plus (mods.ts) vaut à lui seul un niveau.
  */
 export const TALENTS: Record<Difficulty, Talent> = {
   easy: {
@@ -83,8 +83,6 @@ export interface Temper {
   wave: number;
   /** Place laissée à l'économie avant la première vague : 1 = les mines d'abord, 0 = la bagarre d'abord. */
   opening: number;
-  /** Rapport de force à partir duquel elle ose attaquer. */
-  nerve: number;
   /** Patience envers les investissements (x l'horizon). */
   patience: number;
   /** Part de l'or de l'armée mise de côté pour le champion et les géants. */
@@ -93,24 +91,25 @@ export interface Temper {
   branch: Record<TechBranch, number>;
 }
 
+/** Réglés pour se valoir : investir davantage paie, un Radin trop radin battait les trois autres deux fois sur trois. */
 export const TEMPERS: Record<Personality, Temper> = {
   rusher: {
-    army: 1.12, grow: 1.1, def: 0.65, age: 1.1, wave: 6.5, opening: 0.2, nerve: 0.7, patience: 1, star: 0.24,
+    army: 1.12, grow: 1.1, def: 0.65, age: 1.1, wave: 6.5, opening: 0.2, patience: 1, star: 0.24,
     taste: { heavy: 1.1, fast: 1.1 },
     branch: { war: 1.3, defense: 0.7, economy: 1, race: 1.1 },
   },
   turtle: {
-    army: 0.95, grow: 1.05, def: 1, age: 1, wave: 7.5, opening: 1, nerve: 1.1, patience: 1.1, star: 0.42,
+    army: 0.95, grow: 1.25, def: 0.85, age: 1.1, wave: 7.5, opening: 1, patience: 1.2, star: 0.36,
     taste: { heavy: 1.2, ranged: 1.15, fast: 0.7 },
     branch: { war: 0.9, defense: 1.5, economy: 1, race: 1 },
   },
   economist: {
-    army: 0.9, grow: 1.4, def: 0.6, age: 1.2, wave: 7, opening: 1, nerve: 1.05, patience: 1.2, star: 0.33,
+    army: 0.95, grow: 1.2, def: 0.6, age: 1.05, wave: 7, opening: 1, patience: 1.05, star: 0.33,
     taste: { special: 1.15, heavy: 1.1 },
-    branch: { war: 0.9, defense: 0.7, economy: 1.6, race: 1 },
+    branch: { war: 0.9, defense: 0.7, economy: 1.4, race: 1 },
   },
   balanced: {
-    army: 1, grow: 1.1, def: 0.65, age: 1, wave: 7, opening: 0.9, nerve: 0.9, patience: 1, star: 0.32,
+    army: 1, grow: 1.15, def: 0.65, age: 1.05, wave: 7, opening: 0.9, patience: 1.05, star: 0.32,
     taste: {},
     branch: { war: 1.1, defense: 0.8, economy: 1, race: 1.1 },
   },

@@ -2,6 +2,25 @@
 
 <!-- Une section « ## version » par publication, écrite pour les joueurs. Elle est affichée telle quelle sur GitHub et dans le jeu : un paragraphe par ligne, sans retour à la ligne au milieu d'une phrase. -->
 
+## 0.1.1
+
+Première mise à jour ! Des missions réparées, et des sièges bien plus spectaculaires.
+
+### Nouveau sur scène
+
+- **Ta base se rebiffe pour de bon** : à 60 % puis à 30 % de ses points de vie, elle bondit, crie « DEHORS ! » et envoie valser les assiégeants.
+- **Les murs se construisent sous tes yeux**, carton par carton, au maillet. Si l'ennemi est au pied du mur, les maçons s'arrêtent, et le jeu te le dit.
+- **On s'y retrouve dans les grandes mêlées** : chaque marionnette porte un liseré à la couleur de son joueur.
+- Les Rouages empoisonnés rouillent, et les bases tombent en morceaux pendant la mort subite.
+
+### Corrigé
+
+- **Campagne à plusieurs** : « Traversée de mamie » et « Duel à l'aube, ou presque » pouvaient ne jamais finir. C'est réparé.
+- « Un comte à régler » est moins cruel avec les débutants, et la première mission laisse le temps d'apprendre.
+- Les quatre peuples sont bien plus à égalité dans les parties rapides, les parties épiques et les défis.
+- Les bulles d'aide tombent au bon moment : pourquoi tes troupes s'attendent à la porte, quand garder ton or pour l'âge suivant, pourquoi une base est si solide au début.
+- Les textes des technologies ne débordent plus sur les petits écrans.
+
 ## 0.1.0
 
 La toute première version ! Deux camps, un seul couloir, et des troupes qui se tapent dessus toutes seules. Toi, tu fais tourner la boutique : tu recrutes, tu inventes, tu évolues, et tu regardes voler les dents.

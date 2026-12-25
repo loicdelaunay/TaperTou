@@ -1,9 +1,9 @@
 import { settings } from '../../app/store';
 import { type Key, L, t, typeset } from '../../i18n/index';
 import {
-  AGES, POWERS, QUEUE_MAX, TECH_BY_ID, TICK_RATE, evolveInfo, incomePerSec, mineCost, roleUpgradeCost, techCost, techStatus, trapCost, turretCost,
-  turretUpgradeCost, unitCost, wallCost,
-  type DenyReason, type LText, type PlayerCommand, type PlayerState,
+  AGES, POWERS, QUEUE_MAX, TECH_BY_ID, TICK_RATE, evolveInfo, foesAtWall, incomePerSec, mineCost, roleUpgradeCost, techCost, techStatus, trapCost,
+  turretCost, turretUpgradeCost, unitCost, wallCost,
+  type DenyReason, type LText, type PlayerCommand, type PlayerState, type SimState,
 } from '../../sim/index';
 
 /** Nombres, durées et raisons de refus, écrits comme on les écrit dans la langue choisie. */
@@ -32,6 +32,8 @@ export function clock(ticks: number): string {
   const s = Math.max(0, Math.floor(ticks / TICK_RATE));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
+/** Durée d'une règle : « 6 s », « 3 min 30 s ». */
+export const lasting = (s: number): string => (s < 60 ? `${s}\u00a0s` : `${Math.floor(s / 60)}\u00a0min${s % 60 ? `\u00a0${s % 60}\u00a0s` : ''}`);
 
 export const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI'] as const;
 
@@ -63,7 +65,7 @@ function closed(p: PlayerState, tech: string): DenyReason | null {
 }
 
 /** Phrase claire qui dit pourquoi c'est impossible maintenant, et quand ce le sera si on peut le savoir. */
-export function whyNot(p: PlayerState, cmd: PlayerCommand, why: DenyReason): string {
+export function whyNot(s: SimState, p: PlayerState, cmd: PlayerCommand, why: DenyReason): string {
   switch ((why === 'busy' && cmd.k === 'research' && closed(p, cmd.tech)) || why) {
     case 'gold': {
       const n = Math.max(1, Math.ceil(priceOf(p, cmd) - p.gold));
@@ -73,7 +75,7 @@ export function whyNot(p: PlayerState, cmd: PlayerCommand, why: DenyReason): str
     case 'xp': return say('hud.no.xp', { n: int(Math.max(1, Math.ceil((evolveInfo(p)?.xp ?? 0) - p.xp))) });
     case 'pop': return say('hud.no.pop');
     case 'queue': return say('hud.no.queue', { n: QUEUE_MAX });
-    case 'mutator': return say('hud.no.mutator');
+    case 'mutator': return say(cmd.k === 'upgradeMine' ? 'hud.no.mineBanned' : 'hud.no.mutator');
     case 'dead': return say('hud.no.dead');
     case 'cooldown':
       if (cmd.k === 'train') return say('hud.no.championBack', { t: countdown(p.champion.t) });
@@ -86,6 +88,12 @@ export function whyNot(p: PlayerState, cmd: PlayerCommand, why: DenyReason): str
       if (cmd.k === 'train') return say(p.champion.status === 'queued' ? 'hud.no.championQueued' : 'hud.no.championOut');
       if (cmd.k === 'research') return say('hud.no.researching');
       if (cmd.k === 'evolve') return say('hud.no.evolving');
+      if (cmd.k === 'upgradeWall') {
+        const { work } = p.base.wall;
+        // Chantier arrêté par l'ennemi : annoncer des secondes qui ne passent pas serait mentir.
+        if (foesAtWall(s, p)) return say(work ? 'hud.def.wallHalted' : 'hud.no.wallFoes');
+        return say('hud.no.wallWork', { t: countdown(work ?? 0) });
+      }
       return say('hud.no.socketTaken');
     case 'max':
       if (cmd.k === 'evolve') return say('hud.no.lastAge');

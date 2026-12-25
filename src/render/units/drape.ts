@@ -1,4 +1,4 @@
-import type { Shape } from './paper';
+import type { Backed } from './paper';
 import type { Stance } from './puppeteer';
 import { clamp } from './random';
 import type { Figure } from './sheets';
@@ -15,12 +15,14 @@ const DEPTH = 1 / 1050;
 /** Ondulation visible sur le haut du corps d'un serpent, en radians sur toute la hauteur. */
 const RIPPLE = 4.2;
 
-export class Sheet implements Shape {
+export class Sheet implements Backed {
   readonly n: number;
   readonly xy: Float32Array;
   readonly st: Float32Array;
   readonly light: Float32Array;
   readonly tri: Uint16Array;
+  /** Une colonne sur deux : la feuille plie surtout de haut en bas. */
+  readonly rough: Backed['rough'];
   burn: Float32Array | null = null;
   private readonly spare: Float32Array;
 
@@ -31,6 +33,11 @@ export class Sheet implements Shape {
     this.light = new Float32Array(this.n).fill(1);
     this.spare = new Float32Array(this.n);
     this.tri = weave(cols, rows);
+    const half = Math.max(1, cols >> 1);
+    this.rough = {
+      at: Uint16Array.from({ length: (half + 1) * (rows + 1) }, (_, i) => Math.floor(i / (half + 1)) * (cols + 1) + Math.round(((i % (half + 1)) * cols) / half)),
+      tri: weave(half, rows),
+    };
     this.crop(0);
   }
 

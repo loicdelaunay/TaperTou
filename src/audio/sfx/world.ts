@@ -5,6 +5,8 @@ import { shout } from '../dsp/speech';
 import { INSTRUMENTS, type InstrumentId } from '../music/instruments';
 import { midiOf } from '../music/score';
 import { arc, bonelet, boom, bubble, clang, knock, link, scrap, slap, sparkle, splinter, thump, tick, ting, toll, whoosh } from './bricks';
+import { rubble } from './materials';
+import { slam } from './moments';
 import { type Recipe, recipe } from './types';
 
 /** Vie de la partie : renforts, niveaux, or, évolutions, annonces. Tout ce qui est chantant est en ré. */
@@ -82,6 +84,19 @@ const build = (r: Rng): Buf => {
   return scatter(out, r, 4, 0.3, 0.55, () => splinter(r), () => 0.3);
 };
 
+/** Un coup de maillet, et la plaque de carton qui se cale. */
+const hammer = (r: Rng): Buf => {
+  const f = between(r, 0.9, 1.12);
+  return stack(0.24, [knock(r, 430 * f, 0.09), 0, 1], [slap(r, drop(1700 * f, 620, 0.05), 0.7, 0.07), 0, 0.7], [thump(200, 92, 0.08, 0.4), 0, 0.5], [knock(r, 690 * f, 0.05), 0.055, 0.25]);
+};
+/** Le mur est fini : un ruban de scotch qu'on déroule et qu'on coupe, deux petits coups pour la forme, et c'est livré. */
+const wallUp = (r: Rng): Buf => {
+  const tape = gain(unit(tremolo(filt(noise(0.2, r), 'bp', glide(1500, 5200, 0.19), 1.1), 120, 0.75)), points([0, 0], [0.03, 1], [0.17, 0.9], [0.2, 0]));
+  return space(stack(1.05,
+    [tape, 0, 0.42], [tick(r, 3200, 0.016), 0.2, 0.7], [hammer(r), 0.3, 0.8], [hammer(r), 0.41, 1],
+    [phrase(r, 'marimba', 0.6, [['A4', 0, 0.1, 0.8], ['D5', 0.1, 0.24, 1]]), 0.41, 0.7], [ting(r, 2349.3, 0.4), 0.51, 0.3]), 0.2, 0.2, { t60: 0.6, size: 1, damp: 5200 });
+};
+
 /** Mécanisme d'une tourelle qui tire : ajouté sous le bruit de son arme. */
 const turret = (r: Rng): Buf => stack(0.22, [knock(r, 260, 0.08), 0, 0.8], [clang(r, 520, 0.12), 0.004, 0.4], [thump(150, 80, 0.09, 0.5), 0, 0.7], [knock(r, 420, 0.04), 0.1, 0.35]);
 
@@ -92,6 +107,47 @@ const trapJaw = (r: Rng): Buf => {
     [thump(190, 60, 0.18, 0.9), 0, 0.7], [spring, 0.03, 0.3], [clang(r, 820, 0.2), 0.06, 0.35]), 1.5);
 };
 const trapMine = (r: Rng): Buf => mix(stack(1.6, [knock(r, 1500, 0.02), 0, 0.5], [tick(r, 3600, 0.006), 0, 0.4]), boom(r, { size: 1.1, debris: scrap }), 0.05, 1);
+
+/* ───────────────────────── Bases à bout ───────────────────────── */
+
+/** Secondes entre l'onde du sursaut et le bâtiment qui retombe (TOUCHDOWN, dans render/rally.ts). */
+export const RALLY_FALL = 0.5;
+
+/**
+ * Une base se rebiffe : un choc sourd et une bourrasque de papier, deux notes de cor, « ta-DAAA », puis le bâtiment qui
+ * retombe de tout son poids. low : demi-tons en moins, chez l'ennemi ; les chocs, calés sur l'image, ne bougent pas.
+ */
+const rally = (low: number) => (r: Rng): Pcm => {
+  const out = silence(2);
+  mix(out, slam(r, 2), 0, 0.95);
+  mix(out, thump(118, 31, 0.95, 0.6), 0, 0.85);
+  mix(out, whoosh(r, { dur: 0.6, peak: 0.12, f: [420, 2900, 760], q: 0.9, air: 0.5, sharp: 1 }), 0, 0.5);
+  const call = silence(1.6);
+  for (const [ins, note, at, dur, vel, g] of [
+    ['horn', 57, 0, 0.1, 0.9, 0.7], ['horn', 62, 0.13, 0.95, 1, 1], ['horn', 57, 0.13, 0.95, 0.9, 0.75], ['horn', 50, 0.13, 0.95, 0.9, 0.8], ['trumpet', 69, 0.13, 0.85, 0.8, 0.45],
+    ['timpani', 50, 0.13, 0.3, 1, 0.7],
+  ] as const) mix(call, INSTRUMENTS[ins](r, note - low, dur, vel), at, g);
+  mix(out, unit(call), 0.05, 0.85);
+  mix(out, slam(r, 1.3), RALLY_FALL, 0.8);
+  mix(out, thump(92, 38, 0.5, 0.6), RALLY_FALL, 0.6);
+  scatter(out, r, 16, RALLY_FALL, 1.5, () => rubble(r, false), (u) => 0.26 * (1 - 0.7 * u), 1.4);
+  return hall(drive(out, 1.5), 0.6, 0.3, 1.5);
+};
+
+/** Mort subite : le carton travaille. Un frottement qui accroche et lâche par à-coups dans une caisse en bois, puis des miettes. */
+const creak = (r: Rng): Buf => {
+  const dur = between(r, 0.5, 0.85);
+  const mid = dur * between(r, 0.35, 0.6);
+  const pull = points([0, between(r, 26, 42)], [mid, between(r, 62, 104)], [dur, between(r, 22, 36)]);
+  // Rien d'aussi régulier qu'un moteur : chaque accroc arrive en avance ou en retard.
+  const snag = Array.from({ length: 48 }, () => between(r, 0.62, 1.5));
+  const rub = osc(dur, (t) => pull(t) * snag[Math.floor(t / 0.019)]!, 'saw');
+  const low = filt(rub.slice(), 'bp', points([0, 480], [mid, 940], [dur, 430]), 5);
+  const high = filt(rub, 'bp', points([0, 1500], [mid, 2500], [dur, 1300]), 6);
+  const groan = gain(stack(dur, [unit(low), 0, 1], [unit(high), 0, 0.55]), bell(dur, mid, 1));
+  const out = stack(dur + 0.4, [drive(groan, 2), 0, 0.9], [slap(r, 1900, 0.7, 0.05), mid, 0.5]);
+  return scatter(out, r, 8, mid, dur + 0.32, () => rubble(r, false), (u) => 0.5 * (1 - 0.6 * u));
+};
 
 /* ───────────────────────── Changement d'âge ───────────────────────── */
 
@@ -210,6 +266,13 @@ const boosted = (r: Rng): Buf => {
   const up = gain(osc(0.34, glide(293.7, 1174.7, 0.24), 'saw'), bell(0.34, 0.2, 1));
   return stack(0.42, [unit(filt(up, 'lp', glide(900, 5200, 0.3), 1.4)), 0, 0.6], [sparkle(r, [1174.7, 1760], 0.05, 0.2), 0.16, 0.5], [whoosh(r, { dur: 0.3, peak: 0.2, f: [500, 2200, 3400], q: 1.3 }), 0, 0.4]);
 };
+/** Machine empoisonnée : une charnière mal graissée, « couic », et une écaille qui tombe. */
+const rusty = (r: Rng): Buf => {
+  const f = between(r, 0.88, 1.14);
+  const d = between(r, 0.2, 0.3);
+  const squeak = tremolo(filt(fm(d, points([0, 1250 * f], [d * 0.45, 2150 * f], [d, 1500 * f]), 1.004, 1.6), 'hp', 700), between(r, 48, 74), 0.6);
+  return stack(0.46, [gain(squeak, bell(d, d * 0.4, 0.8)), 0, 0.7], [slap(r, 3400, 1.4, 0.05), 0, 0.35], [scrap(r, 2100), d * 0.8, 0.5], [scrap(r, 2700), d + 0.05, 0.3]);
+};
 /** Peur : sifflet à coulisse qui s'effondre, dents qui claquent. */
 const scared = (r: Rng): Buf => {
   const slide = gain(osc(0.42, (t) => glide(1500, 420, 0.42)(t) * (1 + 0.05 * Math.sin(t * 70)), 'tri'), points([0, 0], [0.03, 1], [0.34, 0.7], [0.42, 0]));
@@ -221,15 +284,17 @@ const scared = (r: Rng): Buf => {
 const doomBell = (r: Rng): Buf => modes(2.6, [[146.8, 1, 2.6], [176, 0.5, 2], [293.7, 0.6, 1.5], [440 * between(r, 0.99, 1.01), 0.3, 1]]);
 
 export type WorldId =
-  | 'spawn.humans' | 'spawn.reptiles' | 'spawn.machines' | 'spawn.undead' | 'rise' | 'level' | 'heal' | 'save' | 'coin' | 'build' | 'turret'
+  | 'spawn.humans' | 'spawn.reptiles' | 'spawn.machines' | 'spawn.undead' | 'rise' | 'level' | 'heal' | 'save' | 'coin' | 'build' | 'hammer' | 'wall.up' | 'turret'
+  | 'rally' | 'rally.foe' | 'creak'
   | 'trap.jaw' | 'trap.mine' | 'evolve.start' | 'evolve.1' | 'evolve.2' | 'evolve.3' | 'evolve.4' | 'evolve.5' | 'evolve.foe'
   | 'outpost.win' | 'outpost.lose' | 'outpost.none' | 'wave' | 'boss' | 'wave.clear' | 'sudden'
-  | 'objective.new' | 'objective.done' | 'objective.fail' | 'fx.stun' | 'fx.burn' | 'fx.poison' | 'fx.stuck' | 'fx.boost' | 'fx.fear' | 'last.blow';
+  | 'objective.new' | 'objective.done' | 'objective.fail' | 'fx.stun' | 'fx.burn' | 'fx.poison' | 'fx.rust' | 'fx.stuck' | 'fx.boost' | 'fx.fear' | 'last.blow';
 
 export const WORLD: Record<WorldId, Recipe> = {
   'spawn.humans': recipe(3, spawnHumans, -17), 'spawn.reptiles': recipe(3, spawnReptiles, -17), 'spawn.machines': recipe(3, spawnMachines, -17),
   'spawn.undead': recipe(3, spawnUndead, -17), rise: recipe(3, rise, -15), level: recipe(2, level, -15), heal: recipe(3, heal, -18), save: recipe(2, save, -16),
-  coin: recipe(4, coin, -19), build: recipe(3, build, -16), turret: recipe(3, turret, -19),
+  coin: recipe(4, coin, -19), build: recipe(3, build, -16), hammer: recipe(4, hammer, -18), 'wall.up': recipe(1, wallUp, -15), turret: recipe(3, turret, -19),
+  rally: recipe(1, rally(0), -10), 'rally.foe': recipe(1, rally(5), -10), creak: recipe(4, creak, -18),
   'trap.jaw': recipe(2, trapJaw, -12), 'trap.mine': recipe(2, trapMine, -11),
   'evolve.start': recipe(1, evolveStart, -14),
   'evolve.1': recipe(1, evolve(1), -11), 'evolve.2': recipe(1, evolve(2), -11), 'evolve.3': recipe(1, evolve(3), -11),
@@ -237,7 +302,7 @@ export const WORLD: Record<WorldId, Recipe> = {
   'outpost.win': recipe(1, outpostWin, -14), 'outpost.lose': recipe(1, outpostLose, -15), 'outpost.none': recipe(2, outpostNone, -17),
   wave: recipe(1, wave, -13), boss: recipe(1, boss, -10), 'wave.clear': recipe(1, waveClear, -14), sudden: recipe(1, sudden, -10),
   'objective.new': recipe(1, objectiveNew, -17), 'objective.done': recipe(1, objectiveDone, -14), 'objective.fail': recipe(1, objectiveFail, -15),
-  'fx.stun': recipe(3, stunned, -20), 'fx.burn': recipe(3, ignited, -19), 'fx.poison': recipe(3, sickened, -21), 'fx.stuck': recipe(2, stuck, -18),
+  'fx.stun': recipe(3, stunned, -20), 'fx.burn': recipe(3, ignited, -19), 'fx.poison': recipe(3, sickened, -21), 'fx.rust': recipe(3, rusty, -20), 'fx.stuck': recipe(2, stuck, -18),
   'fx.boost': recipe(2, boosted, -20), 'fx.fear': recipe(2, scared, -19),
   'last.blow': recipe(1, (r) => space(stack(2.8, [doomBell(r), 0, 0.8], [boom(r, { size: 2.6, fire: 0.3 }), 0, 0.9], [arc(r, 0.1, 80), 0, 0.2]), 0.8, 0.5, { t60: 2.4, size: 2, damp: 2400 }), -10),
 };

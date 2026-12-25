@@ -157,7 +157,7 @@ function Queue(): JSX.Element | null {
     return q ? 1 - q.t / q.total : 0;
   }, (el, v) => (el.style.transform = `scaleX(${v.toFixed(3)})`), list);
   useEffect(() => {
-    if (stuck) hud.note({ key: 'pop', tone: 'info', icon: 'pop', text: say('hud.no.pop'), sub: say('hud.note.popSub') });
+    if (stuck) hud.crowded();
   }, [stuck, hud]);
   const pegs = useRef<{ id: number; def: string }[]>([]);
   pegs.current = useMemo(() => rename(pegs.current, list ? list.split(' ') : [], () => hud.newId()), [list, hud]);

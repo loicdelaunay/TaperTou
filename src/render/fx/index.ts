@@ -2,6 +2,7 @@ import type { Container, Renderer } from 'pixi.js';
 import type { Settings } from '../../app/contracts';
 import type { SimEvent, SimState } from '../../sim/index';
 import type { FxHost, FxLayer } from '../contracts';
+import { ofWave } from '../rally';
 import { Beams } from './beams';
 import { Blasts } from './blasts';
 import { TickClock } from './clock';
@@ -34,6 +35,8 @@ class Layer implements FxLayer {
   private readonly zones: Zones;
   private readonly powers: Powers;
   private readonly moments: Moments;
+  /** Sursaut d'une base pendant ce tick : son explosion et ses coups sont mis en scène d'un bloc. */
+  private wave: Extract<SimEvent, { k: 'rally' }> | null = null;
   private loaded = false;
 
   constructor(renderer: Renderer, settings: Settings) {
@@ -64,6 +67,7 @@ class Layer implements FxLayer {
     this.clock.beat();
     this.c.sync(state, view);
     this.shots.begin(state);
+    this.wave = null;
     for (const e of events) this.play(e);
     this.statuses.sync(state);
     this.zones.sync(state);
@@ -73,13 +77,16 @@ class Layer implements FxLayer {
 
   private play(e: SimEvent): void {
     switch (e.k) {
-      case 'hit': return this.impacts.hit(e);
+      case 'hit':
+        // Une base qui s'effrite perd ses morceaux elle-même (bases/view.ts) : personne ne l'a frappée.
+        if (e.by === 'crumble') return;
+        return this.wave && ofWave(e, this.wave) ? this.moments.swept(e, this.wave) : this.impacts.hit(e);
       case 'ricochet': return this.shots.ricochet(e);
       case 'dodge': return this.impacts.dodge(e);
       case 'parry': return this.impacts.parry(e);
       case 'shot': return this.shots.launch(e);
       case 'beam': return this.beams.beam(e);
-      case 'blast': return this.blasts.blast(e);
+      case 'blast': return this.wave?.x === e.x && this.wave.r === e.r ? undefined : this.blasts.blast(e);
       case 'death': return this.impacts.death(e);
       case 'rise': return this.skills.rise(e);
       case 'save': return this.moments.save(e);
@@ -93,6 +100,9 @@ class Layer implements FxLayer {
       case 'build': return this.moments.build(e);
       case 'trap': return this.moments.trap(e);
       case 'wallDown': return this.moments.wallDown(e);
+      case 'rally':
+        this.wave = e;
+        return this.moments.rally(e);
       case 'baseDown': return this.moments.baseDown(e);
       case 'power': return this.powers.announce(e);
       case 'powerHit': return this.powers.hit(e);

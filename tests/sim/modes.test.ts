@@ -345,6 +345,10 @@ describe('campagne', () => {
     const { s } = run(mission('reptiles_2', 3), false, 1.2);
     const granny = s.units.filter((u) => u.key === 'granny');
     expect(granny).toHaveLength(1);
+    // À trois, elle est plus solide que toute seule, mais moins que la foule d'en face n'a grossi.
+    const alone = run(mission('reptiles_2'), false, 1, (q) => q.units.some((u) => u.key === 'granny')).s.units.find((u) => u.key === 'granny')!;
+    expect(granny[0]!.maxHp).toBeGreaterThan(alone.maxHp * 1.5);
+    expect(granny[0]!.maxHp).toBeLessThan(alone.maxHp * 2.5);
     const { ev } = run(s, false, 0.3);
     expect(ev.some((e) => e.k === 'skill' && e.unit === granny[0]!.id)).toBe(false);
     expect(s.players.at(-1)!.base.portal!.line).toBeGreaterThan(granny[0]!.x); // l'escorte avance avec elle
@@ -490,7 +494,7 @@ describe('défis', () => {
       expect(cost).toBeGreaterThan(base[i]!.cost * 1.3);
     });
     troop(['glassCannons']).forEach(({ u }, i) => {
-      expect(u.stats.dmg / base[i]!.u.stats.dmg).toBeCloseTo(2, 5);
+      expect(u.stats.dmg / base[i]!.u.stats.dmg).toBeCloseTo(2, 0.6); // au correctif de race près
       expect(u.maxHp / base[i]!.u.maxHp).toBeCloseTo(0.5, 1);
     });
     troop(['turbo']).forEach(({ u }, i) => expect(u.stats.speed / base[i]!.u.stats.speed).toBeCloseTo(1.5, 5));

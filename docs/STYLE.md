@@ -64,7 +64,7 @@ et nette. Accessoires autorisés, avec parcimonie : scotch, punaise, attache par
 
 ## Lisibilité d'abord
 
-- L'équipe se reconnaît à la couleur du tissu et de la barre de vie, l'âge à la silhouette, le rôle à la taille.
+- L'équipe se reconnaît à la couleur du tissu, de la barre de vie et du liseré collé derrière la figure, l'âge à la silhouette, le rôle à la taille.
 - Les décors sont plus pâles et plus calmes que les personnages. Aucun effet ne cache une barre de vie plus d'une demi-seconde.
 - Texte d'interface : 15 px minimum à 1080p, contraste AA.
 - Chaque information donnée par une couleur l'est aussi par une forme ou une icône.

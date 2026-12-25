@@ -10,7 +10,8 @@ import { art, assetUrl, loadManifests } from '../src/app/assets';
 import { createBaseView, createOutpostView } from '../src/render/bases/index';
 import { groundY, type BaseView, type OutpostView } from '../src/render/contracts';
 import {
-  AGES, createMatch, getUnit, LANE_DEPTH, MAPS, RACE_IDS, refreshPlayer, spawnUnit, step, TURRET_TYPES, WALL_LEVELS, wallHpAt,
+  AGES, createMatch, CRUMBLE_TIME, getUnit, LANE_DEPTH, MAPS, RACE_IDS, RALLY_RADIUS, refreshPlayer, sec, spawnUnit, step, TICK_RATE, TURRET_TYPES, WALL_LEVELS,
+  WALL_TIME, wallHpAt,
   type AgeId, type MapId, type MatchConfig, type RaceId, type SimEvent, type SimState, type TurretType,
 } from '../src/sim/index';
 
@@ -157,11 +158,37 @@ const layout = (): void => {
 /* ───────── Temps ───────── */
 
 function tick(events: SimEvent[] = []): void {
+  if (!fighting) live();
   const all = [...pending, ...events];
   pending = [];
   for (const b of bases) b.sync(state, all);
   for (const p of posts) p.sync(state, all);
   showTroops();
+}
+/** Ce que la simulation ferait des murs en travaux et de la mort subite, quand elle ne tourne pas. */
+let blocked = false;
+let ruin = 0;
+function live(): void {
+  state.tick++;
+  for (const p of state.players) {
+    const w = p.base.wall;
+    if (!w.work || blocked) continue;
+    w.hp = Math.min(w.maxHp, w.hp + (w.maxHp - w.hp) / w.work);
+    if (--w.work <= 0) delete w.work;
+  }
+  if (ruin <= 0 || state.tick % TICK_RATE !== 0) return;
+  const share = (2 * ruin++) / CRUMBLE_TIME ** 2;
+  for (const p of state.players) {
+    const { base } = p;
+    base.hp = Math.max(1, base.hp - base.maxHp * share);
+    if (base.wall.hp > 0 && (base.wall.hp -= base.wall.maxHp * share) <= 0) {
+      base.wall = { level: 0, hp: 0, maxHp: 0 };
+      pending.push({ k: 'wallDown', player: p.id, x: base.gate });
+    }
+    pending.push({
+      k: 'hit', x: base.gate, y: 65, z: 90, src: -1, dst: p.id, dstKind: 3, dmg: base.maxHp * share, type: 'blunt', fx: 'stomp', crit: false, lethal: false, dir: 1, eff: 0, by: 'crumble',
+    });
+  }
 }
 const animate = (dt: number): void => {
   for (const b of bases) b.animate(dt);
@@ -288,6 +315,24 @@ const act = {
     p.base.wall = { level, hp, maxHp: hp };
     pending.push({ k: 'build', player: i, what: 'wall', socket: -1, level });
   },
+  /** Mur en travaux, comme après un achat ; block(true) : l'ennemi est au pied, les maçons attendent. */
+  works: (i: number, level: number, hp = 0) => {
+    const p = state.players[i]!;
+    const maxHp = wallHpAt(p, level);
+    p.base.wall = { level, hp: Math.max(hp * maxHp, 0.1 * maxHp), maxHp, work: sec(WALL_TIME) };
+    pending.push({ k: 'build', player: i, what: 'wall', socket: -1, level });
+  },
+  block: (on: boolean) => (blocked = on),
+  rally: (i: number) => {
+    const { base } = state.players[i]!;
+    base.rallies = (base.rallies ?? 0) + 1;
+    pending.push({ k: 'rally', player: i, x: base.gate, r: RALLY_RADIUS });
+  },
+  /** Mort subite commencée depuis tant de secondes ; 0 l'arrête. */
+  sudden: (seconds: number) => {
+    ruin = seconds;
+    state.suddenDeath = seconds > 0 ? state.tick : -1;
+  },
   trap: (i: number, level: number) => {
     state.players[i]!.base.trap = { level, cd: 0 };
     pending.push({ k: 'build', player: i, what: 'trap', socket: -1, level });
@@ -385,6 +430,8 @@ button('Échafaudage', both((i) => act.evolveStart(i)));
 button('Évoluer', both((i) => act.evolve(i)));
 button('Détruire', both((i) => act.destroy(i)));
 button('Relever', both((i) => act.revive(i)));
+button('Sursaut', both((i) => act.rally(i)));
+button('Mort subite', () => act.sudden(ruin ? 0 : 90));
 button('Produire', both((i) => act.train(i, 0.5)));
 button('Sortie', both((i) => act.spawn(i)));
 button('Tourelles', () => {
@@ -397,6 +444,11 @@ button('Mur', () => {
   wallLevel = (wallLevel % WALL_LEVELS) + 1;
   both((i) => act.wall(i, wallLevel))();
 });
+button('Bâtir le mur', () => {
+  wallLevel = (wallLevel % WALL_LEVELS) + 1;
+  both((i) => act.works(i, wallLevel, 0.4))();
+});
+button('Bloquer les maçons', () => act.block(!blocked));
 button('Taper le mur', both((i) => act.strike(i, 0.2, true)));
 button('Piège', () => {
   trapLevel = (trapLevel % 3) + 1;

@@ -11,7 +11,7 @@ import { Wardrobe } from './wardrobe';
 
 export { unitPortrait } from './portrait';
 
-/** Au-delà, les corps restent moins longtemps au sol. */
+/** Au-delà, les corps restent moins longtemps au sol et les feuilles ont moins de colonnes. */
 const CROWD = 90;
 /** Portée d'un tremblement de plancher, en px-monde. */
 const QUAKE = 260;
@@ -23,6 +23,9 @@ class PuppetWorkshop implements Workshop, UnitViewFactory {
   private readonly live = new Set<PuppetView>();
   private readonly near = new Sheet(4, 6);
   private readonly nearWide = new Sheet(6, 4);
+  /** Dans la cohue. Autant de rangées : c'est de haut en bas que les figures plient. */
+  private readonly packed = new Sheet(2, 6);
+  private readonly packedWide = new Sheet(4, 4);
   private readonly far = new Sheet(2, 3);
   private count = 0;
 
@@ -40,7 +43,9 @@ class PuppetWorkshop implements Workshop, UnitViewFactory {
   }
 
   sheet(wide: boolean, near: boolean): Sheet {
-    return near ? (wide ? this.nearWide : this.near) : this.far;
+    if (!near) return this.far;
+    if (this.crowded) return wide ? this.packedWide : this.packed;
+    return wide ? this.nearWide : this.near;
   }
   freshSheet(wide: boolean): Sheet {
     return wide ? new Sheet(8, 6) : new Sheet(6, 8);

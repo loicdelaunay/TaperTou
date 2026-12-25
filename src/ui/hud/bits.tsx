@@ -38,10 +38,15 @@ export const Pips = ({ level, open, max }: { level: number; open: number; max: n
 
 export const Stars = ({ n }: { n: number }): JSX.Element => <span class="stars" aria-label={`${n}`}>{'★'.repeat(n)}</span>;
 
-/** Barre dont la longueur suit l'état sans redessiner le composant. */
-export function Bar({ read, class: cls = '', color }: { read: (h: HudModel) => number; class?: string; color?: string }): JSX.Element {
+/** Barre dont la longueur suit l'état sans redessiner le composant. `marks` : repères en pointillé, en part de la barre. */
+export function Bar({ read, class: cls = '', color, marks = [] }: { read: (h: HudModel) => number; class?: string; color?: string; marks?: readonly number[] }): JSX.Element {
   const ref = useFill<HTMLElement>(read, (el, v) => (el.style.transform = `scaleX(${v.toFixed(4)})`));
-  return <span class={`bar ${cls}`}><i ref={ref} {...(color ? { style: { background: color } } : {})} /></span>;
+  return (
+    <span class={`bar ${cls}`}>
+      <i ref={ref} {...(color ? { style: { background: color } } : {})} />
+      {marks.map((m) => <em key={m} style={{ '--at': m }} />)}
+    </span>
+  );
 }
 
 /** Étiquette à onglet, qui sursaute et s'abîme avec la base. */

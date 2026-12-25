@@ -127,12 +127,14 @@ export interface Mood {
   invuln: boolean;
   evade: boolean;
   fear: boolean;
+  /** Machine empoisonnée : elle ne perd pas de vie, elle rouille. */
+  rust: boolean;
 }
 
 export class Puppeteer {
   readonly tr: Traits;
   readonly out: Stance = stance();
-  readonly mood: Mood = { slow: 0, poison: false, burn: false, invuln: false, evade: false, fear: false };
+  readonly mood: Mood = { slow: 0, poison: false, burn: false, invuln: false, evade: false, fear: false, rust: false };
   /** Éclat blanc du papier frappé, 0..1. */
   flash = 0;
   /** Étourdissement affiché, 0..1. */
@@ -200,6 +202,11 @@ export class Puppeteer {
   private introLen = 0;
   private blink = 1;
 
+  /** Rassemblée devant la porte, en attendant que la bande soit au complet ; puis secondes avant son petit bond de départ. */
+  private waiting = false;
+  private cheer = 0;
+  /** Secondes pendant lesquelles elle garde les bras en l'air. */
+  private hurrah = 0;
   private antic: Antic | null = null;
   private anticT = 0;
   private restT = 0;
@@ -250,6 +257,9 @@ export class Puppeteer {
     this.weapon = u.weapon;
     this.skill = this.skillOf(u.skill);
     this.busy = u.tk !== 0 || u.calm < 90;
+    // La bande s'ébranle : tout le monde saute en l'air, presque ensemble.
+    if (this.waiting && !u.muster && !this.busy) this.cheer = 0.02 + this.rnd() * 0.2;
+    this.waiting = u.muster === true;
     const away = u.act === 'walk' ? ((this.ux - u.x) * u.face) / TICK : 0;
     this.backing += (clamp(away, 0, 400) - this.backing) * 0.5;
     this.ux = u.x;
@@ -275,9 +285,10 @@ export class Puppeteer {
   private read(u: Unit): void {
     const m = this.mood;
     m.slow = 0;
-    m.poison = m.burn = m.invuln = m.evade = m.fear = false;
+    m.poison = m.burn = m.invuln = m.evade = m.fear = m.rust = false;
     for (const { k, p } of u.fx) {
       if (k === 'slow') m.slow = Math.max(m.slow, p);
+      else if (k === 'sunder') m.rust = this.tr.mech;
       else if (k === 'poison' || k === 'burn' || k === 'invuln' || k === 'evade' || k === 'fear') m[k] = true;
     }
   }
@@ -468,6 +479,12 @@ export class Puppeteer {
     const was = this.z;
     this.z += (target - this.z) * ease(45);
     if (was > 4 && this.z <= 4 && this.z1 <= 0 && this.act !== 'dash') this.squash.v -= 3.2;
+    if (this.cheer > 0 && (this.cheer -= dt) <= 0 && this.z <= 1 && tr.heft < 0.6 && tr.lift === 0) {
+      this.hopV = Math.max(this.hopV, 210 * this.amp);
+      this.squash.v += 2.6;
+      this.antic = null;
+      this.hurrah = 0.34;
+    }
     if (this.hopV !== 0 || this.hopY > 0) {
       this.hopY += this.hopV * dt;
       this.hopV -= 900 * dt;
@@ -486,6 +503,10 @@ export class Puppeteer {
     this.squash.step(dt);
 
     this.walk(dt, speed);
+    if (this.hurrah > 0) {
+      this.hurrah -= dt;
+      o.frame = POSE.cast;
+    }
     this.breathe();
     this.idle(dt);
     this.windup();
@@ -652,7 +673,8 @@ export class Puppeteer {
       this.restT = 0;
       return;
     }
-    this.restT += dt;
+    // Attendre les autres, c'est long : on s'occupe.
+    this.restT += this.waiting ? dt * 2 : dt;
     if (!this.antic && this.restT > this.nextAntic && this.antics.length > 0) {
       this.antic = this.antics[Math.floor(this.rnd() * this.antics.length)]!;
       this.anticT = 0;

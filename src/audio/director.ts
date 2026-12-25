@@ -26,6 +26,13 @@ const FULL = 70;
 const EVOLVE_BURST = 0.65;
 /** Une vedette arrive : le sol encaisse quand elle se dresse, pas quand la porte s'ouvre (LANDING, dans render/fx/moments.ts). */
 export const LANDING = { giant: 0.56, champion: 0.42 } as const;
+/** Mort subite : part des PV perdue en une seconde à partir de laquelle une base est au bout du rouleau. */
+const WRECKING = 0.007;
+/** Mur en travaux : ticks entre deux coups de maillet (BEAT, dans render/bases/wall.ts), et secondes que met la pièce à descendre avant le coup (DROP, dans works.ts). */
+export const HAMMER_BEAT = 15;
+export const HAMMER_LAG = 0.4;
+/** Troupes qui doivent partir ensemble pour qu'on entende la bande. */
+const BAND = 3;
 /** Durée des annonces de frappe (secondes) ; l'orage du défi laisse un peu plus de temps. */
 const STRIKE_LEAD = 1.1;
 const RACES: readonly RaceId[] = ['humans', 'reptiles', 'machines', 'undead'];
@@ -56,6 +63,12 @@ export class Director {
   private readonly shielded = new Set<number>();
   /** Bases sous un champ de force : il cède sans événement, quand l'histoire le veut. */
   private readonly fields = new Set<number>();
+  /** Ticks de travaux restants sur chaque mur, au tick précédent. */
+  private readonly works = new Map<number, number>();
+  /** Troupes rassemblées devant leur porte, au tick précédent. */
+  private readonly gathered = new Set<number>();
+  /** Sursaut d'une base pendant ce tick : son bruitage comprend le choc. */
+  private wave: Extract<SimEvent, { k: 'rally' }> | null = null;
   private readonly hits: { e: Hit; score: number; gain: number; splash: boolean }[] = [];
   private lastCry = -9;
 
@@ -67,6 +80,8 @@ export class Director {
       this.match = state;
       this.shielded.clear();
       this.fields.clear();
+      this.works.clear();
+      this.gathered.clear();
       this.heat = 0;
       this.pace = 0;
     }
@@ -82,12 +97,15 @@ export class Director {
     this.dense = clamp(this.pace / FULL, 0, 1);
     this.mixer.density(this.dense);
     this.watchFields(state);
+    this.watchWorks(state);
+    this.watchBands(state, me);
     if (events.length === 0) return;
 
     this.units.clear();
     this.fallen.clear();
     this.hits.length = 0;
     for (const u of state.units) this.units.set(u.id, u);
+    this.wave = null;
     let blast: WeaponFx | null = null;
     let trap = false;
     for (const e of events) {
@@ -114,6 +132,40 @@ export class Director {
     this.mixer.duck(0.5, 1);
   }
 
+  /** Un mur qui monte : un coup de maillet à chaque pièce posée, rien tant que les maçons attendent, une petite fanfare à la fin. */
+  private watchWorks(state: SimState): void {
+    for (const p of state.players) {
+      const { wall } = p.base;
+      const x = p.base.gate;
+      const before = this.works.get(p.id);
+      if (wall.work) {
+        this.works.set(p.id, wall.work);
+        if (before === undefined || wall.work >= before || wall.work % HAMMER_BEAT !== 0) continue;
+        this.say('hammer', { cat: 'misc', prio: 9, gain: 0.55, rate: 0.95 + 0.1 * Math.random(), delay: HAMMER_LAG, onApex: true, echo: 0.08 }, x);
+      } else if (before !== undefined) {
+        this.works.delete(p.id);
+        if (wall.hp > 0) this.say('wall.up', { cat: 'misc', prio: 14, gain: 0.7, echo: 0.1 }, x);
+      }
+    }
+  }
+
+  /** Une bande rassemblée devant sa porte s'en va d'un coup : elle pousse un cri tous ensemble. */
+  private watchBands(state: SimState, me: number): void {
+    const leaving: [Unit[], Unit[]] = [[], []];
+    for (const u of state.units) {
+      if (u.muster) this.gathered.add(u.id);
+      else if (this.gathered.delete(u.id) && u.tk === 0 && u.calm > 90) leaving[u.team].push(u);
+    }
+    if (!this.voices) return;
+    for (const band of leaving) {
+      if (band.length < BAND) continue;
+      const lead = band[Math.floor(band.length / 2)]!;
+      const race = UNITS[lead.def]?.race;
+      const foe = state.players[me] !== undefined && state.players[me].team !== lead.team;
+      if (race) this.say(`cry.${race}.cheer`, { cat: 'voice', prio: 14, gain: foe ? 0.4 : 0.65, rate: 0.95 + 0.1 * Math.random(), echo: 0.14 }, lead.x);
+    }
+  }
+
   /** Bruit d'interface. */
   ui(id: UiSound): void {
     this.say(`ui.${id}`, { cat: 'ui', prio: 50 });
@@ -129,12 +181,12 @@ export class Director {
     this.known = key;
     const ids: SoundId[] = [];
     for (const race of new Set(state.players.map((p) => p.race))) {
-      for (const cry of ['spawn', 'die', 'crit', 'level', 'big'] as const) ids.push(`cry.${race}.${cry}`);
+      for (const cry of ['spawn', 'die', 'crit', 'level', 'big', 'cheer'] as const) ids.push(`cry.${race}.${cry}`);
       ids.push(`spawn.${race}`);
       if (race === 'undead') ids.push('rise');
       for (const p of POWERS[race]) if (p.kind !== 'strike') ids.push(`call.${p.kind}`, `hit.${p.kind}`);
     }
-    ids.push('level', 'heal', 'coin', 'build', 'turret', 'save', 'fx.stun', 'fx.burn', 'fx.poison', 'fx.stuck', 'fx.boost', 'fx.fear');
+    ids.push('level', 'heal', 'coin', 'build', 'turret', 'save', 'fx.stun', 'fx.burn', 'fx.poison', 'fx.rust', 'fx.stuck', 'fx.boost', 'fx.fear');
     for (const s of Object.keys(SKILLS) as SkillSound[]) ids.push(`skill.${s}`);
     const mine = state.players[me];
     for (const p of state.players) {
@@ -145,6 +197,7 @@ export class Director {
       }
     }
     ids.push('evolve.start', 'evolve.foe', 'outpost.win', 'outpost.lose', 'outpost.none', 'wall.down', 'base.down', 'last.blow', 'sudden');
+    ids.push('rally', 'rally.foe', 'hammer', 'wall.up', 'creak');
     if (state.survival) ids.push('wave', 'boss', 'wave.clear');
     if (state.campaign) ids.push('objective.new', 'objective.done', 'objective.fail');
     if (state.survival || state.campaign) for (const race of RACES) ids.push(`cry.${race}.talk`);
@@ -187,6 +240,7 @@ export class Director {
 
   /** Première passe : note l'importance de chaque coup sans rien jouer. */
   private weigh(state: SimState, e: Hit, blast: WeaponFx | null, trap: boolean): void {
+    if (e.by === 'crumble') return this.creak(state, e);
     const near = this.near(e.x);
     if (near < 0.03) return;
     if (e.src === -1 && e.dstKind === 1 && !e.lethal && LINGERING.has(e.fx) && e.fx !== blast && !trap) {
@@ -207,6 +261,15 @@ export class Director {
     this.heat = Math.min(1, this.heat + near * (0.006 + part * 0.03));
     this.pace += near * 0.07 * 20;
     this.hits.push({ e, gain, splash, score: near * (gain + (e.crit ? 1.5 : 0) + (e.lethal ? 0.6 : 0)) - (splash ? 0.6 : 0) });
+  }
+
+  /** Mort subite : une base s'effrite toute seule. Elle grince de plus en plus souvent, de plus en plus grave. */
+  private creak(state: SimState, e: Hit): void {
+    const worse = clamp(e.dmg / Math.max(1, state.players[e.dst]?.base.maxHp ?? 1) / WRECKING, 0, 1);
+    if (Math.random() > 0.35 + 0.65 * worse) return;
+    this.say('creak', {
+      cat: 'misc', prio: 8 + 8 * worse, gain: 0.35 + 0.5 * worse, rate: (1.15 - 0.42 * worse) * (0.94 + 0.12 * Math.random()), delay: Math.random() * 0.6, gap: 0.5, echo: 0.15,
+    }, e.x);
   }
 
   private playHits(state: SimState): void {
@@ -299,8 +362,15 @@ export class Director {
         this.say(`atk.${e.fx}`, { cat: 'shot', prio: 10, gain: e.src === -1 ? 0.32 : 0.55, rate: r, echo: 0.08 }, e.x);
         return;
       case 'blast':
-        this.blast(e.x, e.r, e.fx, r);
+        if (this.wave?.x !== e.x || this.wave.r !== e.r) this.blast(e.x, e.r, e.fx, r);
         return;
+      case 'rally': {
+        this.wave = e;
+        const ally = team === -1 || state.players[e.player]?.team === team;
+        this.say(ally ? 'rally' : 'rally.foe', { cat: 'event', prio: 62, gain: 1.05, echo: 0.12 }, e.x);
+        this.mixer.duck(0.22, 0.8, 1.2);
+        return;
+      }
       case 'ricochet': {
         const pan = ((e.x - this.camX) / this.half) * 0.72;
         // La balle repart vers le tireur ou file derrière la cible : elle traverse le champ sonore
@@ -354,7 +424,8 @@ export class Director {
         return;
       case 'effect': {
         const u = this.units.get(e.unit);
-        const id = EFFECTS[e.effect];
+        // Empoisonnée, une machine perd son blindage : elle grince.
+        const id = e.effect === 'sunder' && this.defOf(e.unit)?.tags.includes('mech') ? 'fx.rust' : EFFECTS[e.effect];
         if (u && id) this.say(id, { cat: 'misc', prio: e.effect === 'stun' ? 9 : 4, gain: 0.5, rate: r }, u.x);
         return;
       }

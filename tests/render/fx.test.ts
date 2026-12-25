@@ -16,6 +16,8 @@ import { SIGNS } from '../../src/render/fx/signs';
 import { Prompter, Words } from '../../src/render/fx/words';
 import { LANDING as THUMP } from '../../src/audio/director';
 import { runJob } from '../../src/audio/render';
+import { RALLY_FALL } from '../../src/audio/sfx/world';
+import { TOUCHDOWN, WAVE, waveAt } from '../../src/render/rally';
 import type { Camera } from '../../src/render/world/camera';
 import { Drama } from '../../src/render/world/drama';
 import {
@@ -198,8 +200,11 @@ describe('étiquettes de dégâts', () => {
   it('se vide seule et respecte son plafond', () => {
     const n = make();
     n.max = 10;
-    for (let i = 0; i < 80; i++) n.add(i, 'hit', 10, i * 300, 0, 0.3);
-    expect(n.count).toBeLessThanOrEqual(10);
+    for (let i = 0; i < 80; i++) {
+      n.add(i, 'hit', 10, i * 300, 0, 0.3);
+      n.update(1e-4, false);
+    }
+    expect(n.count).toBe(10);
     for (let i = 0; i < 90; i++) n.update(1 / 60, false);
     expect(n.count).toBe(0);
   });
@@ -208,7 +213,10 @@ describe('étiquettes de dégâts', () => {
     const n = make();
     n.busy = 1;
     const weights = Array.from({ length: 60 }, (_, i) => 0.2 + 0.7 * (((i * 37) % 60) / 60));
-    weights.forEach((big, i) => n.add(i, 'hit', Math.round(big * 1000), i * 300, 0, big));
+    weights.forEach((big, i) => {
+      n.add(i, 'hit', Math.round(big * 1000), i * 300, 0, big);
+      n.update(1e-4, false);
+    });
     expect(n.count).toBe(12);
     const shown = n['live'].map((l) => l.value).sort((a, b) => b - a);
     expect(shown).toEqual(weights.map((w) => Math.round(w * 1000)).sort((a, b) => b - a).slice(0, 12));
@@ -225,6 +233,16 @@ describe('étiquettes de dégâts', () => {
     duo.add(1, 'hit', 500, 0, 0, 0.5);
     duo.add(2, 'crit', 500, 600, 0, 0.5);
     expect(duo['live'][1]!.size).toBeGreaterThan(1.4 * duo['live'][0]!.size);
+  });
+
+  it('n’empile pas vingt chiffres pour une seule bombe : les cinq plus gros suffisent', () => {
+    const n = make();
+    const weights = Array.from({ length: 20 }, (_, i) => 0.2 + 0.03 * ((i * 7) % 20));
+    weights.forEach((big, i) => n.add(i, 'hit', Math.round(big * 1000), i * 200, 0, big));
+    expect(n['live'].map((l) => l.value).sort((a, b) => b - a)).toEqual(weights.map((w) => Math.round(w * 1000)).sort((a, b) => b - a).slice(0, 5));
+    n.update(0.05, false);
+    n.add(50, 'hit', 90, 9000, 0, 0.1);
+    expect(n.count).toBe(6);
   });
 
   it('écrit des textes courts, avec un signe pour ce qui n’est pas un dégât', () => {
@@ -281,6 +299,27 @@ describe('réserve de morceaux', () => {
     expect(b.layer('litter').children.length).toBeGreaterThan(0);
     for (let i = 0; i < 300; i++) b.update(1 / 60, nowhere);
     expect(b.count).toBe(0);
+  });
+
+  it('aplatit une chute posée, n’y touche plus tant qu’elle repose, puis la fait partir', () => {
+    const b = new Bits();
+    const s = b.add('pop', cell, 0, 0, 9);
+    s.g = 900;
+    s.floor = 20;
+    s.rest = 2;
+    s.out = 0.3;
+    const high = s.size * s.sy;
+    for (let i = 0; i < 30; i++) b.update(1 / 60, nowhere);
+    const flat = s.sprite.scale.y;
+    expect(s.sprite.y).toBe(20);
+    expect(flat).toBeCloseTo(high * 0.68 * cell.s);
+    const still = s.sprite.scale.set.bind(s.sprite.scale);
+    let moved = 0;
+    s.sprite.scale.set = (...a) => (moved++, still(...a));
+    for (let i = 0; i < 60; i++) b.update(1 / 60, nowhere);
+    expect(moved).toBe(0);
+    while (s.life - s.age > 0.1) b.update(1 / 60, nowhere);
+    expect(s.sprite.scale.y).toBeLessThan(flat * 0.8);
   });
 });
 
@@ -492,6 +531,57 @@ describe('couche complète', () => {
     } finally {
       globalThis.matchMedia = real;
     }
+  });
+
+  it('met en scène un sursaut d’un bloc : une onde vers l’ennemi, un cri, ni explosion ni chiffre par victime', async () => {
+    const siege = async (player: 0 | 1, settings: Partial<Settings> = {}): Promise<{ b: Bench; xs: number[]; gate: number }> => {
+      const s = match();
+      const { gate } = s.players[player]!.base;
+      const dir = player ? -1 : 1;
+      const foes = Array.from({ length: 12 }, (_, i) => spawnUnit(s, s.players[1 - player]!, 'humans_1_melee', { x: gate + dir * (20 + i * 30), act: 'walk' }));
+      s.players[player]!.base.rallies = 1;
+      const b = await bench(s, settings);
+      b.show([
+        { k: 'rally', player, x: gate, r: 420 },
+        { k: 'blast', x: gate, y: 65, r: 420, fx: 'stomp', type: 'blunt', team: player },
+        ...foes.map((u): SimEvent => ({ k: 'hit', x: u.x, y: u.y, z: 40, src: -1, dst: u.id, dstKind: 1, dmg: 30, type: 'blunt', fx: 'stomp', crit: false, lethal: false, dir, eff: 0, by: 'power' })),
+      ]);
+      b.idle(WAVE);
+      const teeth = b.layer.front.children.find((c) => c.label === 'air')!.children;
+      return { b, xs: teeth.map((t) => (t.x - gate) * dir), gate };
+    };
+    for (const player of [0, 1] as const) {
+      const { b, xs } = await siege(player);
+      expect(Math.max(...xs), `camp ${player}`).toBeGreaterThan(330);
+      // De l'autre côté, il y a le bâtiment : l'onde n'y va presque pas.
+      expect(Math.min(...xs), `camp ${player}`).toBeGreaterThan(-300);
+      expect(b.words()).toBe(1);
+      expect(b.layer.signs!.children.find((c) => c.label === 'chiffres')!.children).toHaveLength(0);
+      expect(b.calls.shakes.length).toBeGreaterThan(0);
+      b.idle(12);
+      expect(b.sprites()).toBe(0);
+    }
+    expect((await siege(0, { onomatopoeia: false })).b.words()).toBe(0);
+    expect((await siege(0, { shake: 0 })).b.calls.shakes).toHaveLength(0);
+  });
+
+  it('accorde le bond du bâtiment, l’onde et le bruitage', () => {
+    expect(RALLY_FALL).toBe(TOUCHDOWN);
+    expect(waveAt(0)).toBe(0);
+    expect(waveAt(1)).toBeCloseTo(WAVE);
+    expect(waveAt(0.3)).toBeLessThan(waveAt(0.6));
+    // Le bâtiment retombe après le passage de l'onde : deux chocs, pas un.
+    expect(TOUCHDOWN).toBeGreaterThan(WAVE);
+  });
+
+  it('ne traite pas une base qui s’effrite comme une base qu’on frappe', async () => {
+    const s = match();
+    const { gate, maxHp } = s.players[0]!.base;
+    const b = await bench(s);
+    for (let i = 0; i < 10; i++) b.show([{ k: 'hit', x: gate, y: 65, z: 90, src: -1, dst: 0, dstKind: 3, dmg: maxHp * 0.01, type: 'blunt', fx: 'stomp', crit: false, lethal: false, dir: -1, eff: 0, by: 'crumble' }]);
+    expect(b.sprites()).toBe(0);
+    expect(b.layer.signs!.children.find((c) => c.label === 'chiffres')!.children).toHaveLength(0);
+    expect(b.calls.shakes).toHaveLength(0);
   });
 
   it('survit à une reprise en cours de partie : état remplacé, événements sans passé', async () => {

@@ -1,4 +1,4 @@
-import type { RaceDef, RaceId } from '../types';
+import type { MutatorId, Pace, RaceDef, RaceId } from '../types';
 
 export const RACES: Record<RaceId, RaceDef> = {
   humans: {
@@ -69,3 +69,17 @@ export const RACES: Record<RaceId, RaceDef> = {
   },
 };
 export const RACE_IDS: readonly RaceId[] = ['humans', 'reptiles', 'machines', 'undead'];
+
+/**
+ * Correctifs d'escarmouche, sur les PV et les dégâts. Un rythme ou un défi change ce qui compte : une partie rapide pénalise les lents,
+ * la Ruée vers l'or remplit la population et avantage les troupes chères, « Sans filet » avantage les hordes. Mesurés entre IA
+ * (docs/BALANCE.md) : sans eux, une race y gagnerait de sept à neuf parties sur dix.
+ */
+export const RACE_FIT: Partial<Record<Pace | MutatorId, Record<RaceId, number>>> = {
+  fast: { humans: 0.99, reptiles: 1.015, machines: 1.025, undead: 0.97 },
+  epic: { humans: 1, reptiles: 0.99, machines: 0.98, undead: 1.035 },
+  goldRush: { humans: 1.055, reptiles: 0.99, machines: 0.945, undead: 1.01 },
+  noTurrets: { humans: 1.005, reptiles: 1.005, machines: 1.025, undead: 0.965 },
+  meleeOnly: { humans: 1.06, reptiles: 1, machines: 0.96, undead: 0.98 },
+  glassCannons: { humans: 0.96, reptiles: 1.01, machines: 1.025, undead: 1.005 },
+};

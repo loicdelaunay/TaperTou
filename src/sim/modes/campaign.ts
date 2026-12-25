@@ -308,7 +308,10 @@ function inAge(s: SimState, id: string): string {
   return unitFor(def.race, s.config.maxAge, def.role).id;
 }
 
-/** Met un groupe en file. Un boss ne se multiplie pas avec les joueurs : ce sont ses PV qui montent. */
+/**
+ * Met un groupe en file. Un boss ne se multiplie pas avec les joueurs : ce sont ses PV qui montent. Ceux d'une vedette à protéger
+ * aussi, moins vite : la foule d'en face grossit, mais il y a plus de monde autour d'elle.
+ */
 function spawn(s: SimState, k: CampaignState, a: Extract<Action, { a: 'spawn' }>, n: number): void {
   const ally = a.side === 'ally';
   const owners = ally ? standing(s).slice(0, a.boss ? 1 : 3) : [foes(s)[typeof a.side === 'number' ? a.side : -1] ?? frontBase(s, 1) ?? foes(s)[0]!];
@@ -324,7 +327,7 @@ function spawn(s: SimState, k: CampaignState, a: Extract<Action, { a: 'spawn' }>
         ...(a.key ? { key: a.key } : {}),
         ...(a.life ? { life: a.life } : {}),
         ...(a.at !== undefined ? { x: place(s, a.at) + ((i % 5) - 2) * 34 } : {}),
-        ...(a.boss ? { boss: { age: p.age, ...a.boss, hp: a.boss.hp * (ally ? 1 : crowd(s)) } } : {}),
+        ...(a.boss ? { boss: { age: p.age, ...a.boss, hp: a.boss.hp * (ally ? Math.sqrt(crowd(s)) : crowd(s)) } } : {}),
         ...(a.post !== undefined ? { order: { to: place(s, a.post) + ((i % 5) - 2) * 30, fight: true } } : {}),
       });
     });

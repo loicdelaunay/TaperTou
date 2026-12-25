@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
-  AGES, MINE_BASE_INCOME, QUEUE_MAX, TECH_BY_ID, WALL_TIME, check, evolveInfo, incomePerSec, mineCost, popCap, popUsed, roleUpgradeCost, techCost, techTicks, trainTicks,
-  trapCost, turretCost, turretRefund, turretUpgradeCost, unitCost, wallCost, wallHpAt,
+  AGES, MINE_BASE_INCOME, QUEUE_MAX, TECH_BY_ID, WALL_TIME, check, createMatch, evolveInfo, incomePerSec, mineCost, popCap, popUsed, roleUpgradeCost, techCost, techTicks,
+  trainTicks, trapCost, turretCost, turretRefund, turretUpgradeCost, unitCost, wallCost, wallHpAt,
   type PlayerState, type SimState,
 } from '../../src/sim/index';
+import { RACE_FIT } from '../../src/sim/data/races';
 import { grantXp, strikeUnit } from '../../src/sim/fight';
-import { arena, blow, ctx, dummy, mid, order, pick, place, run, until, waitFor } from './core-harness';
+import { arena, blow, config, ctx, dummy, mean, mid, order, pick, place, run, until, waitFor } from './core-harness';
 
 const rich = (s: SimState, id = 0, gold = 1e6): PlayerState => {
   const p = s.players[id]!;
@@ -72,6 +73,24 @@ describe('revenus', () => {
     const { xp } = s.players[0]!;
     strikeUnit(ctx(s), orphan, blow(null, { owner: 3, team: 1, dmg: 1e6 }));
     expect(s.players[0]!.xp - xp).toBeCloseTo(15, 6);
+  });
+});
+
+describe('rythmes', () => {
+  it('les correctifs des races restent petits, n’avantagent personne en moyenne et ne servent qu’en escarmouche', () => {
+    for (const [name, fit] of Object.entries(RACE_FIT)) {
+      expect(mean(Object.values(fit)), name).toBeCloseTo(1, 1.7);
+      for (const k of Object.values(fit)) expect(Math.abs(k - 1), name).toBeLessThan(0.1);
+    }
+    for (const p of arena({ races: ['machines', 'undead'], pace: 'fast', mutators: ['goldRush'] }).players) {
+      const k = RACE_FIT.fast![p.race] * RACE_FIT.goldRush![p.race];
+      expect(p.mods.role.melee.hp).toBeCloseTo(k, 9);
+      expect(p.mods.role.giant.dmg).toBeCloseTo(k, 9);
+    }
+    expect(arena({ races: ['machines'] }).players[0]!.mods.role.melee.hp).toBe(1);
+    const solo = config({ races: ['undead'], pace: 'epic' });
+    solo.players.pop();
+    expect(createMatch({ ...solo, mode: 'survival' }).players[0]!.mods.role.melee.hp).toBe(1);
   });
 });
 

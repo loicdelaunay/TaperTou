@@ -1,24 +1,25 @@
 import { describe, expect, it } from 'vitest';
-import { type SimEvent, type SimState, UNITS, serialize } from '../../src/sim/index';
+import { type SimEvent, type SimState, UNITS, sec, serialize, spawnUnit, WALL_TIME } from '../../src/sim/index';
 import type { Bank } from '../../src/audio/bank';
-import { Director, LANDING } from '../../src/audio/director';
+import { Director, HAMMER_BEAT, LANDING } from '../../src/audio/director';
 import type { Mixer, PlayOptions } from '../../src/audio/mixer';
 import { SOUNDS, type SoundId } from '../../src/audio/sfx/catalog';
 import { brawl, focus, match } from '../../tools/audio/scenario';
 
 /** Table de mixage qui se contente de noter ce qu'on lui demande. */
-function rig(): { d: Director; log: { id: string; o: PlayOptions }[]; clock: { now: number }; wanted: Set<string>; slow: number[] } {
+function rig(): { d: Director; log: { id: string; o: PlayOptions }[]; clock: { now: number }; wanted: Set<string>; slow: number[]; ducks: number[] } {
   const log: { id: string; o: PlayOptions }[] = [];
   const clock = { now: 0 };
   const wanted = new Set<string>();
   const slow: number[] = [];
+  const ducks: number[] = [];
   const bank = { pick: (id: SoundId) => ({ id }), prepare: (ids: readonly SoundId[]) => ids.forEach((i) => wanted.add(i)) };
   const mixer = {
     get now() { return clock.now; },
     play: (id: string, _t: unknown, o: PlayOptions) => log.push({ id, o: { ...o } }) > 0,
-    duck: () => undefined, density: () => undefined, slowmo: (f: number) => slow.push(f),
+    duck: (depth: number) => ducks.push(depth), density: () => undefined, slowmo: (f: number) => slow.push(f),
   };
-  return { d: new Director(bank as unknown as Bank, mixer as unknown as Mixer), log, clock, wanted, slow };
+  return { d: new Director(bank as unknown as Bank, mixer as unknown as Mixer), log, clock, wanted, slow, ducks };
 }
 const SPAN = 1900;
 
@@ -105,6 +106,70 @@ describe('bruitages de bataille', () => {
     for (const p of state.players) delete p.base.portal;
     for (let i = 0; i < 3; i++) d.onTick(state, [], 0, mid, SPAN);
     expect(log.map((x) => x.id)).toEqual(['shield.break']);
+  });
+
+  it('donne au sursaut d’une base un seul grand bruit, différent chez l’ennemi, et efface la musique un instant', () => {
+    const wave = (player: number, me = 0): ReturnType<typeof rig> => play(quiet, [
+      { k: 'rally', player, x: mid, r: 420 }, { k: 'blast', x: mid, y: 65, r: 420, fx: 'stomp', type: 'blunt', team: 0 }, { k: 'blast', x: mid + 90, y: 65, r: 60, fx: 'grenade', type: 'explosive', team: 0 },
+    ], mid, me);
+    expect(wave(0).log.map((x) => x.id)).toEqual(['rally', 'boom.small']);
+    expect(wave(1).log.map((x) => x.id)).toEqual(['rally.foe', 'boom.small']);
+    expect(wave(1, -1).log[0]!.id).toBe('rally');
+    expect(Math.min(...wave(0).ducks)).toBeLessThan(0.4);
+  });
+
+  it('fait entendre les maçons : un coup de maillet par pièce, rien quand ils attendent, une fin seulement si le mur tient', () => {
+    const site = (stop: number, fall = false): string[] => {
+      const { state } = match(1, ['humans', 'reptiles'], 0);
+      const { d, log } = rig();
+      const cam = state.players[0]!.base.gate;
+      const b = state.players[0]!.base;
+      b.wall = { level: 1, hp: 10, maxHp: 100, work: sec(WALL_TIME) };
+      for (let t = 0; t < sec(WALL_TIME) + 60; t++) {
+        d.onTick(state, [], 0, cam, SPAN);
+        if (t >= stop) continue;
+        if (b.wall.work && --b.wall.work <= 0) delete b.wall.work;
+      }
+      if (fall) {
+        b.wall = { level: 0, hp: 0, maxHp: 0 };
+        d.onTick(state, [], 0, cam, SPAN);
+      }
+      return log.map((x) => x.id);
+    };
+    const whole = site(Infinity);
+    expect(whole.filter((id) => id === 'hammer')).toHaveLength(sec(WALL_TIME) / HAMMER_BEAT - 1);
+    expect(whole.at(-1)).toBe('wall.up');
+    expect(site(HAMMER_BEAT * 3 + 2)).toEqual(['hammer', 'hammer', 'hammer']);
+    expect(site(HAMMER_BEAT + 2, true)).toEqual(['hammer']);
+  });
+
+  it('une base qui s’effrite grince de plus en plus, sans bruit de coup', () => {
+    const { state } = match(1, ['humans', 'reptiles'], 0);
+    const { base } = state.players[0]!;
+    const creaks = (share: number): number => {
+      const { d, log } = rig();
+      for (let i = 0; i < 200; i++) d.onTick(state, [{ k: 'hit', x: base.gate, y: 65, z: 90, src: -1, dst: 0, dstKind: 3, dmg: base.maxHp * share, type: 'blunt', fx: 'stomp', crit: false, lethal: false, dir: -1, eff: 0, by: 'crumble' }], 0, base.gate, SPAN);
+      expect(new Set(log.map((x) => x.id))).toEqual(new Set(['creak']));
+      return log.length;
+    };
+    const early = creaks(0.0003);
+    expect(early).toBeGreaterThan(20);
+    expect(creaks(0.009)).toBeGreaterThan(early * 1.5);
+  });
+
+  it('une bande qui quitte sa porte pousse un cri, une machine empoisonnée grince', () => {
+    const { state } = match(1, ['humans', 'machines'], 0);
+    const { d, log } = rig();
+    const [p, q] = state.players as [SimState['players'][number], SimState['players'][number]];
+    const band = Array.from({ length: 5 }, (_, i) => spawnUnit(state, p, 'humans_0_melee', { x: mid + i * 20, act: 'walk', muster: true }));
+    const golem = spawnUnit(state, q, 'machines_0_melee', { x: mid, act: 'walk' });
+    d.onTick(state, [], 0, mid, SPAN);
+    expect(log).toHaveLength(0);
+    for (const u of band) delete u.muster;
+    d.onTick(state, [], 0, mid, SPAN);
+    expect(log.map((x) => x.id)).toEqual(['cry.humans.cheer']);
+    d.onTick(state, [{ k: 'effect', unit: golem.id, effect: 'sunder' }, { k: 'effect', unit: band[0]!.id, effect: 'sunder' }], 0, mid, SPAN);
+    expect(log.map((x) => x.id)).toEqual(['cry.humans.cheer', 'fx.rust']);
   });
 
   it('cale le passage de l’arme sur la fin du geste', () => {

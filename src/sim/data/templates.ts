@@ -58,8 +58,8 @@ export const ROLE_TEMPLATES: Record<UnitRole, RoleTemplate> = {
 /** Tendance de fond de chaque race, appliquée à toutes ses troupes. */
 export const RACE_SCALE: Record<RaceId, { hp: number; dmg: number; pen: number; armor: number; speed: number; cost: number; train: number }> = {
   humans: { hp: 0.965, dmg: 0.965, pen: 0.85, armor: 1, speed: 1, cost: 1, train: 1 },
-  reptiles: { hp: 1.12, dmg: 1.03, pen: 1, armor: 1.1, speed: 1.06, cost: 1.05, train: 1 },
-  machines: { hp: 1.2, dmg: 1.085, pen: 1, armor: 2.2, speed: 0.86, cost: 1.2, train: 1.12 },
+  reptiles: { hp: 1.125, dmg: 1.035, pen: 1, armor: 1.1, speed: 1.06, cost: 1.05, train: 1 },
+  machines: { hp: 1.195, dmg: 1.08, pen: 1, armor: 2.2, speed: 0.86, cost: 1.2, train: 1.12 },
   undead: { hp: 0.92, dmg: 0.96, pen: 1, armor: 0.75, speed: 0.98, cost: 0.8, train: 0.8 },
 };
 

@@ -1,9 +1,10 @@
 import { LANE_DEPTH, dirOf, getUnit, socketPos, type SimEvent, type Team } from '../../sim/index';
 import { groundY } from '../contracts';
+import { TOUCHDOWN, WAVE, waveAt } from '../rally';
 import type { Bit } from './bits';
 import type { Fx, Point } from './context';
 import { between, clamp, lerp, pick, rnd, wide } from './random';
-import { TINT, clap, debris, decal, dust, explosion, ring, rise, scraps, sparkle, spikes, star, thud, volutes } from './recipes';
+import { TINT, clap, debris, decal, dust, explosion, flatness, ring, rise, scraps, sparkle, spikes, star, thud, volutes } from './recipes';
 import { type SignId, Signs } from './signs';
 
 type Ev<K extends SimEvent['k']> = Extract<SimEvent, { k: K }>;
@@ -35,6 +36,10 @@ export const LAST_BLAST = 1.05;
 export const LAST_SLOW = [0.3, 800] as const;
 /** Secondes que met une vedette à se dresser sur ses pieds : c'est là que le sol tremble, pas quand la page s'ouvre. */
 export const LANDING = { giant: 0.56, champion: 0.42 } as const;
+
+/** Dents de l'onde d'un sursaut, en éventail vers l'ennemi : de part et d'autre de l'axe, en radians. */
+const CRESTS = 13;
+const FAN = 2.05;
 
 /** Grands et petits moments de la partie : or, renforts, constructions, avant-poste, vagues, bases qui tombent, fin. */
 export class Moments {
@@ -246,6 +251,77 @@ export class Moments {
     volutes(c, 1 + c.few(3), e.x, floor - 80, 90, { up: 70 });
     c.words.say('crac', e.x, floor - 190, 3);
     c.shake(0.4, e.x);
+  }
+
+  /**
+   * Sursaut d'une base : une onde de carton à ses couleurs part de la porte et emporte les assaillants. Ni étoile ni feu, et
+   * tout vient du bâtiment, qui crie : on ne la prend pas pour un pouvoir ennemi.
+   */
+  rally(e: Ev<'rally'>): void {
+    const { c } = this;
+    const p = c.state.players[e.player];
+    if (!p || !c.seen(e.x, e.r)) return;
+    const dir = dirOf(p.team);
+    const floor = groundY(MID);
+    const tint = c.color(e.player);
+    ring(c, e.x, floor, 46, e.r, WAVE + 0.16, TINT.cream, { flat: true, alpha: 1 });
+    ring(c, e.x, floor, 34, e.r * 0.86, WAVE + 0.2, tint, { flat: true, alpha: 1, delay: 0.04 });
+    for (let i = 0; i < CRESTS; i++) {
+      const a = ((i / (CRESTS - 1)) * 2 - 1) * FAN;
+      const near = Math.sin(a);
+      const size = between(0.86, 1.2) * (1 + 0.22 * near);
+      const jig = between(0.03, 0.07);
+      // Les troupes sont prises entre les dents du fond et celles du premier plan.
+      for (const [cell, color] of [[c.sheets.piece.crestEdge, 0xffffff], [c.sheets.piece.crest, tint]] as const) {
+        const b = c.bits.add(near > 0.12 ? 'air' : 'behind', cell, e.x, floor, WAVE + 0.24);
+        b.tint = color;
+        b.dir = Math.cos(a) * dir >= 0 ? 1 : -1;
+        b.gx = dir * Math.cos(a) * e.r;
+        b.gy = near * e.r * flatness(e.r);
+        b.glide = WAVE;
+        b.size = size;
+        b.rot = 0.16;
+        b.jig = jig;
+        b.pop = 0.07;
+        b.out = 0.24;
+      }
+    }
+    for (const [at, share] of [[0, 0.08], [0.07, 0.4], [0.16, 0.7]] as const) {
+      this.after(at, () => dust(c, 3 + c.few(6), e.x + dir * e.r * share, floor + wide(24), { spread: 460, up: 120, size: 0.95, dir }));
+    }
+    scraps(c, 8 + c.few(20), e.x + dir * 20, floor - 74, floor, { tints: [tint, tint, TINT.cream, TINT.kraft], dir, lift: 0.4, spread: 0.55, speed: 1250, size: 1.2, rest: 8 });
+    c.shake(0.62, e.x);
+    this.after(TOUCHDOWN, () => {
+      dust(c, 6 + c.few(8), e.x - dir * 60, floor - 30, { spread: 420, up: 90, size: 0.9 });
+      c.shake(0.3, e.x);
+    });
+    // Le bâtiment a la parole : les autres bruits se taisent autour de lui.
+    if (!c.settings.onomatopoeia) return;
+    c.words.gate.allow('boum', e.x, 4);
+    const shout = c.bits.add('talk', this.signs.get((p.base.rallies ?? 1) > 1 ? 'rallyAgain' : 'rally', 'noise'), e.x + dir * 40, floor - 390, 1.35);
+    shout.size = 1.7 * c.legible;
+    // Des chiffres traînent peut-être encore au-dessus de la porte : il jaillit plus haut qu'eux.
+    shout.y -= c.numbers.clearance(shout.x, shout.y, shout.cell.w * shout.size * 0.5, shout.cell.h * shout.size * 0.8);
+    shout.tint = tint;
+    shout.pop = 0.16;
+    shout.out = 0.16;
+    shout.exit = 'flip';
+    shout.rot = dir * -0.06;
+    shout.jig = 0.03;
+    shout.vy = -110;
+    shout.drag = 4;
+  }
+
+  /** Un assaillant emporté par l'onde : elle le cueille au passage. Ni étoile ni chiffre, ils sont dix à recevoir la même gifle. */
+  swept(e: Ev<'hit'>, wave: Ev<'rally'>): void {
+    const { c, at } = this;
+    if (!c.seen(e.x)) return;
+    this.after(waveAt(Math.abs(e.x - wave.x) / wave.r), () => {
+      if (!c.spot(e.dst, 0.12, at)) return;
+      const floor = groundY(e.y);
+      dust(c, 1 + c.few(1), at.x, floor, { spread: 150, up: 60, size: 0.5, dir: e.dir });
+      scraps(c, 1 + c.few(3), at.x, at.y - 30, floor, { tints: [TINT.kraft, TINT.cream, c.color(wave.player)], dir: e.dir, lift: 0.8, speed: 520, size: 0.7, rest: 4 });
+    });
   }
 
   /** La base s'effondre : une série d'explosions, le souffle, puis la grande. */

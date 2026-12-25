@@ -374,6 +374,15 @@ describe('mort subite', () => {
     expect((s.tick - s.suddenDeath) / 20).toBeLessThanOrEqual(CRUMBLE_TIME + 1);
   });
 
+  it('un mur s’effrite avec sa base, et sa chute est annoncée une seule fois', () => {
+    const s = late();
+    const p = s.players[0]!;
+    p.base.wall = { level: 1, hp: 300, maxHp: 1000 };
+    const falls = pick(until(s, () => s.winner !== null, 5 * 60 * 20), 'wallDown');
+    expect(falls).toMatchObject([{ player: 0, x: p.base.gate + WALL_OFFSET }]);
+    expect(p.base.wall).toEqual({ level: 0, hp: 0, maxHp: 0 });
+  });
+
   it('jamais d’égalité : la base la plus abîmée part la première, sinon celui qui a le moins frappé', () => {
     const hurt = late((s) => { s.players[0]!.base.hp *= 0.98; });
     until(hurt, () => hurt.winner !== null, 5 * 60 * 20);

@@ -143,9 +143,9 @@ describe('titres', () => {
     });
     const got = new Set([
       ...newTitles(rich, null),
-      ...newTitles(rich, feat({ won: false, gold: 5000 })),
+      ...newTitles(rich, feat({ won: false, gold: 12_000 })),
       ...newTitles(rich, feat({ brutes: 1, minutes: 5, base: 1, powers: 0, mutators: 5, humans: 2, parries: 50, best: { kills: 40, level: 5 } })),
-      ...newTitles(rich, feat({ base: 0.05, minutes: 40, powers: 30 })),
+      ...newTitles(rich, feat({ base: 0.05, minutes: 40, powers: 42 })),
     ]);
     expect(TITLES.filter((t) => !got.has(t.id)).map((t) => t.id)).toEqual([]);
   });

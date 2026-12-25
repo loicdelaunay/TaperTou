@@ -3,6 +3,7 @@ export * from './types';
 export * from './constants';
 export { computeStats, createMatch, refreshPlayer, spawnUnit } from './state';
 export { step } from './step';
+export { wearOf } from './fight';
 export { hashState } from './rng';
 export * from './queries';
 export { baseCenter, dirOf, gateOf, worldWidth } from './layout';

@@ -588,7 +588,7 @@ export interface RoleMods {
 export type TechFlag =
   // communs
   | 'startLevel2' // les unités sortent au niveau 2
-  | 'wallThorns' // le mur renvoie 25 % des dégâts de mêlée
+  | 'wallThorns' // le mur renvoie 40 % des dégâts de mêlée
   | 'baseShield' // bouclier de base de 12 % des PV max, se recharge au calme
   | 'goldInterest' // intérêts sur l'or stocké
   | 'extraUnit' // 12 % de chance de doubler une unité produite

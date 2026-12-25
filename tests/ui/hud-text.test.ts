@@ -123,7 +123,7 @@ describe('refus', () => {
       speak(lang);
       for (const cmd of orders) {
         for (const why of reasons) {
-          const text = whyNot(s.players[0]!, cmd, why);
+          const text = whyNot(s, s.players[0]!, cmd, why);
           expect(text.length, `${cmd.k} ${why}`).toBeGreaterThan(8);
           expect(text, `${cmd.k} ${why}`).not.toMatch(/hud\.|{|undefined|NaN/);
         }
@@ -137,9 +137,9 @@ describe('refus', () => {
     p.gold = unitCost(p, 'giant') - 30;
     const cmd: PlayerCommand = { k: 'train', role: 'giant' };
     expect(check(s, p, cmd)).toBe('gold');
-    expect(whyNot(p, cmd, 'gold')).toMatch(/^Il manque 30\sor, soit \d\ss d’attente$/);
+    expect(whyNot(s, p, cmd, 'gold')).toMatch(/^Il manque 30\sor, soit \d\ss d’attente$/);
     p.champion = { ...p.champion, status: 'dead', t: 23 * 20 };
-    expect(whyNot(p, { k: 'train', role: 'champion' }, 'cooldown')).toBe('Le champion revient dans 23\u00a0s');
+    expect(whyNot(s, p, { k: 'train', role: 'champion' }, 'cooldown')).toBe('Le champion revient dans 23\u00a0s');
   });
 
   it('dit qu\'une pièce est fermée même quand une autre recherche tourne', () => {
@@ -151,7 +151,7 @@ describe('refus', () => {
       const cmd: PlayerCommand = { k: 'research', tech: t!.id };
       const no = check(s, p, cmd);
       expect(no).toBe('busy');
-      return whyNot(p, cmd, no!);
+      return whyNot(s, p, cmd, no!);
     };
     expect(why(other)).toBe('Une recherche est déjà en cours');
     expect(why(later)).toBe('Apprends d’abord la pièce précédente');

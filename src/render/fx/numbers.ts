@@ -20,6 +20,8 @@ const KERN = 8.5;
 const GAP = 13;
 /** Étiquettes qu'on arrive à lire d'un coup d'œil, au calme puis au plus fort de la mêlée. La qualité d'image n'y change rien. */
 const READABLE = [28, 12] as const;
+/** Étiquettes nées au même instant, au plus : une bombe qui tombe sur vingt troupes n'empile pas vingt fois son chiffre. */
+const VOLLEY = 5;
 
 class Label {
   readonly root = new Container({ label: 'chiffre' });
@@ -197,14 +199,16 @@ export class Numbers {
 
   /** Plein : l'étiquette la moins importante cède sa place, si le nouveau coup compte plus qu'elle. Une étiquette déjà lue compte de moins en moins. */
   private take(big: number): Label | undefined {
-    if (this.live.length < Math.min(this.max, lerp(READABLE[0], READABLE[1], this.busy))) {
+    const volley = this.live.filter((o) => o.born === 0);
+    if (volley.length < VOLLEY && this.live.length < Math.min(this.max, lerp(READABLE[0], READABLE[1], this.busy))) {
       const l = this.free.pop() ?? new Label();
       this.live.push(l);
       return l;
     }
     const worth = (o: Label): number => o.big * (1 - o.age / (HOLD + OUT));
-    let least = this.live[0]!;
-    for (const o of this.live) if (worth(o) < worth(least)) least = o;
+    const rivals = volley.length < VOLLEY ? this.live : volley;
+    let least = rivals[0]!;
+    for (const o of rivals) if (worth(o) < worth(least)) least = o;
     return big > worth(least) ? least : undefined;
   }
 

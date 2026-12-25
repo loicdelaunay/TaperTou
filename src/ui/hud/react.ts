@@ -1,4 +1,4 @@
-import { TECH_BY_ID, check, currentWave, getUnit, missionObjectives, type AgeId, type SimEvent, type SimState } from '../../sim/index';
+import { TECH_BY_ID, TICK_RATE, check, currentWave, getUnit, missionObjectives, type AgeId, type PlayerState, type SimEvent, type SimState } from '../../sim/index';
 import { nameOf } from './foes';
 import { int, name, say } from './format';
 import type { HudModel } from './model';
@@ -6,8 +6,12 @@ import { warm } from './pictures';
 
 /** Traduit les événements de la partie en annonces, avis et secousses. Renvoie true s'il faut relire l'état tout de suite. */
 
-/** Temps minimal entre deux alertes « ta base est attaquée », en ms. */
+/** Alerte « ta base est attaquée » : temps minimal entre deux, en ms ; calme après lequel une attaque est nouvelle ; part de PV qui relance l'alerte. */
 const ALERT_EVERY = 15_000;
+const QUIET_MS = 20_000;
+const WORSE = 0.12;
+/** Lever du rideau, en ticks : les garnisons déjà en place prennent leur avant-poste. La carte le montre, inutile de le crier trois fois. */
+const OPENING = 12 * TICK_RATE;
 
 export function react(hud: HudModel, s: SimState, events: readonly SimEvent[]): boolean {
   const { me } = hud;
@@ -19,7 +23,8 @@ export function react(hud: HudModel, s: SimState, events: readonly SimEvent[]): 
   for (const e of events) {
     switch (e.k) {
       case 'hit':
-        if (e.dstKind >= 2 && e.dst === me && mine) hurt += (e.dmg / mine.base.maxHp) * (e.dstKind === 3 ? 1 : 0.4);
+        // Une base qui s'effrite toute seule n'est pas attaquée : ni alerte, ni secousse à chaque seconde.
+        if (e.dstKind >= 2 && e.dst === me && mine && e.by !== 'crumble') hurt += (e.dmg / mine.base.maxHp) * (e.dstKind === 3 ? 1 : 0.4);
         continue;
       case 'death': {
         const { role } = getUnit(e.def);
@@ -49,17 +54,27 @@ export function react(hud: HudModel, s: SimState, events: readonly SimEvent[]): 
         break;
       case 'outpost':
         wake = true;
-        if (e.team === -1) break;
+        if (e.team === -1 || (e.team !== hud.side && s.tick < OPENING)) break;
         hud.note({
           key: `outpost${e.index}`, tone: e.team === hud.side ? 'good' : 'bad', icon: 'flag', go: e.x,
           text: say(e.team === hud.side ? 'hud.note.outpostWon' : 'hud.note.outpostLost'),
-          ...(e.team === hud.side ? { sub: say('hud.note.outpostWonSub') } : {}),
+          ...(e.team === hud.side ? { sub: say(hud.player.mods.goldPassive > 0 ? 'hud.note.outpostWonSub' : 'hud.note.outpostGuardSub') } : {}),
         });
         break;
       case 'wallDown':
         wake = true;
         if (e.player === me) hud.note({ key: 'wall', tone: 'bad', icon: 'wall', text: say('hud.note.wallDown'), go: e.x });
         break;
+      case 'rally': {
+        wake = true;
+        const own = e.player === me;
+        const sub = own ? 'hud.note.rallyMineSub' : me >= 0 && !friend(e.player) ? 'hud.note.rallyFoeSub' : 'hud.note.rallySub';
+        hud.note({
+          key: `rally${e.player}`, tone: friend(e.player) ? 'good' : 'bad', player: e.player, icon: 'fist', go: hud.homeX(e.player), ttl: 7000,
+          text: own ? say('hud.note.rallyMine') : say('hud.note.rally', { name: who(e.player) }), sub: say(sub),
+        });
+        break;
+      }
       case 'baseDown':
         wake = true;
         hud.announce({ k: 'fallen', player: e.player }, 95, `fallen${e.player}`);
@@ -140,7 +155,7 @@ export function react(hud: HudModel, s: SimState, events: readonly SimEvent[]): 
         continue;
     }
   }
-  if (hurt > 0 && mine) underAttack(hud, mine.base.gate, hurt);
+  if (hurt > 0 && mine) underAttack(hud, mine, hurt);
   if (mine?.alive) wake = readyToEvolve(hud, s) || wake;
   return wake;
 }
@@ -167,10 +182,23 @@ function entrance(hud: HudModel, s: SimState, id: number, owner: number, x: numb
   }
 }
 
-function underAttack(hud: HudModel, gate: number, share: number): void {
+/** Un siège dure : on prévient quand il commence, puis seulement s'il tourne mal. */
+function underAttack(hud: HudModel, { base }: PlayerState, share: number): void {
+  const { memo } = hud;
+  const { gate } = base;
   hud.jolt(share);
-  if (hud.sees(gate) || hud.now - hud.memo.alertAt < ALERT_EVERY) return;
-  hud.memo.alertAt = hud.now;
+  const health = base.hp / base.maxHp;
+  if (hud.sees(gate)) {
+    memo.alertHp = health;
+    return;
+  }
+  const news = hud.now - memo.hitAt > QUIET_MS || health < memo.alertHp - WORSE;
+  // Une base réparée par un changement d'âge repart de plus haut.
+  memo.alertHp = Math.max(memo.alertHp, health);
+  memo.hitAt = hud.now;
+  if (!news || hud.now - memo.alertAt < ALERT_EVERY) return;
+  memo.alertAt = hud.now;
+  memo.alertHp = health;
   hud.note({ key: 'attack', tone: 'bad', icon: 'crit', text: say('hud.note.attacked'), sub: say('hud.note.attackedSub'), go: gate, ttl: 7000 });
   hud.audio.ui('ping');
 }

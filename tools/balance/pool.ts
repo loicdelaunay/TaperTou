@@ -1,4 +1,13 @@
 import { isMainThread, parentPort, Worker } from 'node:worker_threads';
+import { PERSONALITIES, RACE_IDS, type Personality, type RaceId } from '../../src/sim/index';
+
+const MOODS = Object.keys(PERSONALITIES) as Personality[];
+/** Qui affronte qui : sur 16 graines de suite, chaque race croise une fois chaque race d'en face et chaque caractère. */
+export function cross(seed: number): { me: RaceId; foe: RaceId; mood: Personality } {
+  const a = seed % 4;
+  const b = (seed >> 2) % 4;
+  return { me: RACE_IDS[a]!, foe: RACE_IDS[a ^ b]!, mood: MOODS[a ^ [0, 2, 3, 1][b]!]! };
+}
 
 /** Répartit des tâches entre plusieurs fils : chacun en redemande une dès qu'il a fini. Les résultats gardent l'ordre des tâches. */
 export function spread<J, R>(file: string, jobs: readonly J[], workers: number, tick?: (done: number) => void): Promise<R[]> {

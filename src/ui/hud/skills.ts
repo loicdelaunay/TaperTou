@@ -33,6 +33,9 @@ function curse(l: Lang, k: EffectKind, p: number): string {
   }
 }
 
+/** Le poison ne blesse pas une machine : il ronge son blindage. */
+const RUST = L('Les machines, elles, rouillent et perdent du blindage.', 'Machines rust instead and lose armor.');
+
 const summoned = (id: string, l: Lang): string => {
   const def = UNITS[id];
   return def ? (l === 'fr' ? `« ${def.name.fr} »` : `"${def.name.en}"`) : id;
@@ -152,8 +155,8 @@ export const SKILL_TEXT: { [K in SkillId]: Entry<K> } = {
   },
   cloud: {
     title: L('Zone', 'Cloud'),
-    fr: (k) => `Couvre un groupe ${k.effect === 'burn' ? 'de flammes' : 'd\'un nuage toxique'} pendant ${secs(k.dur, F)} : dégâts ${times(k.dps, F)} par seconde.`,
-    en: (k) => `Covers a group in ${k.effect === 'burn' ? 'flames' : 'a toxic cloud'} for ${secs(k.dur, E)}: ${times(k.dps, E)} damage per second.`,
+    fr: (k) => `Couvre un groupe ${k.effect === 'burn' ? 'de flammes' : 'd\'un nuage toxique'} pendant ${secs(k.dur, F)} : dégâts ${times(k.dps, F)} par seconde.${k.effect === 'poison' ? ` ${RUST.fr}` : ''}`,
+    en: (k) => `Covers a group in ${k.effect === 'burn' ? 'flames' : 'a toxic cloud'} for ${secs(k.dur, E)}: ${times(k.dps, E)} damage per second.${k.effect === 'poison' ? ` ${RUST.en}` : ''}`,
   },
   barrage: {
     title: L('Pilonnage', 'Barrage'),
@@ -204,8 +207,8 @@ export const SKILL_TEXT: { [K in SkillId]: Entry<K> } = {
   },
   venom: {
     title: L('Venin', 'Venom'),
-    fr: (k) => `Chaque coup empoisonne : ${pct(k.dps, F)} des dégâts en plus par seconde, pendant ${secs(k.dur, F)}.`,
-    en: (k) => `Every hit poisons: ${pct(k.dps, E)} extra damage per second for ${secs(k.dur, E)}.`,
+    fr: (k) => `Chaque coup empoisonne : ${pct(k.dps, F)} des dégâts en plus par seconde, pendant ${secs(k.dur, F)}. ${RUST.fr}`,
+    en: (k) => `Every hit poisons: ${pct(k.dps, E)} extra damage per second for ${secs(k.dur, E)}. ${RUST.en}`,
   },
   ignite: {
     title: L('Coups brûlants', 'Ignite'),

@@ -40,6 +40,41 @@ const act = (u: Unit, a: Unit['act'], dur = 0): void => {
   u.actDur = dur;
 };
 
+describe('rassemblement et rouille', () => {
+  const highest = (over: Partial<Unit>, muster: (tick: number) => boolean): number => {
+    const p = new Puppeteer(getUnit('humans_1_melee'), 4);
+    const u = puppet('humans_1_melee', { tk: 0, tid: -1, calm: 999, muster: true, ...over });
+    let top = 0;
+    let arms = 0;
+    play(p, u, 1.6, (t) => {
+      if (muster(t)) return;
+      delete u.muster;
+      if (u.act !== 'walk') act(u, 'walk');
+    }, () => {
+      top = Math.max(top, p.out.y);
+      if (p.out.frame === POSE.cast) arms++;
+    });
+    expect(arms > 5).toBe(top > 12);
+    return top;
+  };
+
+  it('la bande saute en l’air, les bras levés, quand elle part ; pas si l’ennemi est déjà là', () => {
+    expect(highest({}, (t) => t < 12)).toBeGreaterThan(12);
+    expect(highest({}, () => true)).toBeLessThan(12);
+    expect(highest({ calm: 0 }, (t) => t < 12)).toBeLessThan(12);
+  });
+
+  it('seules les machines rouillent quand leur blindage est rongé', () => {
+    for (const [id, rusts] of [['machines_1_melee', true], ['humans_1_melee', false]] as const) {
+      const p = new Puppeteer(getUnit(id), 1);
+      p.sync(puppet(id, { fx: [{ k: 'sunder', t: 40, p: 5, src: 1, sid: -1 }] }));
+      expect(p.mood.rust, id).toBe(rusts);
+      p.sync(puppet(id));
+      expect(p.mood.rust, id).toBe(false);
+    }
+  });
+});
+
 describe('marche', () => {
   it.each(['humans_0_melee', 'reptiles_1_heavy', 'undead_2_melee'])('%s garde le pied planté pendant l’appui', (id) => {
     const def = getUnit(id);

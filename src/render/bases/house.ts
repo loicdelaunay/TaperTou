@@ -56,6 +56,9 @@ export class House {
   /** Tremblement, en px-monde. */
   shakeX = 0;
   shakeZ = 0;
+  /** Sursaut : torse bombé (0..1, un peu plus au passage) et hauteur du bond, en px-monde. */
+  puff = 0;
+  hop = 0;
   /** Penché par les dégâts, en radians. */
   tilt = 0;
   /** Affaissement du carton, 0..1. */
@@ -350,11 +353,17 @@ export class House {
     const swell = this.squash.x + this.breath;
     px = -30 + (px + 30) * (1 + swell * 0.55 * (1 - up * 0.5));
     py *= 1 - swell;
+    if (this.puff !== 0) {
+      const belly = Math.sin(Math.PI * clamp01(0.14 + (0.8 * z) / plate.top));
+      px = -30 + (px + 30) * (1 + this.puff * (0.05 + 0.13 * belly));
+      py *= 1 + 0.07 * this.puff;
+      light += 0.14 * this.puff * belly;
+    }
     // Le bâtiment pivote sur son pied arrière et se couche un peu : le haut du carton recule plus que le bas.
     px += this.lean.x * up ** 1.35 + this.tilt * py;
     py -= Math.abs(this.lean.x) * up * 0.12 + this.tilt * (px - plate.left) * 0.6;
     this.wx = px + this.shakeX * (0.3 + up);
-    this.wy = -(py + this.shakeZ * up);
+    this.wy = -(py + this.hop + this.shakeZ * up);
     this.wl = light;
   }
 
@@ -399,7 +408,8 @@ export class House {
       a.update(this.band);
       folded ||= a.flat;
     }
-    const moving = folded || !this.lean.still || !this.squash.still || !this.kick.still || !this.dent.still || this.breath !== 0 || this.shakeX !== 0 || this.shakeZ !== 0;
+    const moving = folded || !this.lean.still || !this.squash.still || !this.kick.still || !this.dent.still || this.breath !== 0 || this.shakeX !== 0 || this.shakeZ !== 0
+      || this.puff !== 0 || this.hop !== 0;
     // Au repos, seuls les drapeaux et les roues bougent : le corps n'est pas recalculé.
     const all = moving || this.wasMoving || this.dirty;
     this.wasMoving = moving;

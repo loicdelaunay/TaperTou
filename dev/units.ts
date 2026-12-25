@@ -233,7 +233,7 @@ const ACTS: Record<string, Script> = {
   'coup dans le dos': (d, t) => { d.unit.actT++; d.unit.tk = 1; if (t % 30 === 4) { d.view.flinch(d.face, 0.95, 'slash'); d.view.hitstop(110); } },
   projetée: (d, t) => { const { unit: u } = d; u.actT++; u.tk = 1; if (t % 40 === 4) { u.vz = 6; d.view.flinch(-d.face as 1 | -1, 1, 'explosive'); } if (u.vz !== 0 || u.z > 0) { u.z += u.vz; u.vz -= 0.9; if (u.z <= 0) u.z = u.vz = 0; } },
   peur: (d) => { walk(0.9, 'fear')(d, 0); d.unit.face = -d.face as 1 | -1; },
-  ralentie: walk(0.5, 'slow'), empoisonnée: mood('poison'), 'en feu': mood('burn'), fumigène: mood('evade'),
+  ralentie: walk(0.5, 'slow'), empoisonnée: mood('poison'), rouillée: mood('sunder'), 'en feu': mood('burn'), fumigène: mood('evade'),
   invulnérable: mood('invuln'),
   bouclier: (d, t) => { d.unit.actT++; const k = t % 60; d.unit.shield = k < 8 ? 0 : k < 40 ? 50 - (k > 20 ? 12 : 0) : 0; if (k === 21) d.view.flinch(-d.face as 1 | -1, 0.3, 'pierce'); },
   grades: (d, t) => { d.unit.actT++; d.unit.level = 1 + (Math.floor(t / 14) % 5); },

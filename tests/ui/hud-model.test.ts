@@ -48,6 +48,26 @@ describe('annonces', () => {
     expect(hud.notes.value).toHaveLength(1);
   });
 
+  it('ne rabâche pas pendant un long siège, sauf s\'il tourne mal', () => {
+    const { hud, state, camera, emit, sounds } = headless();
+    camera.x += 4000;
+    const { base } = state.players[0]!;
+    const siege = (seconds: number): number => {
+      const before = sounds.length;
+      for (let i = 0; i < seconds; i++) {
+        hud.now += 1000;
+        emit(hitOnBase(0, 50));
+      }
+      return sounds.length - before;
+    };
+    expect(siege(60)).toBe(1);
+    base.hp = base.maxHp * 0.8;
+    expect(siege(60)).toBe(1);
+    // Après un vrai répit, c'est une nouvelle attaque.
+    hud.now += 30_000;
+    expect(siege(10)).toBe(1);
+  });
+
   it('dit les répliques une par une, et passe à la suivante d\'un clic', () => {
     const { hud, emit } = headless();
     const line = (fr: string): SimEvent => ({ k: 'dialog', portrait: 'humans_champion', name: { fr: 'Jeanne', en: 'Joan' }, text: { fr, en: fr } });
@@ -76,6 +96,20 @@ describe('annonces', () => {
     camera.x = 0;
     hud.watch(1);
     expect(camera.x).toBe(0);
+  });
+
+  it('ne répète pas sans arrêt qu\'une armée est au complet', () => {
+    const { hud } = headless();
+    const told = (): number => hud.notes.value.length;
+    hud.crowded();
+    expect(told()).toBe(1);
+    hud.dismiss(hud.notes.value[0]!.id);
+    hud.now = 20_000;
+    hud.crowded();
+    expect(told()).toBe(0);
+    hud.now = 200_000;
+    hud.crowded();
+    expect(told()).toBe(1);
   });
 
   it('ne garde jamais plus de quatre avis', () => {

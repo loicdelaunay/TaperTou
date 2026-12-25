@@ -1,13 +1,14 @@
 import { Container, ImageSource, Rectangle, Sprite, Texture } from 'pixi.js';
-import { AGES, dirOf, GATE_OFFSET, WALL_OFFSET, type AgeId, type PlayerState, type SimState, type Team } from '../../sim/index';
+import { AGES, dirOf, GATE_OFFSET, sec, WALL_OFFSET, WALL_TIME, type AgeId, type PlayerState, type SimState, type Team } from '../../sim/index';
 import { groundY } from '../contracts';
 import { oneOf, rand, type Bits } from './bits';
 import { clamp01, easeIn, phase, pop, Spring, toward } from './motion';
-import { canvas, chance, dice, snip, type Pen, type Pt } from './paper';
+import { canvas, chance, dice, flutes, snip, type Pen, type Pt } from './paper';
 import type { Rgb } from './plate';
 import { acquireWall, releasePrints, wallName, type Print } from './prints';
 import type { Stock } from './stock';
 import { imageSource } from '../source';
+import { COURSES, piecesLaid, Works } from './works';
 
 /** Rangs de profondeur : le mur traverse tout le couloir. */
 const RANKS = [8, 46, 84, 122] as const;
@@ -20,13 +21,17 @@ const SETBACK = 20;
 const SLANT = 13;
 /** Abscisse du mur dans le repère de la base. */
 const AT = GATE_OFFSET + WALL_OFFSET - SETBACK;
-/** Trois états d'usure, deux dessins chacun. */
+/** Intact, abîmé ou à bout ; deux dessins pour les deux derniers. */
 const STATES = 3;
 const VARIANTS = 2;
 const PAD = 8;
+/** Ticks entre deux coups de maillet : à la fin des travaux, toutes les pièces sont posées. Le bruitage suit (HAMMER_BEAT, dans audio/director.ts). */
+export const BEAT = sec(WALL_TIME) / (RANKS.length * (COURSES - 1));
 
 interface Panel {
   readonly node: Container;
+  /** Ce qui bouge d'un bloc : le pan entier, ou ses pièces pendant les travaux. */
+  readonly leaf: Container;
   readonly body: Sprite;
   /** Ombre au sol, et ombre du pan sur celui de derrière. */
   readonly shadow: Sprite;
@@ -76,7 +81,12 @@ export function crossings(s: Pick<SimState, 'units'>, team: number, x: number): 
 export class Wall {
   readonly pieces: readonly { readonly node: Container; readonly y: number }[];
   private readonly panels: Panel[];
-  private set: { textures: Texture[]; source: ImageSource; w: number; h: number } | null = null;
+  private set: Paint | null = null;
+  private works: Works | null = null;
+  /** Ticks de travaux restants, au tick précédent ; 0 : aucun chantier. */
+  private work = 0;
+  /** Secondes depuis la fin des travaux. */
+  private done = 9;
   private key = '';
   private mode: 'none' | 'stand' | 'fall' = 'none';
   private readonly x: number;
@@ -102,9 +112,11 @@ export class Wall {
       const cast = new Sprite();
       cast.tint = 0x1a1126;
       const body = new Sprite();
-      inner.addChild(shadow, cast, body);
+      const leaf = new Container();
+      leaf.addChild(body);
+      inner.addChild(shadow, cast, leaf);
       node.addChild(inner);
-      return { node, body, shadow, cast, light: 0.72 + 0.28 * near, size: SIZE * (0.94 + 0.1 * near), sway: new Spring(300, 9, 0.24), bias: (chance(seed + 7, i) - 0.5) * 0.24, variant: i % VARIANTS, open: 0, opening: 0, clock: 0 };
+      return { node, leaf, body, shadow, cast, light: 0.72 + 0.28 * near, size: SIZE * (0.94 + 0.1 * near), sway: new Spring(300, 9, 0.24), bias: (chance(seed + 7, i) - 0.5) * 0.24, variant: i % VARIANTS, open: 0, opening: 0, clock: 0 };
     });
     this.pieces = this.panels.map((q, i) => ({ node: q.node, y: RANKS[i]! }));
   }
@@ -120,14 +132,20 @@ export class Wall {
 
   sync(s: SimState, p: PlayerState, built: boolean, fell: boolean, first: boolean): void {
     const { wall } = p.base;
-    if (fell || (this.mode === 'stand' && wall.level === 0)) {
-      if (this.mode === 'stand') this.collapse(fell);
-    }
+    if (this.mode === 'stand' && (fell || wall.level === 0)) this.collapse(fell);
     if (wall.level === 0) return;
     this.ratio = wall.maxHp > 0 ? wall.hp / wall.maxHp : 0;
+    const going = (wall.work ?? 0) !== this.work;
+    this.work = wall.work ?? 0;
     const key = `${wallAge(p)}:${wall.level}`;
     if (key !== this.key || (built && this.mode !== 'stand')) this.raise(wallAge(p), wall.level, key, first);
-    else if (built) this.panels.forEach((q) => q.sway.kick(1.4));
+    else if (built) this.stand(first); // remis à neuf au même niveau
+    if (this.work) this.works?.sync(piecesLaid(this.ratio, RANKS.length), going && this.work % BEAT === 0, going);
+    else if (this.works) {
+      this.works.finish(this.color.reduce((n, v) => n * 256 + Math.round(v * 255), 0));
+      this.closeWorks();
+      this.done = 0;
+    }
     const open = crossings(s, p.team, this.x);
     this.panels.forEach((q, i) => (q.opening = open[i] ? 1 : 0));
   }
@@ -138,18 +156,39 @@ export class Wall {
       if (!this.dead && this.key === key) {
         this.free();
         this.set = paintSet(prints[Math.min(prints.length, level) - 1]!, this.color);
-        this.mode = 'stand';
-        this.panels.forEach((q, i) => {
-          q.clock = instant ? 9 : -i * 0.07;
-          q.open = q.opening = 0;
-          q.sway.rest();
-          q.node.visible = true;
-          q.node.alpha = 1;
-        });
-        this.dress();
+        this.stand(instant);
       }
       releasePrints(wallName(age));
     });
+  }
+
+  /** Dresse les pans : pièce par pièce si les maçons sont à l'ouvrage, d'un coup sinon. */
+  private stand(instant: boolean): void {
+    this.mode = 'stand';
+    this.panels.forEach((q, i) => {
+      q.clock = instant || this.work ? 9 : -i * 0.07;
+      q.open = q.opening = 0;
+      q.sway.rest();
+      q.node.visible = true;
+      q.node.alpha = 1;
+    });
+    this.closeWorks();
+    if (this.work && this.set) this.openWorks(this.set, instant);
+    this.dress();
+  }
+
+  private openWorks(set: Paint, instant: boolean): void {
+    const plots = this.panels.map((q, i) => {
+      q.body.visible = false;
+      return { leaf: q.leaf, x: (q.node.x - this.x) * this.dir + GATE_OFFSET + WALL_OFFSET, y: RANKS[i]!, tint: Math.round(255 * q.light) * 0x010101 };
+    });
+    this.works = new Works(this.stock, this.bits, set.slabs, { w: set.w, h: set.h, pad: PAD }, plots, piecesLaid(this.ratio, RANKS.length), instant);
+  }
+
+  private closeWorks(): void {
+    this.works?.destroy();
+    this.works = null;
+    for (const q of this.panels) q.body.visible = true;
   }
 
   /** Choisit l'image de chaque pan selon son usure. */
@@ -159,7 +198,7 @@ export class Wall {
     for (const q of this.panels) {
       const r = this.ratio + q.bias;
       const state = r > 0.68 ? 0 : r > 0.34 ? 1 : 2;
-      q.body.texture = q.cast.texture = set.textures[state * VARIANTS + q.variant]!;
+      q.body.texture = q.cast.texture = set.textures[state && 1 + (state - 1) * VARIANTS + q.variant]!;
       q.body.anchor.set(0.5, 1 - PAD / (set.h + PAD * 2));
       q.cast.anchor.copyFrom(q.body.anchor);
     }
@@ -174,6 +213,11 @@ export class Wall {
     if (force > 0.25) this.scraps(Math.round(1 + force * 4), y, 60);
   }
 
+  /** Sursaut de la base : l'onde passe au travers et couche les pans vers l'ennemi. */
+  brace(): void {
+    for (const q of this.panels) q.sway.kick(4.2);
+  }
+
   private scraps(n: number, y: number, high: number): void {
     for (let i = 0; i < n; i++) {
       this.bits.add(oneOf(this.stock.scraps), {
@@ -186,6 +230,7 @@ export class Wall {
   private collapse(loud: boolean): void {
     this.mode = 'fall';
     this.key = '';
+    this.work = 0;
     this.panels.forEach((q, i) => {
       q.clock = -Math.abs(i - 2) * 0.09;
       if (!loud) q.clock = 9;
@@ -202,17 +247,21 @@ export class Wall {
 
   animate(dt: number): void {
     if (this.mode === 'none') return;
-    if (this.mode === 'stand') this.dress();
+    if (this.mode === 'stand') {
+      this.dress();
+      this.works?.animate(dt);
+    }
+    this.done += dt;
     let busy = false;
-    for (const q of this.panels) {
+    for (const [i, q] of this.panels.entries()) {
       q.clock += dt;
       q.sway.step(dt);
       if (this.mode === 'fall') {
         // Le carton bascule vers la base, claque au sol, puis s'efface.
         const a = easeIn(phase(q.clock, 0, 0.3));
         const slap = q.clock > 0.3 ? Math.sin((q.clock - 0.3) * 26) * Math.exp(-(q.clock - 0.3) * 9) * 0.09 : 0;
-        q.body.rotation = -a * 1.45 + slap;
-        q.body.scale.set(q.size, q.size * (1 - 0.12 * a));
+        q.leaf.rotation = -a * 1.45 + slap;
+        q.leaf.scale.set(q.size, q.size * (1 - 0.12 * a));
         q.shadow.alpha = 0.3 * (1 - a);
         q.cast.visible = false;
         q.node.alpha = 1 - phase(q.clock, 1.1, 0.5);
@@ -226,17 +275,19 @@ export class Wall {
       const up = pop(phase(q.clock, 0, 0.42), 2);
       const worn = 1 - clamp01(this.ratio + q.bias);
       // Un pan est une porte : il pivote sur son bord côté base quand un ami arrive.
-      q.body.scale.set(q.size * (1 - 0.84 * o) * (0.7 + 0.3 * up), q.size * up);
-      q.body.x = -34 * o;
-      q.body.skew.y = -0.1 * o;
-      q.body.rotation = q.sway.x - worn * worn * 0.07 * (q.variant ? 1 : -0.6);
+      // Fini : les pans sautent de joie l'un après l'autre, en mesure avec les deux derniers coups de maillet.
+      const hop = phase(this.done, 0.26 + i * 0.05, 0.24);
+      q.leaf.scale.set(q.size * (1 - 0.84 * o) * (0.7 + 0.3 * up), q.size * up);
+      q.leaf.position.set(-34 * o, -72 * hop * (1 - hop));
+      q.leaf.skew.y = -0.1 * o;
+      q.leaf.rotation = q.sway.x - (this.works ? 0 : worn * worn * 0.07 * (q.variant ? 1 : -0.6));
       q.body.tint = Math.round(255 * q.light * (1 - 0.2 * o)) * 0x010101;
       q.shadow.alpha = 0.3 * clamp01(up) * (1 - 0.6 * o);
-      q.cast.visible = true;
+      q.cast.visible = !this.works;
       q.cast.alpha = 0.34 * (1 - o);
-      q.cast.position.set(q.body.x + 8, 3);
-      q.cast.scale.copyFrom(q.body.scale);
-      q.cast.rotation = q.body.rotation;
+      q.cast.position.set(q.leaf.x + 8, q.leaf.y + 3);
+      q.cast.scale.copyFrom(q.leaf.scale);
+      q.cast.rotation = q.leaf.rotation;
     }
     if (!busy) {
       this.mode = 'none';
@@ -245,9 +296,10 @@ export class Wall {
   }
 
   private free(): void {
+    this.closeWorks();
     if (!this.set) return;
     for (const q of this.panels) q.body.texture = q.cast.texture = Texture.EMPTY;
-    for (const t of this.set.textures) t.destroy();
+    for (const t of [...this.set.textures, ...this.set.slabs]) t.destroy();
     this.set.source.destroy();
     this.set = null;
   }
@@ -259,33 +311,80 @@ export class Wall {
   }
 }
 
-/* ───────── Usure ───────── */
+/* ───────── Peinture ───────── */
 
-/** Peint les états d'un pan : intact, abîmé, à bout. Le tissu est teinté une fois pour toutes. */
-function paintSet(print: Print, color: Rgb): { textures: Texture[]; source: ImageSource; w: number; h: number } {
+interface Paint {
+  /** Pan entier : intact, puis les deux dessins de chaque état d'usure. */
+  textures: Texture[];
+  /** Le même, coupé en assises, de bas en haut. */
+  slabs: Texture[];
+  source: ImageSource;
+  w: number;
+  h: number;
+}
+
+/** Peint les états d'un pan et ses pièces détachées. Le tissu est teinté une fois pour toutes. */
+function paintSet(print: Print, color: Rgb): Paint {
   const { sheet, w, h } = print;
   const k = Math.min(2, sheet.k);
+  const looks = 1 + (STATES - 1) * VARIANTS;
   const cw = Math.ceil((w + PAD * 2) * k);
-  const ch = Math.ceil((h + PAD * 2) * k);
-  const { canvas: c, g } = canvas(cw * STATES * VARIANTS, ch);
+  const tall = h / COURSES;
+  const { canvas: c, g } = canvas(cw * (looks + 1), Math.ceil((h + PAD * 2 * COURSES) * k));
   const dyed = sheet.cloth ? dye(sheet.image, sheet.cloth, color) : null;
-  for (let i = 0; i < STATES * VARIANTS; i++) {
-    const state = Math.floor(i / VARIANTS);
+  /** Dans la colonne `at`, peint la bande du pan comprise entre `top` et `top + high`, à `y` du haut. */
+  const paint = (at: number, y: number, top: number, high: number, finish: () => void): void => {
     g.save();
-    g.beginPath();
-    g.rect(i * cw, 0, cw, ch);
-    g.clip();
-    g.translate(i * cw, 0);
     g.scale(k, k);
-    g.translate(PAD, PAD);
+    g.translate((at * cw) / k + PAD, y + PAD);
+    g.beginPath();
+    g.rect(-PAD, top ? 0 : -PAD, w + PAD * 2, high + (top ? 0 : PAD) + (top + high < h - 1 ? 0 : PAD));
+    g.clip();
+    g.translate(0, -top);
     g.drawImage(sheet.image, sheet.body.x, sheet.body.y, sheet.body.w, sheet.body.h, 0, 0, w, h);
     if (dyed) g.drawImage(dyed, 0, 0, w, h);
-    if (state) wear(g, w, h, state, 11 + i * 5);
+    finish();
     g.restore();
+  };
+  for (let i = 0; i < looks; i++) {
+    const state = i && 1 + Math.floor((i - 1) / VARIANTS);
+    paint(i, 0, 0, h, () => state && wear(g, w, h, state, 16 + i * 5));
+  }
+  const at = (course: number): number => (COURSES - 1 - course) * (tall + PAD * 2);
+  for (let i = 0; i < COURSES; i++) {
+    const top = h - (i + 1) * tall;
+    // La coupe montre la tranche du carton ondulé, en haut et en bas de chaque pièce.
+    paint(looks, at(i), top, tall, () => {
+      g.globalCompositeOperation = 'source-atop';
+      if (i < COURSES - 1) flutes(g, ...solid(print, top + 3), 6.5);
+      if (i > 0) flutes(g, ...solid(print, top + tall - 2), 4);
+    });
   }
   const source = imageSource({ resource: c, alphaMode: 'premultiply-alpha-on-upload', autoGenerateMipmaps: true, scaleMode: 'linear', resolution: k });
-  const textures = Array.from({ length: STATES * VARIANTS }, (_, i) => new Texture({ source, frame: new Rectangle((i * cw) / k, 0, cw / k, ch / k) }));
-  return { textures, source, w, h };
+  const cell = (column: number, y: number, high: number): Texture => new Texture({ source, frame: new Rectangle((column * cw) / k, y, cw / k, high + PAD * 2) });
+  return {
+    textures: Array.from({ length: looks }, (_, i) => cell(i, 0, h)), slabs: Array.from({ length: COURSES }, (_, i) => cell(looks, at(i), tall)), source, w, h,
+  };
+}
+
+/** Tranche d'un pan coupé à cette distance de son sommet, [x, y, largeur] : son plus long morceau plein, sans le ruban qui flotte à côté. */
+function solid({ sheet, w, h }: Print, y: number): [number, number, number] {
+  const n = Math.ceil(w);
+  const { g } = canvas(n, 1, true);
+  g.drawImage(sheet.image, sheet.body.x, sheet.body.y + (y / h) * sheet.body.h, sheet.body.w, 1, 0, 0, n, 1);
+  const { data } = g.getImageData(0, 0, n, 1);
+  let from = 0;
+  let at = 0;
+  let long = 0;
+  for (let x = 0; x <= n; x++) {
+    if (x < n && data[x * 4 + 3]! > 128) continue;
+    if (x - from > long) {
+      at = from;
+      long = x - from;
+    }
+    from = x + 1;
+  }
+  return [at, y - 3, long];
 }
 
 /** Couche de tissu grise → couleur du joueur. */

@@ -6,8 +6,9 @@
  *   mode=skirmish|survival|campaign · mission=humans_1 · team=1..3 · me=-1 (spectateur) · race, foe (liste) · age · map
  *   skip=secondes simulées d'avance, tout le monde joué par l'ordinateur · base=20 (% de PV) · gold · xp=% · techs=n · queue=n
  *   crowd=160 (troupes posées au milieu) · power=secondes de recharge · champion=alive|dead · build=1 (défenses en place) · dead=1 · late=secondes avant la mort subite
+ *   work=secondes de travaux restantes sur le mur · siege=1 (ennemis devant la porte) · aid=18 (coup de pouce, en %) · rallies=1 (sursauts déjà faits) · band=2 (troupes qui se rassemblent)
  *   open=tech|menu|help|options|socket|built|chat|scores|wheel|aim|gift · tip=sélecteur CSS à survoler
- *   show=era|star|foe|boss|wave|fallen|down|sudden|versus|mission · notes=1 · talk=1 · hold=pause|own|hostLost|waiting
+ *   show=era|star|foe|boss|wave|fallen|down|sudden|rally|rallyfoe|versus|mission · notes=1 · talk=1 · hold=pause|own|hostLost|waiting
  *   lan=1 (se fait passer pour une partie en réseau) · speed=1 · freeze=1 (fige la partie après la mise en place)
  *   rendu=vrai (le vrai moteur de rendu, sinon une doublure dessinée ici) · rendu=vide (rien : pour mesurer le coût de l'interface seule)
  *   rendu=partie (le véritable écran de bataille : rideau, son, fin de partie)
@@ -22,7 +23,7 @@ import type { AudioEngine } from '../src/audio/contracts';
 import { groundY, type BattleRenderer, type Pick } from '../src/render/contracts';
 import { unitPortrait } from '../src/render/units/portrait';
 import {
-  LANE_DEPTH, PACE, PLAYER_COLORS, RACE_IDS, SHOP_ROLES, TECHS, TICK_RATE, TURRET_TYPES, evolveInfo, getUnit, refreshPlayer, socketPos, spawnUnit, step, techStatus, wallHpAt,
+  LANE_DEPTH, PACE, PLAYER_COLORS, RACE_IDS, RALLY_RADIUS, SHOP_ROLES, TECHS, TICK_RATE, TURRET_TYPES, WALL_TIME, evolveInfo, getUnit, refreshPlayer, socketPos, spawnUnit, step, techStatus, wallHpAt,
   type AgeId, type GameMode, type MapId, type MatchConfig, type PlayerSetup, type RaceId, type SimEvent, type SimState,
 } from '../src/sim/index';
 import { Hud } from '../src/ui/hud/index';
@@ -81,6 +82,18 @@ function prepare(session: LocalSession): void {
     me.base.trap.level = 1;
   }
   if (q.has('base')) me.base.hp = (me.base.maxHp * num('base', 100)) / 100;
+  if (q.has('aid')) me.aid = num('aid', 0) / 100;
+  if (q.has('rallies')) me.base.rallies = num('rallies', 0);
+  if (q.has('work')) {
+    const [maxHp, work] = [wallHpAt(me, 1), num('work', 4) * TICK_RATE];
+    me.base.wall = { level: 1, hp: maxHp * (1 - (0.9 * work) / (WALL_TIME * TICK_RATE)), maxHp, work };
+  }
+  const dir = me.team === 0 ? 1 : -1;
+  const foe = s.players.find((p) => p.team !== me.team);
+  if (q.has('siege') && foe) for (let i = 0; i < 4; i++) spawnUnit(s, foe, `${foe.race}_${foe.age}_melee`, { x: me.base.gate + dir * (110 + i * 24), act: 'walk' });
+  for (let i = 0; i < num('band', 0); i++) {
+    spawnUnit(s, me, `${me.race}_${me.age}_melee`, { x: me.base.gate + dir * (230 + i * 40), act: 'walk', muster: true }).act = 'idle';
+  }
   if (q.has('gold')) me.gold = num('gold', 0);
   if (q.has('xp')) me.xp = ((evolveInfo(me)?.xp ?? 0) * num('xp', 0)) / 100;
   if (q.has('queue')) {
@@ -374,6 +387,8 @@ async function stageScene(door: Backdoor): Promise<void> {
     case 'fallen': door.emit([{ k: 'baseDown', player: foe.id, x: 0, by: me.id }]); break;
     case 'down': door.emit([{ k: 'baseDown', player: me.id, x: 0, by: foe.id }]); break;
     case 'sudden': door.emit([{ k: 'suddenDeath' }]); break;
+    case 'rally': door.emit([{ k: 'rally', player: me.id, x: me.base.gate, r: RALLY_RADIUS }]); break;
+    case 'rallyfoe': door.emit([{ k: 'rally', player: foe.id, x: foe.base.gate, r: RALLY_RADIUS }]); break;
   }
   if (q.has('notes')) {
     door.emit([

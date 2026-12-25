@@ -35,7 +35,7 @@ const IDLE_MS = 250;
 
 /** Événements gardés pendant un rattrapage : ceux qui changent durablement la partie. Le reste n'est que bruit et fumée. */
 const LASTING: ReadonlySet<SimEvent['k']> = new Set<SimEvent['k']>([
-  'evolveStart', 'evolve', 'research', 'build', 'wallDown', 'baseDown', 'outpost', 'wave', 'waveClear', 'objective', 'dialog', 'controller',
+  'evolveStart', 'evolve', 'research', 'build', 'wallDown', 'rally', 'baseDown', 'outpost', 'wave', 'waveClear', 'objective', 'dialog', 'controller',
   'suddenDeath', 'end',
 ]);
 

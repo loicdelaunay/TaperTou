@@ -11,7 +11,7 @@ import { type Recipe, recipe } from './types';
 /* ───────────────────────── Explosions et chocs de zone ───────────────────────── */
 
 /** Choc au sol, sans poudre : géant qui tape du pied, rocher, bond. */
-function slam(r: Rng, size: number): Buf {
+export function slam(r: Rng, size: number): Buf {
   const d = 0.36 + 0.22 * size;
   const out = stack(d * 1.7,
     [thump(155 - 20 * size, 50 - 5 * size, d * 0.85, 1), 0, 0.6],

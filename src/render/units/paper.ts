@@ -25,6 +25,14 @@ export interface Shape {
   tri: Uint16Array;
 }
 
+/** Une feuille et sa maille légère, pour ce qui dépasse à peine derrière la figure : une partie de ses sommets, et leurs triangles. */
+export interface Backed extends Shape {
+  readonly rough: { readonly at: Uint16Array; readonly tri: Uint16Array };
+}
+
+/** À donner comme `cold` à Layer.shape : la brûlure devient de la rouille. Elle tache le dessin par plaques et ne troue rien. */
+export const RUST = 0.5;
+
 /** Teinte + opacité dans l'ordre attendu par la carte graphique. rgb = 0xRRGGBB. */
 export const ink = (rgb: number, alpha: number): number =>
   ((Math.max(0, Math.min(255, Math.round(alpha * 255))) << 24) | ((rgb & 0xff) << 16) | (rgb & 0xff00) | (rgb >> 16)) >>> 0;
@@ -87,7 +95,7 @@ export class Layer implements BatchableElement {
 
   /**
    * Pose un morceau. `solid` : 0 = dessin, 1 = silhouette pleine de la couleur `rgba` (ombre portée, éclat blanc, papier déchiré).
-   * `grain` décale le bruit de la brûlure pour que deux figures ne brûlent pas pareil ; `cold` : braise verte au lieu d'orange.
+   * `grain` décale le bruit de la brûlure pour que deux figures ne brûlent pas pareil ; `cold` = 1 : braise verte au lieu d'orange ; RUST : rouille.
    */
   shape(s: Shape, r: UvRect, rgba: number, solid = 0, dx = 0, dy = 0, grain = 0, cold = 0): void {
     const { n, xy, st, light, burn, tri } = s;
@@ -96,18 +104,43 @@ export class Layer implements BatchableElement {
     let o = this.verts * WORDS;
     const flat = byte(solid) | (byte(cold) << 24);
     for (let i = 0; i < n; i++, o += WORDS) {
-      const s0 = st[i * 2]!;
-      const t0 = st[i * 2 + 1]!;
       f32[o] = xy[i * 2]! + dx;
       f32[o + 1] = xy[i * 2 + 1]! + dy;
-      f32[o + 2] = r.u + s0 * r.du;
-      f32[o + 3] = r.v + t0 * r.dv;
+      f32[o + 2] = r.u + st[i * 2]! * r.du;
+      f32[o + 3] = r.v + st[i * 2 + 1]! * r.dv;
       u32[o + 4] = rgba;
-      u32[o + 5] = flat | (byte(light[i]! * 0.5) << 8) | (burn ? byte(burn[i]!) << 16 : 0);
-      u32[o + 6] = burn ? ((s0 * 9000 + grain) & 0xffff) | (((t0 * 9000 + grain) & 0xffff) << 16) : 0;
+      u32[o + 5] = flat | (byte(light[i]! * 0.5) << 8);
+      u32[o + 6] = 0;
+    }
+    if (burn) {
+      for (let i = 0, o = this.verts * WORDS; i < n; i++, o += WORDS) {
+        u32[o + 5] |= byte(burn[i]!) << 16;
+        u32[o + 6] = ((st[i * 2]! * 9000 + grain) & 0xffff) | (((st[i * 2 + 1]! * 9000 + grain) & 0xffff) << 16);
+      }
     }
     for (let i = 0; i < tri.length; i++) idx[this.count + i] = this.verts + tri[i]!;
     this.verts += n;
+    this.count += tri.length;
+  }
+
+  /** Pose une feuille pleine de la couleur `rgba` sous la figure. En maille légère : à 130 troupes, c'est ici que passe le plus de sommets. */
+  backing(s: Backed, r: UvRect, rgba: number, dx: number, dy: number): void {
+    const { xy, st, light } = s;
+    const { at, tri } = s.rough;
+    this.room(at.length, tri.length);
+    const { f32, u32, idx, verts, count } = this;
+    for (let j = 0, o = verts * WORDS; j < at.length; j++, o += WORDS) {
+      const i = at[j]!;
+      f32[o] = xy[i * 2]! + dx;
+      f32[o + 1] = xy[i * 2 + 1]! + dy;
+      f32[o + 2] = r.u + st[i * 2]! * r.du;
+      f32[o + 3] = r.v + st[i * 2 + 1]! * r.dv;
+      u32[o + 4] = rgba;
+      u32[o + 5] = 255 | (byte(light[i]! * 0.5) << 8);
+      u32[o + 6] = 0;
+    }
+    for (let i = 0; i < tri.length; i++) idx[count + i] = verts + tri[i]!;
+    this.verts += at.length;
     this.count += tri.length;
   }
 
@@ -253,7 +286,13 @@ void main(void) {
   float l = vPaper.y * 2.0;
   c.rgb = l < 1.0 ? c.rgb * l : mix(c.rgb, vec3(c.a), (l - 1.0) * 0.8);
   vec4 tint = vColor;
-  if (vPaper.z > 0.004) {
+  if (vPaper.z > 0.004 && abs(vPaper.w - 0.5) < 0.2) {
+    // Rouille : des plaques aux bords francs, comme un papier orange collé par-dessus, plus sombres au milieu. Le dessin se devine.
+    float r = vPaper.z + (noise(vGrain * 0.9) * 0.6 + noise(vGrain * 2.7) * 0.28 + noise(vGrain * 8.0) * 0.12 - 0.5) * 0.9;
+    float ink = dot(c.rgb, vec3(0.3, 0.5, 0.2));
+    vec3 rust = mix(vec3(0.86, 0.43, 0.15), vec3(0.55, 0.24, 0.10), smoothstep(0.60, 0.68, r));
+    c.rgb = mix(c.rgb, rust * (0.3 * c.a + 0.85 * ink), smoothstep(0.48, 0.52, r) * 0.92);
+  } else if (vPaper.z > 0.004) {
     // Papier qui brûle : braise au bord du trou, puis une bande roussie, puis le dessin. Le bruit découpe un front irrégulier.
     float b = vPaper.z + (noise(vGrain * 1.3) * 0.6 + noise(vGrain * 3.4) * 0.28 + noise(vGrain * 9.0) * 0.12 - 0.5) * 0.44;
     float gone = smoothstep(0.715, 0.725, b);

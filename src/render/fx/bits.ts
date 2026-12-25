@@ -93,6 +93,8 @@ export class Bit {
   private jigged = 0;
   private frame = -1;
   private slid = 0;
+  /** Posé par terre et déjà dessiné : il ne bougera plus avant de sortir. */
+  parked = false;
 
   reset(layer: LayerName, cell: Cell, x: number, y: number, life: number): this {
     this.layer = layer;
@@ -101,7 +103,7 @@ export class Bit {
     this.life = life;
     this.owner = null;
     this.serial++;
-    this.down = this.loop = false;
+    this.down = this.loop = this.parked = false;
     this.vx = this.vy = this.g = this.drag = this.bounce = this.rest = 0;
     this.floor = Infinity;
     this.dir = 1;
@@ -172,7 +174,9 @@ export class Bit {
         this.jigged = (rnd() - 0.5) * 2 * this.jig;
       }
     }
+    if (this.parked && this.life - this.age > this.out) return true;
     this.show(calm);
+    this.parked = this.down && this.age >= this.pop && this.jig === 0 && this.grow === 0 && this.swell === 1 && !this.run;
     return true;
   }
 
@@ -269,7 +273,8 @@ export class Bits {
   private cursor = 0;
 
   constructor() {
-    for (const n of BACK_LAYERS) this.back.addChild((this.layers[n] = new Container({ label: n })));
+    // Les chutes par terre ne bougent plus : à part, elles ne sont pas recomptées à chaque image.
+    for (const n of BACK_LAYERS) this.back.addChild((this.layers[n] = new Container({ label: n, isRenderGroup: n === 'litter' })));
     for (const n of FRONT_LAYERS) this.front.addChild((this.layers[n] = new Container({ label: n })));
     this.signs.addChild((this.layers.talk = new Container({ label: 'talk' })));
   }
@@ -360,6 +365,7 @@ export class Bits {
   private settle(b: Bit): void {
     if (b.rest <= 0) return;
     b.sy *= 0.68;
+    b.parked = false;
     this.layers.litter.addChild(b.sprite);
     this.litter.push(b);
     if (this.litter.length > this.litterCap) this.litter.shift()!.end(0.3);

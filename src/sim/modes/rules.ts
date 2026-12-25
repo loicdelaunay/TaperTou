@@ -1,9 +1,10 @@
 import type { PlayerState, SimState, TechMod } from '../types';
 import { POP_CAP } from '../constants';
 import { type MissionFoe, getMission } from '../data/missions';
+import { RACE_FIT } from '../data/races';
 
 /** Ce que pèse l'opposition face à 1, 2 ou 3 joueurs, dans les scénarios. */
-export const CROWD = [1, 1, 1.7, 2.4] as const;
+export const CROWD = [1, 1, 2.1, 3.2] as const;
 
 /**
  * En survie, la horde meurt par paquets : à plein tarif, ses primes doubleraient l'économie et l'évolution, et
@@ -21,7 +22,11 @@ export function modeMods(s: SimState, p: PlayerState): readonly TechMod[] {
     const fury = 1 + (s.survival?.fury ?? 0);
     return [{ stat: 'hp', op: 'mul', value: fury }, { stat: 'dmg', op: 'mul', value: fury }];
   }
-  if (s.config.mode !== 'campaign' || !s.config.missionId) return [];
+  if (s.config.mode === 'skirmish') {
+    const k = [s.config.pace, ...s.config.mutators].reduce((n, id) => n * (RACE_FIT[id]?.[p.race] ?? 1), 1);
+    return k === 1 ? [] : [{ stat: 'hp', op: 'mul', value: k }, { stat: 'dmg', op: 'mul', value: k }];
+  }
+  if (!s.config.missionId) return [];
   const m = getMission(s.config.missionId);
   const team = Math.min(3, s.config.players.filter((q) => q.team === 0).length);
   if (p.team === 0) {

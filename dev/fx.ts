@@ -19,7 +19,7 @@ import { groundY, type FxHost, type FxLayer, type UnitView } from '../src/render
 import { createFxLayer } from '../src/render/fx/index';
 import { seedFx } from '../src/render/fx/random';
 import {
-  createMatch, getUnit, LANE_DEPTH, PLAYER_COLORS, spawnUnit, step,
+  createMatch, getUnit, LANE_DEPTH, PLAYER_COLORS, RALLY_RADIUS, spawnUnit, step,
   type AgeId, type CommandEnvelope, type DamageType, type MatchConfig, type RaceId, type SimEvent, type SimState, type SkillId, type Unit, type WeaponFx,
 } from '../src/sim/index';
 
@@ -675,6 +675,17 @@ const SCENES: Scene[] = [
     setup: (r) => {
       r.center = r.state.players[1]!.base.x - 200;
       r.at(0, { k: 'baseDown', player: 1, x: r.state.players[1]!.base.x, by: 0 });
+    },
+  },
+  {
+    // Le bâtiment et les troupes projetées se jugent dans dev/bases.html et dev/scene.html : ici, l'onde seule.
+    group: 'Moments', name: 'sursaut', width: 1500, floor: 0.86, times: [50, 100, 160, 230, 320, 450, 600, 1100], loop: 4000,
+    setup: (r) => {
+      const x = r.state.players[0]!.base.gate;
+      r.center = x + 160;
+      const foes = Array.from({ length: 12 }, (_, i) => r.put(1, FOES[i % 4]!, -120 + i * 32, 10 + ((i * 41) % 110)));
+      r.at(0, { k: 'rally', player: 0, x, r: RALLY_RADIUS }, { k: 'blast', x, y: 65, r: RALLY_RADIUS, fx: 'stomp', type: 'blunt', team: 0 },
+        ...foes.map((u) => hit(u, 'stomp', 'blunt', 0.12, { by: 'power' })));
     },
   },
   {

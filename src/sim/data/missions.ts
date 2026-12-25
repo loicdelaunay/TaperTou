@@ -245,7 +245,7 @@ const HUMANS: MissionDef[] = [
     ],
     // Des adversaires pour rire et une base solide : on ne rate pas sa première leçon.
     mods: [mul('baseHp', 1.5)],
-    foes: [{ name: 'Kiki & Co', race: 'reptiles', brain: 'script', mods: [mul('baseHp', 0.6), mul('dmg', 0.5)] }],
+    foes: [{ name: 'Kiki & Co', race: 'reptiles', brain: 'script', mods: [mul('baseHp', 0.9), mul('dmg', 0.5)] }],
     objectives: [
       { id: 'troops', main: true, text: L('Achète 3 troupes', 'Buy 3 troops'), track: 'bought', target: 3, show: 'count' },
       { id: 'mine', main: true, after: 'troops', text: L('Améliore ta mine', 'Upgrade your mine'), track: 'mine', target: 1, show: 'none' },
@@ -328,9 +328,9 @@ const HUMANS: MissionDef[] = [
       L('L\'avant-poste du milieu rapporte de l\'or à celui qui le tient.', 'The outpost in the middle pays gold to whoever holds it.'),
     ],
     foes: [
-      { name: 'Croqueville', race: 'reptiles', brain: { difficulty: 'easy', personality: 'balanced' }, noChampion: true, mods: [mul('baseHp', 0.9), ...purse(0.5)] },
-      { name: 'Marigot-les-Bains', race: 'reptiles', brain: { difficulty: 'easy', personality: 'economist' }, noChampion: true, mods: [mul('baseHp', 0.9), ...purse(0.5)], from: 2 },
-      { name: 'Vase-sur-Mer', race: 'reptiles', brain: { difficulty: 'easy', personality: 'balanced' }, noChampion: true, mods: [mul('baseHp', 0.9), ...purse(0.5)], from: 3 },
+      { name: 'Croqueville', race: 'reptiles', brain: { difficulty: 'easy', personality: 'balanced' }, noChampion: true, mods: purse(0.65) },
+      { name: 'Marigot-les-Bains', race: 'reptiles', brain: { difficulty: 'easy', personality: 'economist' }, noChampion: true, mods: purse(0.65), from: 2 },
+      { name: 'Vase-sur-Mer', race: 'reptiles', brain: { difficulty: 'easy', personality: 'balanced' }, noChampion: true, mods: purse(0.65), from: 3 },
     ],
     outposts: [0.5],
     objectives: [
@@ -476,7 +476,7 @@ const REPTILES: MissionDef[] = [
       L('L\'ennemi, lui, change d\'âge. Tiens jusqu\'au dîner.', 'The enemy does change ages. Hold out until dinner.'),
     ],
     foes: [{ name: 'Fort-Gribouille', race: 'humans', brain: 'script', portal: true }],
-    horde: 2.5,
+    horde: 1.8,
     line: 0.35,
     outposts: [0.35],
     objectives: [
@@ -568,7 +568,7 @@ const REPTILES: MissionDef[] = [
     objectives: [
       {
         id: 'granny', main: true, text: L('Amène Mamie Tricote à la casse', 'Bring Granny Purl to the scrapyard'),
-        track: 'trip:granny', target: 94, fail: [['since:start', '>=', 1], ['hp:granny', '<=', 0]], show: 'percent',
+        track: 'trip:granny', target: 88, fail: [['since:start', '>=', 1], ['hp:granny', '<=', 0]], show: 'percent',
       },
       { id: 'fresh', main: false, mode: 'final', text: L('Mamie arrive avec plus de 60 % de ses PV', 'Granny arrives with more than 60% HP'), track: 'hp:granny', target: 60, show: 'percent' },
       { id: 'scrap', main: false, each: true, text: L('Abats 40 machines par joueur', 'Destroy 40 machines per player'), track: 'kills', target: 40, show: 'count' },
@@ -669,7 +669,7 @@ const REPTILES: MissionDef[] = [
           torgnole('Négatif. Pièce 47-B. Antenne.', 'Negative. Part 47-B. Antenna.'),
         )],
       },
-      { id: 'patrol', when: ['time', '>=', 45], every: 32, do: [{ a: 'spawn', units: { machines_2_melee: 5, machines_2_ranged: 3 }, grow: 0.12 }] },
+      { id: 'patrol', when: ['time', '>=', 45], every: 32, times: 14, do: [{ a: 'spawn', units: { machines_2_melee: 5, machines_2_ranged: 3 }, grow: 0.12 }] },
       {
         id: 'manual', when: ['time', '>=', 95], do: [say(
           notice('Étape 1 : accueillir les visiteurs. Étape 2 : voir étape 1, mais plus fort.', 'Step 1: greet the visitors. Step 2: see step 1, but harder.'),
@@ -726,7 +726,7 @@ const REPTILES: MissionDef[] = [
 
 const MACHINES: MissionDef[] = [
   {
-    id: 'machines_1', race: 'machines', order: 7, chapter: 1, map: 'scrapyard', startAge: 2, maxAge: 2, gold: 2400,
+    id: 'machines_1', race: 'machines', order: 7, chapter: 1, map: 'scrapyard', startAge: 2, maxAge: 2, gold: 2300,
     title: L('Notice incomplète', 'Some Assembly Required'),
     briefing: L(
       'Version de T0RGN0L3. Unité assemblée il y a 3 000 ans. Pièce manquante : 47-B, retrouvée ce matin grâce à un aimant. Problème : des reptiles squattent le dépôt, et la comptabilité a gelé le budget.',
@@ -737,8 +737,8 @@ const MACHINES: MissionDef[] = [
       L('Chaque dépôt capturé contient des pièces d\'or.', 'Every depot you capture holds gold.'),
       L('Sans troupe et sans or pour en acheter, c\'est perdu.', 'No troops and no gold to buy any means defeat.'),
     ],
-    mods: [mul('goldPassive', 0), mul('goldMine', 0), mul('bounty', 4.5)],
-    foes: [{ name: 'Croqueville', race: 'reptiles', brain: 'script', mods: [mul('baseHp', 0.5), mul('dmg', 0.75)], fort: { wall: 1, turrets: ['gunner'] } }],
+    mods: [mul('goldPassive', 0), mul('goldMine', 0), mul('bounty', 3.5)],
+    foes: [{ name: 'Croqueville', race: 'reptiles', brain: 'script', mods: [mul('baseHp', 0.9), mul('dmg', 0.87)], fort: { wall: 1, turrets: ['gunner'] } }],
     outposts: [0.25, 0.5, 0.75],
     objectives: [
       { id: 'nest', main: true, text: L('Rase le nid des reptiles', 'Flatten the reptile nest'), track: 'siege', target: 100, show: 'percent' },
@@ -755,9 +755,9 @@ const MACHINES: MissionDef[] = [
     triggers: [
       {
         id: 'guards', when: ['time', '>=', 0], do: [
-          { a: 'spawn', units: { reptiles_2_melee: 3, reptiles_2_ranged: 3 }, at: 0.26, post: 0.26 },
-          { a: 'spawn', units: { reptiles_2_heavy: 1, reptiles_2_melee: 2, reptiles_2_ranged: 3, reptiles_2_special: 1 }, at: 0.52, post: 0.52 },
-          { a: 'spawn', units: { reptiles_2_heavy: 2, reptiles_2_melee: 3, reptiles_2_ranged: 3, reptiles_2_special: 1 }, at: 0.78, post: 0.78 },
+          { a: 'spawn', units: { reptiles_2_melee: 4, reptiles_2_ranged: 3 }, at: 0.26, post: 0.26 },
+          { a: 'spawn', units: { reptiles_2_heavy: 1, reptiles_2_melee: 3, reptiles_2_ranged: 4, reptiles_2_special: 1 }, at: 0.52, post: 0.52 },
+          { a: 'spawn', units: { reptiles_2_heavy: 2, reptiles_2_melee: 4, reptiles_2_ranged: 4, reptiles_2_special: 1 }, at: 0.78, post: 0.78 },
         ],
       },
       {
@@ -812,9 +812,9 @@ const MACHINES: MissionDef[] = [
       L('Si l\'ennemi y arrive avant toi, c\'est perdu.', 'If the enemy gets there first, you lose.'),
     ],
     foes: [
-      { name: 'Fort-Gribouille', race: 'humans', brain: { difficulty: 'normal', personality: 'economist' }, mods: purse(0.8), fort: { wall: 2, turrets: ['gunner', 'mortar'] } },
-      { name: 'Croqueville', race: 'reptiles', brain: { difficulty: 'normal', personality: 'balanced' }, mods: purse(0.8), from: 2 },
-      { name: 'Gribouille-les-Bains', race: 'humans', brain: { difficulty: 'normal', personality: 'balanced' }, mods: purse(0.8), from: 3 },
+      { name: 'Fort-Gribouille', race: 'humans', brain: { difficulty: 'hard', personality: 'economist' }, mods: purse(0.92), fort: { wall: 2, turrets: ['gunner', 'mortar'] } },
+      { name: 'Croqueville', race: 'reptiles', brain: { difficulty: 'hard', personality: 'balanced' }, mods: purse(0.92), from: 2 },
+      { name: 'Gribouille-les-Bains', race: 'humans', brain: { difficulty: 'hard', personality: 'balanced' }, mods: purse(0.92), from: 3 },
     ],
     outposts: [0.5],
     objectives: [
@@ -824,7 +824,7 @@ const MACHINES: MissionDef[] = [
         track: 'foeOutpost', target: 210, fail: ['foeOutpost', '>=', 210], show: 'time',
       },
       { id: 'grip', main: false, text: L('Garde la ligne 2 minutes sans coupure', 'Keep the line open for 2 minutes straight'), track: 'grip', target: 120, show: 'time' },
-      { id: 'quick', main: false, text: L('Termine en moins de 6 minutes', 'Finish within 6 minutes'), track: 'outpost', target: 210, deadline: 360, show: 'time' },
+      { id: 'quick', main: false, text: L('Termine en moins de 5 minutes', 'Finish within 5 minutes'), track: 'outpost', target: 210, deadline: 300, show: 'time' },
     ],
     triggers: [
       {
@@ -876,7 +876,7 @@ const MACHINES: MissionDef[] = [
       L('À la troisième nuit, il ne rentre plus se coucher.', 'On the third night, he no longer goes back to bed.'),
     ],
     foes: [{ name: 'Crypte Goutte', race: 'undead', brain: 'script', portal: true }],
-    horde: 2.5,
+    horde: 1.8,
     objectives: [
       { id: 'count', main: true, text: L('Mets le Comte Goutte K.-O.', 'Knock out Count Drip'), track: 'ko:count', target: 100, show: 'percent' },
       {
@@ -898,7 +898,7 @@ const MACHINES: MissionDef[] = [
       { id: 'dusk', when: ['time', '>=', 20], every: 32, do: [{ a: 'spawn', units: { undead_3_melee: 3, undead_3_ranged: 1 }, grow: 0.12 }] },
       {
         id: 'night1', when: ['time', '>=', 75], do: [
-          { a: 'spawn', units: { undead_champion: 1 }, key: 'count', level: 3, boss: { hp: 13, dmg: 0.85, size: 1.45 } },
+          { a: 'spawn', units: { undead_champion: 1 }, key: 'count', level: 3, boss: { hp: 9, dmg: 0.85, size: 1.45 } },
           { a: 'spawn', units: { undead_3_heavy: 1, undead_3_fast: 3 } },
           tell(comte('Qui sonne à ma crypte ? J\'avais presque fermé l\'œil. Depuis 1347.', 'Who rings at my crypt? I had almost nodded off. Since 1347.')),
         ],
@@ -970,9 +970,9 @@ const UNDEAD: MissionDef[] = [
       L('La crypte est classée monument historique : ni tourelle, ni mur, ni piège.', 'The crypt is a listed monument: no turrets, no walls, no traps.'),
     ],
     foes: [{ name: 'Chantier Gadin', race: 'humans', brain: 'script', mods: [mul('baseHp', 0.6)] }],
-    horde: 1.4,
+    horde: 2,
     outposts: [0.5],
-    meters: [{ name: 'noise', rate: 0.06, perFoe: 0.006, perKey: { drill: 0.14 }, perKill: -0.65 }],
+    meters: [{ name: 'noise', rate: 0.07, perFoe: 0.006, perKey: { drill: 0.16 }, perKill: -0.65 }],
     objectives: [
       { id: 'site', main: true, text: L('Rase le chantier', 'Flatten the building site'), track: 'siege', target: 100, show: 'percent' },
       {
@@ -1074,7 +1074,7 @@ const UNDEAD: MissionDef[] = [
           tell(torgnole('Duel accepté. Mode politesse : désactivé.', 'Duel accepted. Politeness mode: off.')),
         ],
       },
-      { id: 'plating', when: [['since:enter2', '>=', 16], ['ko:torgnole', '<=', 99]], every: 16, do: [{ a: 'shield', key: 'torgnole', amount: 0.14 }] },
+      { id: 'plating', when: [['since:enter2', '>=', 16], ['ko:torgnole', '<=', 99]], every: 16, do: [{ a: 'shield', key: 'torgnole', amount: 0.07 }] },
       { id: 'purse2', when: ['done:d2', '>=', 1], do: [{ a: 'gold', amount: 700 }] },
       {
         id: 'enter3', when: ['since:purse2', '>=', 22], do: [
@@ -1101,7 +1101,7 @@ const UNDEAD: MissionDef[] = [
     },
   },
   {
-    id: 'undead_3', race: 'undead', order: 12, chapter: 3, map: 'necropolis', startAge: 4, maxAge: 5, gold: 2000, horde: 0.9,
+    id: 'undead_3', race: 'undead', order: 12, chapter: 3, map: 'necropolis', startAge: 4, maxAge: 5, gold: 2000, horde: 1.2,
     title: L('La paix royale', 'Rest in Peace Treaty'),
     briefing: L(
       'Le traité est prêt : la paix, un jour férié, et le silence de huit heures à vingt heures. Il manque trois signatures. Les autres peuples veulent bien signer, mais ils négocient avec les poings.',
@@ -1138,7 +1138,7 @@ const UNDEAD: MissionDef[] = [
       { id: 'bikes', when: [['time', '>=', 70], ['base:0', '<=', 99]], every: 60, do: [{ a: 'spawn', side: 0, units: { reptiles_4_fast: 3, reptiles_4_heavy: 1 } }] },
       {
         id: 'croc', when: ['base:0', '>=', 45], do: [
-          { a: 'spawn', side: 0, units: { reptiles_champion: 1 }, key: 'croc', level: 3, boss: { hp: 3, dmg: 0.95, size: 1.4 } },
+          { a: 'spawn', side: 0, units: { reptiles_champion: 1 }, key: 'croc', level: 3, boss: { hp: 3.6, dmg: 0.95, size: 1.4 } },
           tell(croc('Je signerai quand on me rendra mon cure-dent.', 'I shall sign when I get my toothpick back.')),
         ],
       },
@@ -1147,7 +1147,7 @@ const UNDEAD: MissionDef[] = [
       { id: 'mowers', when: [['since:sign1', '>=', 30], ['base:1', '<=', 99]], every: 60, do: [{ a: 'spawn', side: 1, units: { machines_4_heavy: 1, machines_4_fast: 2 } }] },
       {
         id: 'torgnole', when: ['base:1', '>=', 45], do: [
-          { a: 'spawn', side: 1, units: { machines_champion: 1 }, key: 'torgnole', level: 3, boss: { hp: 3, dmg: 0.95, size: 1.4 } },
+          { a: 'spawn', side: 1, units: { machines_champion: 1 }, key: 'torgnole', level: 3, boss: { hp: 3.6, dmg: 0.95, size: 1.4 } },
           { a: 'power', race: 'machines', slot: 1, at: 'crowd' },
           tell(torgnole('Signature électronique : refusée. Baffe électronique : acceptée.', 'Electronic signature: declined. Electronic slap: accepted.')),
         ],
@@ -1162,14 +1162,14 @@ const UNDEAD: MissionDef[] = [
       { id: 'tanks', when: [['since:sign2', '>=', 30], ['base:2', '<=', 99]], every: 65, do: [{ a: 'spawn', side: 2, units: { humans_4_heavy: 2, humans_5_fast: 2 } }] },
       {
         id: 'jeanne', when: ['base:2', '>=', 40], do: [
-          { a: 'spawn', side: 2, units: { humans_champion: 1 }, key: 'jeanne', level: 4, boss: { hp: 3.2, dmg: 1, size: 1.4 } },
+          { a: 'spawn', side: 2, units: { humans_champion: 1 }, key: 'jeanne', level: 4, boss: { hp: 3.8, dmg: 1, size: 1.4 } },
           tell(jeanne('Personne ne signe sans moi ! C\'est MON stylo !', 'Nobody signs without me! It is MY pen!')),
         ],
       },
       {
         id: 'finale', when: ['base:2', '>=', 70], do: [
-          { a: 'spawn', side: 2, units: { reptiles_champion: 1 }, key: 'last', level: 3, boss: { hp: 2, dmg: 0.9, size: 1.3 } },
-          { a: 'spawn', side: 2, units: { machines_champion: 1 }, key: 'last', level: 3, boss: { hp: 2, dmg: 0.9, size: 1.3 } },
+          { a: 'spawn', side: 2, units: { reptiles_champion: 1 }, key: 'last', level: 3, boss: { hp: 2.4, dmg: 0.9, size: 1.3 } },
+          { a: 'spawn', side: 2, units: { machines_champion: 1 }, key: 'last', level: 3, boss: { hp: 2.4, dmg: 0.9, size: 1.3 } },
           tell(
             croc('Une dernière danse ?', 'One last dance?'),
             torgnole('Danse : fonction non installée. Je tape.', 'Dance: function not installed. Hitting instead.'),

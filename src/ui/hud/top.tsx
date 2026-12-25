@@ -1,14 +1,15 @@
 import type { JSX } from 'preact';
-import { AGES, CHAMPIONS, PACE, RACES, TICK_RATE, incomePerSec, popCap, popUsed, type Team } from '../../sim/index';
+import { AGES, CHAMPIONS, RACES, RALLY_AT, TICK_RATE, WEAR_END, incomePerSec, popCap, popUsed, type Team } from '../../sim/index';
 import { Bar, Key, U } from './bits';
 import { Cut, Pin } from './cut';
+import { LAST_ACT, decayOf } from './decay';
 import { isPortal, mixed, nameOf, underField } from './foes';
 import { ROMAN, clock, countdown, dec, int, name, say } from './format';
 import { Minimap } from './minimap';
 import { useHud, useLive, useShaken } from './model';
 import { Ico, Portrait } from './pictures';
 import { Bubbles, GiftButton } from './talk';
-import { FighterTip, GoldTip, PopTip, TextTip, useTip } from './tips';
+import { AID_SHOWN, ClockTip, FighterTip, GoldTip, PopTip, TextTip, useTip } from './tips';
 
 /** Haut de l'écran : les deux camps face à face, comme sur une affiche de catch. Au centre, l'horloge et la bourse. */
 export function Top(): JSX.Element {
@@ -42,7 +43,7 @@ function Fighter({ id, n, team }: { id: number; n: number; team: Team }): JSX.El
     return {
       name: nameOf(p), race: p.race, age: p.age, alive: p.alive, portal: isPortal(p), field: underField(p), wall: p.base.wall.hp > 0, shield: p.base.shield > 1,
       low: p.alive && p.base.hp < p.base.maxHp * 0.25, followed: !h.acting && h.player.id === id, ally: h.acting && id !== h.me && p.team === h.side && p.alive,
-      busy: !!p.evolving, mixed: mixed(p, h.state),
+      busy: !!p.evolving, mixed: mixed(p, h.state), rallies: p.base.rallies ?? 0,
     };
   }, id);
   const hp = useLive((h) => int(Math.ceil(h.state.players[id]!.base.hp)), id);
@@ -72,7 +73,11 @@ function Fighter({ id, n, team }: { id: number; n: number; team: Team }): JSX.El
           ? <span class="fighter-portal">{hud.state.survival ? <Horde /> : say('hud.top.portal')}</span>
           : (
             <span class={`fighter-life ${v.field ? 'field' : ''}`}>
-              <Bar read={(q) => q.state.players[id]!.base.hp / q.state.players[id]!.base.maxHp} color={color} class="hp" />
+              {/* Les sursauts qui restent à cette base : un repère s'efface une fois franchi. */}
+              <Bar
+                read={(q) => q.state.players[id]!.base.hp / q.state.players[id]!.base.maxHp} color={color} class="hp"
+                marks={v.alive && !v.field ? RALLY_AT.slice(v.rallies) : []}
+              />
               {v.shield && !v.field && <Bar read={(q) => q.state.players[id]!.base.shield / Math.max(1, q.state.players[id]!.base.maxShield)} class="aegis" />}
               {v.wall && <Bar read={(q) => q.state.players[id]!.base.wall.hp / Math.max(1, q.state.players[id]!.base.wall.maxHp)} class="brick" />}
               <b>{v.field ? say('hud.top.field') : v.alive ? hp : say('hud.top.out')}</b>
@@ -104,6 +109,7 @@ function Purse(): JSX.Element {
   const ref = useShaken<HTMLDivElement>();
   const gold = useLive((h) => int(h.player.gold));
   const inc = useLive((h) => dec(incomePerSec(h.player)));
+  const aided = useLive((h) => (h.player.aid ?? 0) >= AID_SHOWN);
   const pop = useLive((h) => ({ n: popUsed(h.state, h.player), max: popCap(h.state, h.player) }));
   return (
     <div class="purse">
@@ -113,6 +119,7 @@ function Purse(): JSX.Element {
           <Ico name="gold" size={42} />
           <b>{gold}</b>
           <small>+{inc}/s</small>
+          {aided && <Ico name="heart" size={30} class="aided" />}
         </span>
         <Clock />
         <span class={`pop on ${pop.n >= pop.max ? 'full' : ''}`} {...tip(<PopTip />)}>
@@ -130,21 +137,28 @@ function Purse(): JSX.Element {
 /** Secondes avant la mort subite, au moment de l'annoncer. */
 const WARN = 60;
 
+/** L'horloge s'use comme les bases : intacte tant qu'elles encaissent bien, écornée ensuite, roussie à la mort subite seulement, car l'heure doit se lire. */
+const frayed = (wear: number): number => (Math.round(8 * Math.min(1, Math.max(0, (wear - 1) / (WEAR_END - 1)))) / 8) * 0.55;
+
 function Clock(): JSX.Element {
+  const tip = useTip();
   const v = useLive((h) => {
     const s = h.state;
     if (s.survival) {
       const prep = s.survival.phase === 'prep';
-      return { time: prep ? countdown(s.survival.t) : clock(s.tick), sub: say('hud.wave.n', { n: s.survival.wave + (prep ? 1 : 0) }), hot: prep && s.survival.t < 5 * TICK_RATE };
+      return { time: prep ? countdown(s.survival.t) : clock(s.tick), sub: say('hud.wave.n', { n: s.survival.wave + (prep ? 1 : 0) }), hot: prep && s.survival.t < 5 * TICK_RATE, worn: 0 };
     }
-    if (s.suddenDeath >= 0) return { time: clock(s.tick), sub: say('hud.sudden.on'), hot: true };
-    const left = s.config.mode === 'skirmish' ? PACE[s.config.pace].suddenDeath * TICK_RATE - s.tick : Infinity;
-    if (left <= WARN * TICK_RATE) return { time: countdown(left), sub: say('hud.sudden.soon'), hot: true };
-    return { time: clock(s.tick), sub: '', hot: false };
+    const d = decayOf(s);
+    if (!d) return { time: clock(s.tick), sub: '', hot: false, worn: 0 };
+    if (s.suddenDeath >= 0) return { time: clock(s.tick), sub: say('hud.sudden.on'), hot: true, worn: 1 };
+    const worn = frayed(d.wear);
+    const left = d.at - s.tick;
+    if (left <= WARN * TICK_RATE) return { time: countdown(left), sub: say('hud.sudden.soon'), hot: true, worn };
+    return { time: clock(s.tick), sub: d.share >= LAST_ACT ? say('hud.sudden.at', { t: clock(d.at) }) : '', hot: false, worn };
   });
   return (
-    <span class={`clock ${v.hot ? 'hot' : ''} ${v.sub ? 'two' : ''}`}>
-      <Cut w={148} h={60} seed={517} tone={v.hot ? 'baffe' : 'bulle'} skew={4} worn={false} />
+    <span class={`clock on ${v.hot ? 'hot' : ''} ${v.sub ? 'two' : ''}`} {...tip(<ClockTip />)}>
+      <Cut w={148} h={60} seed={517} tone={v.hot ? 'baffe' : 'bulle'} skew={4} worn={v.worn} />
       <Pin x="50%" y="0" />
       <b>{v.time}</b>
       {v.sub && <small>{v.sub}</small>}

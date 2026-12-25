@@ -57,10 +57,10 @@ function research(s: SimState, p: PlayerState, order: readonly string[]): Player
   return null;
 }
 const dig = (s: SimState, p: PlayerState): PlayerCommand | null => (can(s, p, { k: 'upgradeMine' }) ? { k: 'upgradeMine' } : null);
-/** L'expérience est là, il ne manque que l'or. */
-const nearlyAged = (p: PlayerState): boolean => {
+/** L'expérience est là et rien n'interdit l'âge suivant (certaines missions, si) : il ne manque que l'or. */
+export const nearlyAged = (s: SimState, p: PlayerState): boolean => {
   const e = evolveInfo(p);
-  return e !== null && !p.evolving && p.xp >= e.xp;
+  return e !== null && e.next <= s.config.maxAge && !p.evolving && p.xp >= e.xp;
 };
 
 /** Troupes qui répondent le mieux à ce qu'on voit en face, comme un joueur qui lit les fiches. */
@@ -100,7 +100,7 @@ export const BOTS: Record<BotName, Bot> = {
     every: 32,
     play: (s, p, roll) => {
       if (can(s, p, { k: 'evolve' })) return { k: 'evolve' };
-      if (nearlyAged(p) && roll() < 0.7) return null;
+      if (nearlyAged(s, p) && roll() < 0.7) return null;
       if (roll() < 0.18) return dig(s, p);
       if (roll() < 0.05) return fortify(s, p, ['gunner', 'mortar'], roll);
       if (roll() < 0.05) return research(s, p, plan(p));
@@ -119,7 +119,7 @@ export const BOTS: Record<BotName, Bot> = {
       const pressed = foesOf(s, p).filter((u) => Math.abs(u.x - p.base.gate) < 700).length >= 3;
       const cmd = roll() < 0.6 ? strike(s, p, pressed ? 3 : 4, 50, roll) : null;
       if (cmd) return cmd;
-      if (nearlyAged(p) && !pressed) return null;
+      if (nearlyAged(s, p) && !pressed) return null;
       if (!pressed && p.mine < mineMax(p) && roll() < 0.35) return dig(s, p);
       if (roll() < 0.08) return fortify(s, p, ['gunner', 'mortar', 'breaker'], roll);
       if (roll() < 0.1) return research(s, p, plan(p));
@@ -135,7 +135,7 @@ export const BOTS: Record<BotName, Bot> = {
       const pressed = foesOf(s, p).filter((u) => Math.abs(u.x - p.base.gate) < 800).length >= 4;
       const cmd = strike(s, p, pressed ? 4 : 5, 25, roll);
       if (cmd) return cmd;
-      if (nearlyAged(p) && !pressed) return null;
+      if (nearlyAged(s, p) && !pressed) return null;
       const army = s.units.filter((u) => u.owner === p.id).length;
       if (!pressed && p.mine < mineMax(p) && army >= 2 && roll() < 0.5) return dig(s, p);
       if (roll() < 0.08) return fortify(s, p, ['gunner', 'mortar', 'breaker'], roll);

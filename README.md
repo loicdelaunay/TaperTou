@@ -53,6 +53,7 @@ npm run balance   # quelques parties IA contre IA
 | Document | Contenu |
 |---|---|
 | [docs/GAME_DESIGN.md](docs/GAME_DESIGN.md) | les règles et les choix de départ |
+| [docs/BALANCE.md](docs/BALANCE.md) | l'équilibrage : les chiffres, ce qu'ils donnent, comment les remesurer |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | l'organisation du code |
 | [docs/STYLE.md](docs/STYLE.md) | la direction artistique |
 

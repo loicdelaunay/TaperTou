@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { UnitView, UnitViewFactory } from '../../src/render/contracts';
 import { Actors, hitForce } from '../../src/render/world/actors';
 import { Camera } from '../../src/render/world/camera';
+import { WAVE } from '../../src/render/rally';
 import { canvasResolution } from '../../src/render/world/quality';
 import { rosterOf } from '../../src/render/world/roster';
 import { createMatch, RACE_IDS, spawnUnit, UNITS, type AgeId, type MatchConfig, type SimEvent, type SimState, type Unit } from '../../src/sim/index';
@@ -112,6 +113,22 @@ describe('troupes à l\'écran', () => {
     }
     expect(far).toBeLessThan(-3);
     expect(Math.abs(actors.byId.get(u.id)!.push)).toBeLessThan(0.5);
+  });
+
+  it('cloue les assaillants sur place jusqu\'au passage de l\'onde d\'un sursaut, sans secouer la caméra à chaque coup', () => {
+    const { s, actors, add } = bench();
+    const [near, far, other] = [add(1040), add(1300), add(1300)];
+    actors.sync(s);
+    const wave = { k: 'rally', player: 1, x: 1000, r: 420 } as const;
+    const swept = (u: Unit): number => actors.hit(hitOn(u, { fx: 'stomp', by: 'power' }), wave);
+    expect(swept(near) + swept(far)).toBe(0);
+    // Au même tick, le coup d'épée d'à côté reste un coup d'épée.
+    actors.hit(hitOn(other, { fx: 'sword', type: 'slash', dmg: 1 }), wave);
+    const hold = (u: Unit): number => actors.byId.get(u.id)!.hold;
+    expect(hold(near)).toBeGreaterThan(0);
+    expect(hold(far)).toBeGreaterThan(hold(near) * 1.5);
+    expect(hold(far)).toBeLessThan(WAVE);
+    expect(hold(other)).toBeLessThan(hold(far));
   });
 
   it('n\'arrête personne pour une piqûre de poison', () => {

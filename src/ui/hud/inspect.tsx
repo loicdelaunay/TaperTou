@@ -3,12 +3,14 @@ import { useEffect, useState } from 'preact/hooks';
 import type { Pick } from '../../render/contracts';
 import { AGES, DAMAGE_TABLE, TURRETS, getUnit, type DamageType, type EffectKind } from '../../sim/index';
 import { Case } from '../kit/index';
+import { waits } from './advice';
 import { Bar, Stars } from './bits';
 import { isPortal, nameOf, underField } from './foes';
 import { ROMAN, int, name, say } from './format';
 import { useHud, useLive } from './model';
 import { Ico, Picture, Portrait, turretArt } from './pictures';
 import { ARMOR_ICON, ARMOR_NAME, DAMAGE_ICON, DAMAGE_NAME } from './skills';
+import { RallyLine } from './tips';
 
 /** Ce qu'on montre du doigt sur la scène : une fiche courte, rangée dans la colonne de gauche, loin du combat. */
 
@@ -47,7 +49,7 @@ function UnitCard({ id }: { id: number }): JSX.Element | null {
     if (!u) return null;
     // Les auras se renouvellent sans cesse : un ensemble trié évite que les pastilles clignotent.
     const fx = [...new Set(u.fx.map((e) => EFFECT_ICON[e.k]).filter(Boolean))].sort().slice(0, 6).join(' ');
-    return { def: u.def, owner: u.owner, level: u.level, hp: int(Math.ceil(u.hp)), max: int(u.maxHp), kills: u.kills, boss: !!u.boss, fx };
+    return { def: u.def, owner: u.owner, level: u.level, hp: int(Math.ceil(u.hp)), max: int(u.maxHp), kills: u.kills, boss: !!u.boss, fx, waits: waits(h.state, u) };
   }, id);
   if (!v) return null;
   const d = getUnit(v.def);
@@ -65,6 +67,7 @@ function UnitCard({ id }: { id: number }): JSX.Element | null {
           {v.kills > 0 && <><Ico name="skull" size={22} />{v.kills}</>}
           {v.fx.split(' ').filter(Boolean).map((i) => <Ico key={i} name={i} size={22} />)}
         </p>
+        {v.waits && <p><Ico name="hourglass" size={22} />{say('hud.inspect.muster')}</p>}
         {foe && weak.length > 0 && <p class="weak">{say('hud.tip.fears', { list: weak.map((t) => name(DAMAGE_NAME[t])).join(', ') })}</p>}
       </div>
     </div>
@@ -97,7 +100,7 @@ function BaseCard({ player }: { player: number }): JSX.Element {
   return (
     <div class="inspect-in" style={{ '--player': hud.color(player) }}>
       <Ico name="home" size={54} />
-      <div><h3>{v.name}</h3><p>{name(AGES[v.age]!.name)} · {v.life}</p></div>
+      <div><h3>{v.name}</h3><p>{name(AGES[v.age]!.name)} · {v.life}</p><RallyLine id={player} /></div>
     </div>
   );
 }
@@ -105,10 +108,11 @@ function BaseCard({ player }: { player: number }): JSX.Element {
 function OutpostCard({ index }: { index: number }): JSX.Element {
   const hud = useHud();
   const owner = useLive((h) => h.state.outposts[index]?.owner ?? -1, index);
+  const pays = hud.player.mods.goldPassive > 0;
   return (
     <div class="inspect-in">
       <Ico name="flag" size={54} />
-      <div><h3>{say('hud.inspect.outpost')}</h3><p>{say(owner === -1 ? 'hud.inspect.outpostFree' : owner === hud.side ? 'hud.inspect.outpostOurs' : 'hud.inspect.outpostTheirs')}</p></div>
+      <div><h3>{say('hud.inspect.outpost')}</h3><p>{say(owner === -1 ? 'hud.inspect.outpostFree' : owner === hud.side ? (pays ? 'hud.inspect.outpostOurs' : 'hud.inspect.outpostGuard') : 'hud.inspect.outpostTheirs')}</p></div>
     </div>
   );
 }

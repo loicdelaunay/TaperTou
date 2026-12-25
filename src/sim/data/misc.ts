@@ -22,10 +22,10 @@ export const MUTATORS: readonly MutatorDef[] = [
 ];
 
 export const DIFFICULTIES: Record<Difficulty, { name: LText; desc: LText }> = {
-  easy: { name: { fr: 'Facile', en: 'Easy' }, desc: { fr: 'Rêvasse un peu, oublie des choses.', en: 'Daydreams a bit, forgets things.' } },
-  normal: { name: { fr: 'Normal', en: 'Normal' }, desc: { fr: 'Joue correctement.', en: 'Plays decently.' } },
-  hard: { name: { fr: 'Difficile', en: 'Hard' }, desc: { fr: 'Contre ton armée et ne gaspille rien.', en: 'Counters your army and wastes nothing.' } },
-  brutal: { name: { fr: 'Brutal', en: 'Brutal' }, desc: { fr: 'Joue très bien et touche 25 % d\'or en plus.', en: 'Plays very well and gets 25% more gold.' } },
+  easy: { name: { fr: 'Facile', en: 'Easy' }, desc: { fr: 'Rêvasse beaucoup et oublie la moitié de son or.', en: 'Daydreams a lot and forgets half its gold.' } },
+  normal: { name: { fr: 'Normal', en: 'Normal' }, desc: { fr: 'Joue correctement, mais laisse traîner de l\'or.', en: 'Plays decently, but leaves gold lying around.' } },
+  hard: { name: { fr: 'Difficile', en: 'Hard' }, desc: { fr: 'S\'adapte à ton armée et gaspille peu.', en: 'Counters your army and wastes little.' } },
+  brutal: { name: { fr: 'Brutal', en: 'Brutal' }, desc: { fr: 'Joue à peine mieux que Difficile, mais touche 25 % d\'or en plus.', en: 'Plays barely better than Hard, but gets 25% more gold.' } },
 };
 
 export const PERSONALITIES: Record<Personality, { name: LText }> = {

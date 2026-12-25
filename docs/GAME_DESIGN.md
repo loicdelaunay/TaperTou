@@ -4,6 +4,8 @@ Deux camps, un seul couloir, et des troupes qui se tapent dessus toutes seules. 
 évoluer sa base de la préhistoire au futur, achète des troupes, choisit ses technologies et ses
 défenses. Il ne donne **jamais** d'ordre à une unité.
 
+Ce document dit ce que le jeu veut être. Les chiffres et leur raison sont dans `docs/BALANCE.md`.
+
 ## Décisions du joueur (interrogatoire du 24/12/2026)
 
 | Sujet | Décision |
@@ -34,6 +36,30 @@ Un couloir horizontal, avec un peu de profondeur (`LANE_DEPTH`) pour que les tro
 À gauche l'équipe 0, à droite l'équipe 1. Au centre, l'avant-poste : tenu, il rapporte de l'or à toute
 l'équipe et tire sur les intrus. Les renforts courent tant qu'ils sont derrière la première base alliée.
 
+## De grandes bagarres
+
+Une armée compte de six à vingt troupes par joueur. À un contre un, la scène en montre une vingtaine la plupart du temps ;
+à trois contre trois, elle monte à plus de cent. Les règles qui suivent servent à ce que ces mêlées soient grosses, lisibles,
+et jamais jouées d'avance.
+
+- **Rassemblement.** Les troupes achetées ne partent pas une par une : elles s'attendent devant la porte et s'en vont en
+  bande, dès qu'elles sont assez nombreuses ou qu'elles ont assez attendu. Si l'ennemi assiège la porte, elles restent à
+  l'abri jusqu'à faire le poids.
+- **Murs.** Un mur se bâtit en quelques secondes et arrête déjà le passage dès les premières pierres. Les maçons refusent de
+  travailler tant qu'un ennemi est au pied du mur : on se barricade avant l'assaut, pas pendant.
+- **Sursaut.** Une base très abîmée se rebiffe, deux fois au plus : une onde de choc part de la porte et projette les
+  assiégeants, ses pouvoirs se rechargent et un peu d'or tombe des coffres. Un siège se gagne en trois assauts.
+- **Coup de pouce.** Tant que les bases d'une équipe vont plus mal que celles d'en face, ses revenus grimpent. Il disparaît
+  dès que les deux camps sont à égalité : il aide à revenir, jamais à gagner.
+- **Usure.** En escarmouche, les bases sont coriaces au début et s'abîment de plus en plus facilement avec le temps. Une
+  avance prise trop tôt ne finit pas la partie, une partie qui dure finit par se décider.
+- **Mort subite.** Si personne n'a gagné, toutes les bases s'effritent d'elles-mêmes, de plus en plus vite, et la plus abîmée
+  tombe la première. Attaquer vaut toujours mieux qu'attendre.
+- **Rouille.** Une machine ne s'empoisonne pas, elle rouille : le poison lui ronge le blindage.
+
+L'interface dit tout cela là où la question se pose : repères sur les barres de vie, horloge qui s'effiloche, chantier sur
+l'étiquette du mur, pansement sur la bourse, et une bulle d'aide la première fois.
+
 ## Les rôles
 
 | Rôle | Fonction | Faiblesse |
@@ -50,7 +76,7 @@ l'équipe et tire sur les intrus. Les renforts courent tant qu'ils sont derrièr
 
 - **Humains, « La Coalition »** : économie et recherche, formation serrée. Un plan (enfin, un stylo).
 - **Reptiliens, « Les Écailleux »** : régénération, ricochets sur les écailles, poison, dinosaures.
-- **Machines, « Les Rouages »** : lentes, chères, très blindées, immunisées au poison, explosent en mourant.
+- **Machines, « Les Rouages »** : lentes, chères, très blindées, explosent en mourant. Le poison ne les tue pas, il les rouille.
 - **Morts-vivants, « Les Refroidis »** : hordes bon marché, 25 % de chances de se relever, vol de vie.
 
 Chaque race traverse les 6 âges avec sa propre identité :
@@ -67,6 +93,20 @@ Chaque race traverse les 6 âges avec sa propre identité :
 Champions : **Jeanne d'Arme** (humains), **Croc-Monsieur** (reptiliens), **T0RGN0L3** (machines),
 **le Comte Goutte** (morts-vivants).
 
+## Les adversaires
+
+Les quatre niveaux suivent les mêmes règles et donnent les mêmes ordres que le joueur. Ils se distinguent par leur attention,
+leurs oublis et la justesse de leurs choix.
+
+| Niveau | Comment il joue |
+|---|---|
+| Facile | Rêvasse, oublie de dépenser la moitié de son or, laisse souffler un adversaire dominé. Un enfant le bat une fois sur deux. |
+| Normal | Joue correctement, avec des oublis de débutant. |
+| Difficile | S'adapte à l'armée d'en face, gaspille peu, vise bien. |
+| Brutal | Joue à peine mieux que Difficile, mais son or en plus vaut un niveau à lui seul. |
+
+Le caractère (Fonceur, Tortue, Radin, Malin) décide où va l'argent et quand l'armée part, à tous les niveaux.
+
 ## Le ton
 
 Celui d'une BD d'humour qui aime la bagarre : noms à jeux de mots, une phrase drôle par unité, répliques
@@ -76,7 +116,7 @@ L'anglais n'est pas une traduction mot à mot : on y refait la blague.
 
 ## Les modes
 
-- **Escarmouche** : 1v1, 2v2, 3v3, IA dans les places vides. Mort subite après 22 minutes (normal).
+- **Escarmouche** : 1v1, 2v2, 3v3, IA dans les places vides. Usure des bases, puis mort subite.
 - **Survie** : 1 à 3 joueurs contre des vagues, un boss toutes les 5 vagues, préparation entre deux vagues.
 - **Défis** : mutateurs cumulables dans le salon.
 - **Campagne** : 12 missions, 3 par race, objectifs variés, dialogues, un boss final par race. Seul ou en coop.

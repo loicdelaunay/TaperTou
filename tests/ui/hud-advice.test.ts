@@ -40,6 +40,14 @@ it('ne conseille pas d\'améliorer des tourelles interdites par un défi', () =>
   expect(path).toHaveLength(19);
 });
 
+it('conseille les primes plutôt que la rente dans une mission sans revenus', () => {
+  const s = createMatch({ ...duel({}, ['machines', 'reptiles']), mode: 'campaign', missionId: 'machines_1', players: duel({}, ['machines', 'reptiles']).players.slice(0, 1) });
+  const path = nextAdvice(s, s.players[0]!, 24).map((t) => t.id);
+  expect(path).toContain('economy_2A');
+  expect(path).not.toContain('economy_2B');
+  expect(path).toHaveLength(24);
+});
+
 describe('bulles d\'aide', () => {
   const none = new Set<HintId>();
   it('commencent par l\'achat d\'une troupe, puis suivent ce que le joueur sait faire', () => {

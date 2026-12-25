@@ -2,13 +2,13 @@ import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { hideTip } from '../kit/index';
 import {
-  MAX_SOCKETS, TRAP_LEVELS, TURRETS, TURRET_TYPES, WALL_LEVELS, check, incomePerSec, mineCost, mineMax, trapCost, turretCost, turretRefund,
-  turretUpgradeCost, wallCost,
+  MAX_SOCKETS, TRAP_LEVELS, TURRETS, TURRET_TYPES, WALL_LEVELS, check, foesAtWall, incomePerSec, mineCost, mineMax, trapCost, turretCost,
+  turretRefund, turretUpgradeCost, wallCost,
   type AgeId, type PlayerCommand, type TurretType,
 } from '../../sim/index';
 import { Bar, Block, Key, Pips, Price, shakeNo } from './bits';
 import { Cut } from './cut';
-import { ROMAN, dec, int, name, say } from './format';
+import { ROMAN, countdown, dec, int, name, say } from './format';
 import { Ico, Picture, turretArt } from './pictures';
 import { useHud, useLive } from './model';
 import { MineTip, SocketTip, TrapTip, WallTip, useTip } from './tips';
@@ -106,12 +106,13 @@ function Work({ cmd, what }: { cmd: PlayerCommand; what: 'wall' | 'trap' }): JSX
   const v = useLive((h) => {
     const p = h.player;
     const level = what === 'wall' ? p.base.wall.level : p.base.trap.level;
-    return { level, cost: what === 'wall' ? wallCost(p) : trapCost(p), no: check(h.state, p, cmd), age: p.age, owner: p.id };
+    const work = what === 'wall' && p.base.wall.work ? countdown(p.base.wall.work) : '';
+    return { level, cost: what === 'wall' ? wallCost(p) : trapCost(p), no: check(h.state, p, cmd), age: p.age, owner: p.id, work, halted: work !== '' && foesAtWall(h.state, p) };
   }, what);
   const max = what === 'wall' ? WALL_LEVELS : TRAP_LEVELS;
   return (
     <button
-      type="button" class={`work on ${what} ${v.no ? 'no' : 'yes'} ${v.level === 0 ? 'absent' : ''}`} aria-label={say(`hud.def.${what}`)}
+      type="button" class={`work on ${what} ${v.no ? 'no' : 'yes'} ${v.level === 0 ? 'absent' : ''} ${v.work ? 'site' : ''}`} aria-label={say(`hud.def.${what}`)}
       onClick={(e) => {
         if (!hud.order(cmd, 'build', e.currentTarget)) shakeNo(e.currentTarget);
       }}
@@ -124,10 +125,15 @@ function Work({ cmd, what }: { cmd: PlayerCommand; what: 'wall' | 'trap' }): JSX
       />
       <Pips level={v.level} open={max} max={max} />
       {what === 'wall' && v.level > 0 && <Bar read={(h) => h.player.base.wall.hp / Math.max(1, h.player.base.wall.maxHp)} />}
-      {v.no === 'max' ? <Ico name="check" size={22} class="work-ok" /> : <Price cost={v.cost} class="mini" />}
+      {v.work ? <Site left={v.work} halted={v.halted} /> : v.no === 'max' ? <Ico name="check" size={22} class="work-ok" /> : <Price cost={v.cost} class="mini" />}
     </button>
   );
 }
+
+/** Mur en travaux : le temps qui reste, à la place du prix. L'ennemi au pied du mur arrête le chantier. */
+const Site = ({ left, halted }: { left: string; halted: boolean }): JSX.Element => (
+  <span class={`site-sign ${halted ? 'halted' : ''}`}>{halted ? say('hud.def.halted') : <><Ico name="hammer" size={20} />{left}</>}</span>
+);
 
 function Mine(): JSX.Element {
   const hud = useHud();
@@ -135,13 +141,13 @@ function Mine(): JSX.Element {
   const v = useLive((h) => {
     const p = h.player;
     return {
-      level: p.mine, cost: mineCost(p), no: check(h.state, p, { k: 'upgradeMine' }), full: p.mine >= mineMax(p),
+      level: p.mine, cost: mineCost(p), no: check(h.state, p, { k: 'upgradeMine' }), full: p.mine >= mineMax(p), banned: p.mods.goldMine <= 0,
       more: dec(incomePerSec({ ...p, mine: p.mine + 1 }) - incomePerSec(p)),
     };
   });
   return (
     <button
-      type="button" class={`work mine on ${v.no ? 'no' : 'yes'}`} aria-label={say('hud.def.mine')}
+      type="button" class={`work mine on ${v.no ? 'no' : 'yes'} ${v.banned ? 'forbidden' : ''}`} aria-label={say('hud.def.mine')}
       onClick={(e) => {
         if (!hud.order({ k: 'upgradeMine' }, 'build', e.currentTarget)) shakeNo(e.currentTarget);
       }}
@@ -150,8 +156,8 @@ function Mine(): JSX.Element {
       <Cut w={100} h={66} seed={241} fill="#6b4a12" skew={3} shadow={2} margin={2} />
       <Ico name="mine" size={42} class="work-pic" />
       <Key class="mine-key">M</Key>
-      <b class="mine-more">{v.full ? say('hud.def.lv', { n: v.level }) : `+${v.more}/s`}</b>
-      {v.full ? <Ico name="lock" size={22} class="work-ok" /> : <Price cost={v.cost} class="mini" />}
+      <b class={v.banned ? 'mine-ban' : 'mine-more'}>{v.banned ? say('hud.def.banned') : v.full ? say('hud.def.lv', { n: v.level }) : `+${v.more}/s`}</b>
+      {v.banned || v.full ? <Ico name="lock" size={22} class="work-ok" /> : <Price cost={v.cost} class="mini" />}
     </button>
   );
 }

@@ -2,7 +2,7 @@ import type { AgeDef } from '../types';
 
 /**
  * Les 6 âges. hpMul / dmgMul / costMul multiplient les gabarits de rôle (templates.ts).
- * À or égal, une armée qui a un âge d'avance vaut environ 10 % de troupes en plus (tools/balance/roster.ts --step).
+ * À or égal, une armée qui a un âge d'avance vaut environ 10 % de troupes en plus (mesuré avec clash, tools/balance/arena.ts).
  */
 export const AGES: readonly AgeDef[] = [
   { id: 0, name: { fr: 'Préhistoire', en: 'Stone Age' }, xp: 0, gold: 0, time: 0, hpMul: 1, dmgMul: 1, costMul: 1, armor: 10, passive: 13, baseHp: 18500 },

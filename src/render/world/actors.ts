@@ -2,6 +2,7 @@ import { Container } from 'pixi.js';
 import { getUnit } from '../../sim/index';
 import type { SimEvent, SimState, Team, Unit, UnitDef, WeaponFx } from '../../sim/types';
 import { groundY, type UnitView, type UnitViewFactory } from '../contracts';
+import { ofWave, waveAt } from '../rally';
 import type { Camera } from './camera';
 import { type Label, newLabel } from './overhead';
 import { rgb } from './quads';
@@ -145,9 +146,17 @@ export class Actors {
 
   /**
    * Réactions des marionnettes : le coup arrête, plie et pousse. Renvoie ce que la caméra doit en sentir, 0..1.
+   * wave : sursaut d'une base survenu au même tick.
    */
-  hit(e: Extract<SimEvent, { k: 'hit' }>): number {
+  hit(e: Extract<SimEvent, { k: 'hit' }>, wave: Extract<SimEvent, { k: 'rally' }> | null = null): number {
     const a = e.dstKind === 1 ? this.byId.get(e.dst) : undefined;
+    if (a && wave && ofWave(e, wave)) {
+      // L'onde les cueille l'un après l'autre : chacun reste cloué sur place jusqu'à son passage, puis s'envole.
+      a.hurt = 0;
+      a.view.flinch(e.dir, 1, e.type);
+      this.stop(a, Math.max(40, 1000 * waveAt(Math.abs(e.x - wave.x) / wave.r)), 1);
+      return 0;
+    }
     const src = e.src >= 0 ? this.byId.get(e.src) : undefined;
     const by = MELEE.has(e.fx) ? src : undefined;
     // Un géant qui frappe se sent dans toute la salle, un fantassin à peine.

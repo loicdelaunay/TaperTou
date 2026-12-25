@@ -9,6 +9,8 @@ export const SIGNS = {
   lastSquare: { fr: 'MÊME PAS MORT\u00a0!', en: 'NOT DEAD YET!' },
   tailDrop: { fr: 'GARDE LA QUEUE\u00a0!', en: 'KEEP THE TAIL!' },
   taken: { fr: 'PRIS\u00a0!', en: 'TAKEN!' },
+  rally: { fr: 'DEHORS\u00a0!', en: 'GET OUT!' },
+  rallyAgain: { fr: 'ENCORE VOUS\u00a0?!', en: 'YOU AGAIN?!' },
   wave: { fr: 'VAGUE {n}', en: 'WAVE {n}' },
   boss: { fr: 'VAGUE {n}, UN BOSS\u00a0!', en: 'WAVE {n}, A BOSS!' },
   clear: { fr: 'VAGUE REPOUSSÉE', en: 'WAVE REPELLED' },

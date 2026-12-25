@@ -152,7 +152,7 @@ export interface XpLine {
 /** En dessous, la partie est trop courte pour être honnête : ni XP, ni exploit. Abandonner en boucle ne rapporte rien. */
 const SERIOUS_MINUTES = 1;
 
-/** Détail de l'XP gagnée, à afficher ligne par ligne. Une partie de dix minutes rapporte environ 250 XP, gagnée ou non loin. */
+/** Détail de l'XP gagnée, à afficher ligne par ligne. Une partie de quinze minutes rapporte 200 à 400 XP, selon l'issue. */
 export function xpLines(f: Feat | null): XpLine[] {
   if (!f || f.minutes < SERIOUS_MINUTES) return [];
   const lines: XpLine[] = [
@@ -223,10 +223,10 @@ export const TITLES: readonly TitleDef[] = [
   { id: 'spotless', name: { fr: 'Pas un pli', en: 'Not a Crease' }, how: { fr: 'Gagne sans que ta base soit abîmée', en: 'Win with your base in mint condition' }, feat: (f) => f.won === true && f.base >= 0.99 },
   { id: 'taped', name: { fr: 'Tenu par le scotch', en: 'Held Together by Tape' }, how: { fr: 'Gagne avec une base à moins de 15 % de PV', en: 'Win with your base below 15% HP' }, feat: (f) => f.won === true && f.base > 0 && f.base < 0.15 },
   { id: 'handmade', name: { fr: 'Fait main', en: 'Handmade' }, how: { fr: 'Gagne une escarmouche sans lancer de pouvoir', en: 'Win a skirmish without casting a power' }, feat: (f) => f.won === true && f.mode === 'skirmish' && f.powers === 0 },
-  { id: 'weather', name: { fr: 'Bulletin météo', en: 'Weather Warning' }, how: { fr: 'Lance 20 pouvoirs en une partie', en: 'Cast 20 powers in one match' }, feat: (f) => f.powers >= 20 },
+  { id: 'weather', name: { fr: 'Bulletin météo', en: 'Weather Warning' }, how: { fr: 'Lance 40 pouvoirs en une partie', en: 'Cast 40 powers in one match' }, feat: (f) => f.powers >= 40 },
   { id: 'agent', name: { fr: 'Agent de star', en: 'Talent Agent' }, how: { fr: 'Fais gagner 5 étoiles à une troupe', en: 'Raise a unit to 5 stars' }, feat: (f) => f.best.level >= 5 },
   { id: 'velvet', name: { fr: 'Parle à ma main', en: 'Talk to the Hand' }, how: { fr: 'Pare 40 coups en une partie', en: 'Parry 40 hits in one match' }, feat: (f) => f.parries >= 40 },
-  { id: 'richLoser', name: { fr: 'Le plus riche du cimetière', en: 'Richest in the Graveyard' }, how: { fr: 'Perds avec 3 000 pièces d\'or en caisse', en: 'Lose with 3,000 gold in the bank' }, feat: (f) => f.won === false && f.gold >= 3000 },
+  { id: 'richLoser', name: { fr: 'Le plus riche du cimetière', en: 'Richest in the Graveyard' }, how: { fr: 'Perds avec 10 000 pièces d\'or en caisse', en: 'Lose with 10,000 gold in the bank' }, feat: (f) => f.won === false && f.gold >= 10_000 },
   { id: 'trouble', name: { fr: 'Collectionneur d\'ennuis', en: 'Trouble Collector' }, how: { fr: 'Gagne une escarmouche avec 4 défis actifs', en: 'Win a skirmish with 4 challenges on' }, feat: (f) => f.won === true && f.mode === 'skirmish' && f.mutators >= 4 },
   { id: 'social', name: { fr: 'Bête de scène', en: 'Party Animal' }, how: { fr: 'Joue une partie avec un autre humain', en: 'Play a match with another human' }, feat: (f) => f.humans >= 2 },
 ];
