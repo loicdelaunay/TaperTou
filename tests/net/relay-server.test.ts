@@ -95,12 +95,12 @@ describe('serveur de jeu, sur de vraies sockets', () => {
 
 describe('provenance', () => {
   const from = (remoteAddress: string, real?: string): string => sourceOf({ headers: real ? { 'x-real-ip': real } : {}, socket: { remoteAddress } } as never);
-    expect(from('127.0.0.1', '::ffff:203.0.113.7')).toBe('203.0.113.7');
   it('ne croit que nginx, sur cette machine', () => {
     expect(from('127.0.0.1', '203.0.113.7')).toBe('203.0.113.7');
     expect(from('::ffff:127.0.0.1', '203.0.113.7')).toBe('203.0.113.7');
     expect(from('198.51.100.2', '203.0.113.7')).toBe('198.51.100.2');
     expect(from('127.0.0.1')).toBe('127.0.0.1');
+    expect(from('127.0.0.1', '::ffff:203.0.113.7')).toBe('203.0.113.7');
   });
   it('réunit les adresses IPv6 d’un même abonné', () => {
     expect(from('::1', '2001:db8:1:2:aaaa::1')).toBe(from('::1', '2001:DB8:0001:2:bbbb:cccc:dddd:eeee'));
