@@ -17,6 +17,7 @@ Prends la dernière version sur la page des [publications](https://github.com/lo
 | Ton ordinateur | Fichier | Premier lancement |
 |---|---|---|
 | Windows | `TaperTou-Setup-….exe` | Si Windows affiche un avertissement : « Informations complémentaires », puis « Exécuter quand même » |
+| Android | [`TaperTou-android.apk`](https://github.com/loicdelaunay/TaperTou/releases/latest/download/TaperTou-android.apk) | Autorise ton navigateur à installer des applis. Voir [android/](android/README.md) |
 | Linux, Steam Deck | `….AppImage` | Autorise l'exécution dans les propriétés du fichier |
 | Ubuntu, Debian | `….deb` | Ouvre-le avec l'installateur de paquets |
 | Mac (Intel et Apple Silicon) | `….dmg` | Réglages Système, « Confidentialité et sécurité », « Ouvrir quand même » |
@@ -72,7 +73,7 @@ npm run build:web # la version web, dans release/ (demande ffmpeg)
 | [docs/STYLE.md](docs/STYLE.md) | la direction artistique |
 | [deploy/web/README.md](deploy/web/README.md) | la version web : ce qu'il y a sur le serveur, la mettre à jour, revenir en arrière |
 
-**Sortir une version** : augmenter `version` dans `package.json`, écrire sa section dans `CHANGELOG.md`, pousser sur `main`. GitHub fabrique les versions Windows, Linux et web, les publie, puis y ajoute la version Mac dès qu'il trouve un Mac libre. Sur le site, la nouvelle version se met en ligne avec `deploy/web/install.sh`.
+**Sortir une version** : augmenter `version` dans `package.json`, écrire sa section dans `CHANGELOG.md`, pousser sur `main`. GitHub fabrique les versions Windows, Linux, Android et web, les publie, puis y ajoute la version Mac dès qu'il trouve un Mac libre. Sur le site, la nouvelle version se met en ligne avec `deploy/web/install.sh`.
 
 ## Crédits
 

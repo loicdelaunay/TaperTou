@@ -2,6 +2,20 @@
 
 <!-- Une section « ## version » par publication, écrite pour les joueurs. Elle est affichée telle quelle sur GitHub et dans le jeu : un paragraphe par ligne, sans retour à la ligne au milieu d'une phrase. -->
 
+## 0.1.5
+
+Le théâtre tient maintenant dans ta poche.
+
+### Nouveau
+
+- **TaperTou est une appli Android.** Plein écran, jouable sans connexion, et elle te propose elle-même les nouvelles versions. Android 8 ou plus récent.
+- **Inviter depuis l'appli** ouvre la feuille de partage du téléphone : le lien part droit dans la bonne conversation.
+
+### Mieux sur téléphone
+
+- **Rien ne se cache plus derrière la caméra** ni dans les coins arrondis, dans l'appli comme dans un navigateur. Le décor, lui, va jusqu'aux bords.
+- **Téléphones pliables :** plie ou déplie en pleine partie, l'interface s'adapte et la bataille continue.
+
 ## 0.1.4
 
 Tes amis habitent loin ? Le théâtre ouvre ses portes à tout Internet.
