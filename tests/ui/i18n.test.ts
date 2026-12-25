@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { settings } from '../../src/app/store';
+import { settings, touch } from '../../src/app/store';
+import { COMMON } from '../../src/i18n/common';
+import { HUD } from '../../src/i18n/hud';
 import { t, typeset } from '../../src/i18n/index';
+import { MENUS } from '../../src/i18n/menus';
 
 const speak = (lang: 'fr' | 'en'): void => {
   settings.value = { ...settings.value, lang };
@@ -28,6 +31,23 @@ describe('noms insérés dans une phrase', () => {
   });
   it('s\'affichent tels quels, même avec des signes bizarres', () => {
     expect(t('hud.show.fallen', { name: '$& {name}' })).toBe('La base de $& {name} est tombée !');
+  });
+});
+
+describe('textes pour qui joue avec les doigts', () => {
+  afterEach(() => {
+    touch.value = false;
+  });
+  it('remplacent ceux de la souris, et laissent les autres en place', () => {
+    expect([t('hud.help.title'), t('hud.help.zoom')]).toEqual(['Touches et souris', 'Zoomer']);
+    touch.value = true;
+    expect([t('hud.help.title'), t('hud.help.zoom')]).toEqual(['Du bout des doigts', 'Zoomer']);
+  });
+  it('doublent toujours un texte qui existe', () => {
+    const keys = Object.keys({ ...COMMON, ...HUD, ...MENUS });
+    const doubles = keys.filter((k) => k.endsWith('.touch'));
+    expect(doubles.length).toBeGreaterThan(0);
+    expect(doubles.filter((k) => !keys.includes(k.slice(0, -'.touch'.length)))).toEqual([]);
   });
 });
 

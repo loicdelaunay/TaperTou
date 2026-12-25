@@ -147,6 +147,7 @@ export const HUD = {
   'hud.tip.weak': { fr: 'Peine contre : {list}', en: 'Struggles against: {list}' },
   'hud.tip.fears': { fr: 'Son point faible : dégâts de type {list}', en: 'Weak spot: {list} damage' },
   'hud.tip.shopHow': { fr: 'Clic : une troupe. Clic droit : annuler la dernière.', en: 'Click: one troop. Right click: cancel the last one.' },
+  'hud.tip.shopHow.touch': { fr: 'Touche : une troupe. Pour l\'annuler, touche-la sur sa corde à linge.', en: 'Tap: one troop. To cancel it, tap it on its clothesline.' },
   'hud.tip.upgradeText': { fr: '+{n} de PV et de dégâts, +{half} de blindage pour toutes ces troupes, y compris celles déjà sorties.', en: '+{n} HP and damage, +{half} armor for all these troops, including those already out.' },
   'hud.tip.upgradeHow': { fr: 'Raccourci : Maj + {n}', en: 'Shortcut: Shift + {n}' },
 
@@ -204,6 +205,7 @@ export const HUD = {
   'hud.power.ready': { fr: 'Prêt', en: 'Ready' },
   'hud.power.aiming': { fr: 'Vise !', en: 'Aim!' },
   'hud.power.how': { fr: 'Clique ici, puis sur le champ de bataille ou la carte.', en: 'Click here, then on the battlefield or the map.' },
+  'hud.power.aimHelp.touch': { fr: 'Touche le champ de bataille ou la carte. Retouche le pouvoir pour renoncer.', en: 'Tap the battlefield or the map. Tap the power again to cancel.' },
   'hud.power.aimHelp': { fr: 'Clique sur le champ de bataille ou sur la carte. Clic droit ou Échap pour renoncer.', en: 'Click on the battlefield or the map. Right click or Esc to cancel.' },
 
   /* ── Technologies ── */
@@ -220,6 +222,7 @@ export const HUD = {
   'hud.tech.advised': { fr: 'Conseillé', en: 'Advised' },
   'hud.tech.guide': { fr: 'Tracé conseillé', en: 'Suggested path' },
   'hud.tech.none': { fr: 'Aucune recherche en cours. Clique sur une pièce pour la coudre.', en: 'Nothing underway. Click a piece to start sewing.' },
+  'hud.tech.none.touch': { fr: 'Aucune recherche en cours. Touche une pièce pour la coudre.', en: 'Nothing underway. Tap a piece to start sewing.' },
   'hud.tech.now': { fr: 'En cours : {tech}, encore {t}', en: 'Underway: {tech}, {t} left' },
   'hud.tech.cancel': { fr: 'Annuler et récupérer l\'or', en: 'Cancel and refund' },
 
@@ -244,6 +247,7 @@ export const HUD = {
   'hud.note.lateSub': { fr: 'Elles prennent {x} de dégâts, et de plus en plus. Mort subite à {t}.', en: 'They take {x} damage, and rising. Sudden death at {t}.' },
   'hud.note.attacked': { fr: 'Ta base est attaquée !', en: 'Your base is under attack!' },
   'hud.note.attackedSub': { fr: 'Clique, ou appuie sur Espace, pour y aller.', en: 'Click, or press Space, to go there.' },
+  'hud.note.attackedSub.touch': { fr: 'Touche cet avis pour y aller.', en: 'Tap this note to go there.' },
   'hud.note.gift': { fr: 'Un allié t\'envoie {n} or', en: 'An ally sends you {n} gold' },
   'hud.note.bonus': { fr: '{n} or de renfort', en: '{n} bonus gold' },
   'hud.note.wavePaid': { fr: 'Vague repoussée : {n} or', en: 'Wave beaten: {n} gold' },
@@ -282,6 +286,7 @@ export const HUD = {
 
   /* ── Campagne ── */
   'hud.dialog.skip': { fr: 'Clic : passer', en: 'Click: skip' },
+  'hud.dialog.skip.touch': { fr: 'Passer', en: 'Skip' },
 
   /* ── À plusieurs ── */
   'hud.chat.title': { fr: 'Discussion', en: 'Chat' },
@@ -353,6 +358,7 @@ export const HUD = {
 
   /* ── Touches ── */
   'hud.help.title': { fr: 'Touches et souris', en: 'Keys and mouse' },
+  'hud.help.title.touch': { fr: 'Du bout des doigts', en: 'At your fingertips' },
   'hud.key.esc': { fr: 'Échap', en: 'Esc' },
   'hud.key.space': { fr: 'Espace', en: 'Space' },
   'hud.help.shop': { fr: 'Envoyer une troupe, le géant ou le champion', en: 'Send a troop, the giant or the champion' },
@@ -372,19 +378,29 @@ export const HUD = {
   'hud.mouse.map': { fr: 'Clic sur la carte', en: 'Click on the map' },
   'hud.mouse.cancel': { fr: 'Clic droit', en: 'Right click' },
   'hud.mouse.alt': { fr: 'Alt + clic', en: 'Alt + click' },
+  'hud.touch.drag': { fr: 'Un doigt glissé sur la scène', en: 'One finger dragged on the stage' },
+  'hud.touch.pinch': { fr: 'Deux doigts écartés ou serrés', en: 'Two fingers, apart or together' },
+  'hud.touch.map': { fr: 'Toucher la carte', en: 'Tap the map' },
+  'hud.touch.look': { fr: 'Toucher une troupe', en: 'Tap a troop' },
+  'hud.touch.hold': { fr: 'Laisser le doigt sur un bouton', en: 'Rest a finger on a button' },
   'hud.help.camera': { fr: 'Déplacer la vue', en: 'Move the view' },
   'hud.help.drag': { fr: 'Attraper le décor', en: 'Grab the scenery' },
   'hud.help.zoom': { fr: 'Zoomer', en: 'Zoom' },
   'hud.help.map': { fr: 'Sauter à cet endroit', en: 'Jump there' },
   'hud.help.cancel': { fr: 'Renoncer à viser, annuler une troupe', en: 'Stop aiming, cancel a troop' },
+  'hud.help.look': { fr: 'Voir qui c\'est', en: 'See who it is' },
+  'hud.help.read': { fr: 'Lire ce qu\'il fait', en: 'Read what it does' },
   'hud.help.ping': { fr: 'Faire signe aux alliés', en: 'Signal your allies' },
 
   /* ── Bulles d'aide ── */
   'hud.hint.train': { fr: 'Clique sur une troupe pour l\'envoyer. Elle se bat toute seule.', en: 'Click a troop to send it. It fights on its own.' },
+  'hud.hint.train.touch': { fr: 'Touche une troupe pour l\'envoyer. Elle se bat toute seule.', en: 'Tap a troop to send it. It fights on its own.' },
   'hud.hint.muster': { fr: 'Tes troupes se rassemblent devant la porte et partent en bande : à {n}, ou au bout de {t}.', en: 'Your troops gather at the gate and leave as a gang: {n} strong, or after {t}.' },
   'hud.hint.camera': { fr: 'Pour voir plus loin : clique sur cette carte, pousse la souris au bord de l\'écran, ou prends les flèches. La molette zoome.', en: 'To look further: click this map, push the mouse to the screen edge, or use the arrows. The wheel zooms.' },
+  'hud.hint.camera.touch': { fr: 'Pour voir plus loin : glisse un doigt sur la scène, ou touche cette carte. À deux doigts, tu zoomes.', en: 'To look further: drag a finger across the stage, or tap this map. Two fingers zoom.' },
   'hud.hint.mine': { fr: 'Améliore ta mine : elle rapporte de l\'or tout le reste de la partie.', en: 'Upgrade your mine: it pays gold for the rest of the match.' },
   'hud.hint.power': { fr: 'Ton pouvoir est prêt ({key}). Choisis-le, puis clique au milieu des ennemis.', en: 'Your power is ready ({key}). Pick it, then click in the middle of the enemies.' },
+  'hud.hint.power.touch': { fr: 'Ton pouvoir est prêt. Choisis-le, puis touche le milieu des ennemis.', en: 'Your power is ready. Pick it, then tap the middle of the enemies.' },
   'hud.hint.evolve': { fr: 'Tu peux changer d\'âge ! Tout devient meilleur, même ta base.', en: 'You can move on to the next age! Everything gets better, even your base.' },
   'hud.hint.save': { fr: 'Ton expérience est au complet ! Mets {n} or de côté, et change d\'âge.', en: 'Your experience is complete! Save up {n} gold, then move on to the next age.' },
   'hud.hint.wear': { fr: 'En début de partie, les bases sont coriaces. Elles s\'usent avec le temps : l\'horloge te dit à quel point.', en: 'Bases are tough early on. They wear out over time: the clock tells you how much.' },
@@ -392,5 +408,7 @@ export const HUD = {
   'hud.hint.turret': { fr: 'Ce socle est vide. Pose une tourelle pour protéger ta base.', en: 'This socket is empty. Add a turret to protect your base.' },
   'hud.hint.role': { fr: 'Tu envoies souvent la même troupe ? Améliore-la juste ici.', en: 'Always sending the same troop? Upgrade it right here.' },
   'hud.hint.tips': { fr: 'Passe la souris sur une troupe pour savoir qui elle bat, et qui la bat.', en: 'Hover over a troop to see who it beats, and who beats it.' },
+  'hud.hint.tips.touch': { fr: 'Laisse le doigt sur une troupe pour savoir qui elle bat, et qui la bat.', en: 'Rest your finger on a troop to see who it beats, and who beats it.' },
   'hud.hint.close': { fr: 'Clic : j\'ai compris', en: 'Click: got it' },
+  'hud.hint.close.touch': { fr: 'Touche : j\'ai compris', en: 'Tap: got it' },
 } as const;

@@ -1,4 +1,5 @@
 import { Container, Sprite, type Renderer } from 'pixi.js';
+import { PATIENT } from '../../app/assets';
 import { session, settings } from '../../app/store';
 import { foeName } from '../../i18n/hud';
 import {
@@ -543,20 +544,20 @@ export class Base implements BaseView {
     const ready = this.early?.age === age ? this.early.plate : null;
     if (ready) this.early = null;
     else this.forget();
-    void (ready ?? this.fetch(age)).then((plate) => {
+    void (ready ?? this.fetch(age, PATIENT)).then((plate) => {
       if (this.act === act) act.plate = plate;
       else plate?.release();
     });
   }
 
-  private fetch(age: AgeId): Promise<Plate | null> {
+  private fetch(age: AgeId, waits?: readonly number[]): Promise<Plate | null> {
     const { race } = this.config.players[this.player]!;
-    return acquirePlate(`base_${race}_${age}`, race, age, this.color);
+    return acquirePlate(`base_${race}_${age}`, race, age, this.color, waits);
   }
   private foresee(age: AgeId): void {
     if (this.early?.age === age) return;
     this.forget();
-    this.early = { age, plate: this.fetch(age) };
+    this.early = { age, plate: this.fetch(age, PATIENT) };
   }
   private forget(): void {
     void this.early?.plate.then((p) => p?.release());
@@ -569,6 +570,8 @@ export class Base implements BaseView {
   }
 
   private playEvolve(act: Extract<Act, { k: 'evolve' }>, dt: number): void {
+    // Connexion lente ou coupée : l'ancienne base reste debout tant que la nouvelle n'est pas arrivée.
+    if (act.plate === undefined) return;
     const kit = this.kit!;
     const before = act.t;
     act.t += dt;
@@ -579,7 +582,7 @@ export class Base implements BaseView {
         this.house.squash.x = 0;
       }
       if (before < FOLD * 0.8 && act.t >= FOLD * 0.8) this.blast(1);
-      if (act.t < RISE || act.plate === undefined) return;
+      if (act.t < RISE) return;
       act.rose = 0;
       if (act.plate) {
         const house = this.settle(act.plate);

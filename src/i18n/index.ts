@@ -1,4 +1,4 @@
-import { settings } from '../app/store';
+import { settings, touch } from '../app/store';
 import type { LText } from '../sim/types';
 import { COMMON } from './common';
 import { HUD } from './hud';
@@ -29,9 +29,12 @@ const insert = (text: string, params: Params): string =>
     return (de ? of(name) : name) + (own && /s$/i.test(name) ? "'" : own);
   });
 
-/** Texte d'interface dans la langue choisie. Réactif : à appeler pendant le rendu d'un composant. */
+/**
+ * Texte d'interface dans la langue choisie. Réactif : à appeler pendant le rendu d'un composant.
+ * « clé.touch », si elle existe, remplace « clé » pour qui joue avec les doigts.
+ */
 export function t(key: Key, params?: Params): string {
-  const entry = ALL[key as string];
+  const entry = (touch.value && ALL[`${key}.touch`]) || ALL[key as string];
   if (!entry) return String(key);
   const text = entry[settings.value.lang];
   return params ? insert(text, params) : text;

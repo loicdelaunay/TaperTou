@@ -35,6 +35,24 @@ jobs:
         run: npx vite build
       - name: Construction du processus principal
         run: node tools/build-main.mjs
+      - name: Installer ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      - name: Construction et contrôle de la version web
+        run: npm run build:web && node tools/web/check.mjs
+
+  # Le site est sur un serveur partagé avec d'autres projets : son installateur est essayé pour de vrai, nginx et systemd compris, face à
+  # toutes les pannes auxquelles il doit survivre.
+  serveur:
+    name: Installation de la version web
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends nginx shellcheck
+      - run: shellcheck deploy/web/install.sh
+      - run: sudo env DISPOSABLE=yes bash tests/tools/install-web.sh
 
   # Long, donc seulement à la demande : lancement manuel, ou « [paquets] » dans le message du dernier commit.
   paquets:

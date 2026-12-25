@@ -3,7 +3,7 @@
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto;
   justify-items: center;
-  padding: 3.4vh 3rem 1.6rem;
+  padding: 3.4dvh 3rem 1.6rem;
 }
 .m-fin .m-confettis i {
   left: calc(mod(var(--i) * 37, 100) * 1%);

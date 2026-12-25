@@ -1,7 +1,7 @@
 import type { JSX } from 'preact';
 import { useMemo } from 'preact/hooks';
 import { signal } from '@preact/signals';
-import { profile } from '../../app/store';
+import { keep, profile, recall, touch } from '../../app/store';
 import {
   AGES, RACES, TECH_BY_ID, TICK_RATE, techCost, techStatus, techTicks, techTree,
   type RaceId, type TechBranch, type TechDef, type TechStatus,
@@ -44,18 +44,20 @@ const HALF = 72;
 /** Place prise au-dessus et au-dessous par le reste de l'interface, à son échelle à elle. */
 const OVER = 114;
 const UNDER = 190;
+/** Hauteur d'écran, en px, sous laquelle le patron recouvre la rangée du bas : sur un téléphone, il tiendrait sinon sur un timbre-poste. */
+const PHONE = 540;
 
 const GUIDE_KEY = 'tapertou.techGuide';
 /** Tracé conseillé : affiché d'office pendant les premières parties, puis selon le choix du joueur. */
 const guide = signal<boolean | null>(null);
 function guided(): boolean {
   if (guide.value !== null) return guide.value;
-  const saved = globalThis.localStorage?.getItem(GUIDE_KEY);
+  const saved = recall(GUIDE_KEY);
   return saved ? saved === '1' : profile.value.stats.games < 8;
 }
 function setGuide(on: boolean): void {
   guide.value = on;
-  globalThis.localStorage?.setItem(GUIDE_KEY, on ? '1' : '0');
+  keep(GUIDE_KEY, on ? '1' : '0');
 }
 
 const colX = (tier: number): number => LEFT + (tier - 1) * COL + (COL - PIECE) / 2;
@@ -69,9 +71,12 @@ export function TechTree(): JSX.Element {
   const advice = useLive((h) => (guided() && h.acting ? nextAdvice(h.state, h.player, 3).map((t) => t.id) : []));
   // Le patron se glisse entre le haut et la rangée du bas : il a sa propre échelle quand l'interface est agrandie.
   const u = hud.unit.value;
-  const own = Math.min(u, innerWidth / (W + 24), (innerHeight - (OVER + UNDER) * u) / H);
+  const own = Math.min(u, innerWidth / (W + 24), (innerHeight - (OVER + (innerHeight < PHONE ? 0 : UNDER)) * u) / H);
+  // Au doigt ou dans une petite fenêtre de navigateur, les textes rapetissent avec le patron au lieu de sortir des pièces : pour lire,
+  // on laisse le doigt ou la souris dessus.
+  const floor = touch.value || !window.tapertou ? { '--px': `${Math.min(1, own * 1.5)}px` } : {};
   return (
-    <div class="tech-panel on" style={{ '--u': `${own}px`, top: `${OVER * u}px`, width: U(W), height: U(H) }} role="dialog" aria-label={say('hud.tech.title')}>
+    <div class="tech-panel on" style={{ '--u': `${own}px`, ...floor, top: `${OVER * u}px`, width: U(W), height: U(H) }} role="dialog" aria-label={say('hud.tech.title')}>
       <Tissue age={age} />
       <header>
         <h2>{say('hud.tech.title')}</h2>

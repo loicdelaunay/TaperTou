@@ -1,4 +1,5 @@
 import type { AgeId, SimEvent, SimState } from '../sim/types';
+import { insist } from '../app/assets';
 import type { Settings } from '../app/contracts';
 import { Bank } from './bank';
 import type { AudioEngine, MusicScene, UiSound } from './contracts';
@@ -31,6 +32,8 @@ export class GameAudio implements AudioEngine {
   private scene: MusicScene = { k: 'silence' };
   /** L'application a-t-elle déjà donné une intensité ? Sinon on suit celle des combats entendus. */
   private told = false;
+  /** Page cachée : les coups d'une partie qui continue ne doivent pas s'entasser, pour éclater tous à la fois au retour. */
+  private hushed = false;
 
   constructor(private readonly options: AudioOptions = {}) {
     this.forge = new Forge(options.worker ?? true);
@@ -45,11 +48,16 @@ export class GameAudio implements AudioEngine {
     if (c instanceof AudioContext && c.state !== 'running') await c.resume();
   }
 
+  hush(on: boolean): void {
+    this.hushed = on;
+    if (this.ctx instanceof AudioContext) void (on ? this.ctx.suspend() : this.ctx.resume()).catch(() => {});
+  }
+
   private wire(ctx: BaseAudioContext): void {
     this.ctx = ctx;
     this.mixer = new Mixer(ctx);
     this.director = new Director(this.bank, this.mixer);
-    this.player = new MusicPlayer(ctx, this.mixer.music, this.forge, this.options.musicBase ?? 'assets/music/', this.options.fetch ?? ((url) => fetch(url)));
+    this.player = new MusicPlayer(ctx, this.mixer.music, this.forge, this.options.musicBase ?? 'assets/music/', this.options.fetch ?? ((url) => insist(() => fetch(url))));
     this.apply();
     this.player.play(this.scene);
   }
@@ -72,7 +80,7 @@ export class GameAudio implements AudioEngine {
 
   onTick(state: SimState, events: readonly SimEvent[], me: number, camX: number, span: number): void {
     const d = this.director;
-    if (!d) return;
+    if (!d || this.hushed) return;
     d.onTick(state, events, me, camX, span);
     for (const e of events) {
       // L'âge suivant se prépare pendant la transformation : sa musique est prête quand elle s'achève

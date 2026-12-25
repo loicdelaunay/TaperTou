@@ -1,0 +1,108 @@
+# La version Mac, à part. GitHub met parfois des heures à prêter un Mac : ni les joueurs sous Windows, Linux et dans le navigateur, ni la
+# publication suivante ne doivent l'attendre. Elle est donc construite après coup, depuis la version publiée, dont elle rejoint la page.
+# D'ici là, un TaperTou installé sur Mac ne trouve pas latest-mac.yml et ne dit rien (electron/updater.ts) : il n'annoncera la nouvelle
+# version que lorsqu'elle existera pour lui.
+name: Version Mac
+
+on:
+  # À chaque passage de « Publication », même sans rien à publier : une version Mac qui a échoué est ainsi retentée toute seule.
+  workflow_run:
+    workflows: [Publication]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Une seule à la fois : la suivante regarde, une fois son tour venu, s'il manque encore quelque chose.
+concurrency:
+  group: mac
+  cancel-in-progress: false
+
+env:
+  GH_REPO: ${{ github.repository }}
+
+jobs:
+  manque:
+    name: Manque-t-il la version Mac ?
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.head_branch == 'main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.lire.outputs.version }}
+    steps:
+      # Vide si la dernière publication a déjà la sienne. Un envoi coupé en route laisse un fichier du même nom, mais pas « uploaded ».
+      - id: lire
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(gh api "repos/$GH_REPO/releases/latest" --jq 'select(all(.assets[]; .name != "latest-mac.yml" or .state != "uploaded")) | .tag_name | ltrimstr("v")')
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "${version:+La version Mac de **$version** va être construite.}" >> "$GITHUB_STEP_SUMMARY"
+
+  mac:
+    name: Mac
+    needs: manque
+    if: needs.manque.outputs.version != ''
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      # Le code de la version publiée, même si main a avancé depuis.
+      - uses: actions/checkout@v7
+        with:
+          ref: v${{ needs.manque.outputs.version }}
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      # Les mêmes commandes que pour Windows et Linux dans release.yml.
+      - run: node build/release-notes.ts release/notes.md
+      - run: npm run build
+      - run: npx electron-builder --mac --publish never "-c.releaseInfo.releaseNotesFile=release/notes.md"
+        env:
+          # Pas de certificat : on ne cherche pas dans le trousseau de la machine.
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - uses: actions/upload-artifact@v7
+        with:
+          name: installeur-Mac
+          path: |
+            release/TaperTou-*.dmg
+            release/TaperTou-*.blockmap
+            release/latest-mac.yml
+          if-no-files-found: error
+          retention-days: 7
+
+  ajout:
+    name: Ajout à la publication
+    needs: [manque, mac]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Seule étape qui peut écrire dans le dépôt ; elle n'exécute aucun code venu de lui.
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.manque.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: installeur-Mac
+          path: fichiers
+      - name: Vérifier les fichiers
+        working-directory: fichiers
+        run: |
+          jeu="TaperTou-$VERSION-mac.dmg"
+          for fichier in "$jeu" "$jeu.blockmap" latest-mac.yml; do
+            test -s "$fichier" || { echo "::error::$fichier est absent ou vide."; exit 1; }
+          done
+          grep -qx "version: $VERSION" latest-mac.yml || { echo "::error::latest-mac.yml n'annonce pas la version $VERSION."; exit 1; }
+          grep -qF "url: $jeu" latest-mac.yml || { echo "::error::latest-mac.yml ne désigne pas $jeu."; exit 1; }
+      # L'annonce en dernier : dès qu'elle est là, les Mac proposent la mise à jour, et le jeu doit déjà les attendre.
+      - name: Ajouter à la publication
+        working-directory: fichiers
+        run: |
+          gh release upload "v$VERSION" "TaperTou-$VERSION-mac.dmg" "TaperTou-$VERSION-mac.dmg.blockmap" --clobber
+          gh release upload "v$VERSION" latest-mac.yml --clobber
+          echo "La version Mac a rejoint **$VERSION** : https://github.com/$GH_REPO/releases/tag/v$VERSION" >> "$GITHUB_STEP_SUMMARY"

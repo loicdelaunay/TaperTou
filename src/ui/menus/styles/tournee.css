@@ -214,7 +214,7 @@
 }
 /* Sur un petit écran, le tableau cède la place au texte : les objectifs doivent se lire sans dérouler. */
 .m-tableau {
-  height: clamp(10rem, 100vh - 47rem, 26vh);
+  height: clamp(10rem, 100dvh - 47rem, 26dvh);
 }
 .m-tableau .m-pantin {
   --h: 73cqh;

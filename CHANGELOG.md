@@ -2,6 +2,20 @@
 
 <!-- Une section « ## version » par publication, écrite pour les joueurs. Elle est affichée telle quelle sur GitHub et dans le jeu : un paragraphe par ligne, sans retour à la ligne au milieu d'une phrase. -->
 
+## 0.1.2
+
+Le théâtre s'installe aussi dans ton navigateur : plus rien à télécharger pour une petite bagarre.
+
+### Nouveau
+
+- **TaperTou se joue dans le navigateur**, sur loicdelaunay.com/tapertou. Escarmouche, survie, défis et campagne y sont, contre l'ordinateur. Pour jouer en réseau avec tes amis, il faut toujours le jeu installé.
+- **Au doigt aussi**, sur la tablette ou le téléphone qui ouvre cette page : un doigt déplace la caméra, deux doigts zooment, et tu tapes pour tout le reste.
+
+### Bon à savoir
+
+- Ta progression dans le navigateur est à part de celle du jeu installé.
+- La version Mac arrive désormais un peu après les autres : elle ne les fait plus attendre.
+
 ## 0.1.1
 
 Première mise à jour ! Des missions réparées, et des sièges bien plus spectaculaires.

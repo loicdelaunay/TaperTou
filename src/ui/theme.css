@@ -23,6 +23,9 @@
   --kraft: #d6ad78;
   --bois: #7a4a2b;
   --rideau: #a3182a;
+  --rideau-2: #7d1526;
+  /* Plis de papier d'un rideau, à poser sur sa couleur quand son image manque. */
+  --plis: repeating-linear-gradient(90deg, rgb(26 17 38 / 0.42) 0 1.2rem, transparent 1.8rem 4.4rem, rgb(255 255 255 / 0.08) 4.8rem 5.8rem, rgb(26 17 38 / 0.42) 7rem);
 
   --titre: 'Protest Strike', 'Barlow Semi Condensed', sans-serif;
   --texte: 'Barlow Semi Condensed', 'Arial Narrow', sans-serif;
@@ -45,8 +48,18 @@ body,
   background: var(--encre);
   color: var(--encre);
   font: 600 1rem/1.35 var(--texte);
+  -webkit-user-select: none;
   user-select: none;
   -webkit-font-smoothing: antialiased;
+}
+/* Au doigt : la page ne défile pas, ne zoome pas, et n'agrandit pas les textes à sa façon. Tous les gestes sont pour le jeu. */
+html {
+  touch-action: none;
+  overscroll-behavior: none;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
 }
 button,
 input,
@@ -87,6 +100,13 @@ h3 {
   background: var(--encre-3);
   border: 3px solid transparent;
   background-clip: padding-box;
+}
+/* Firefox. À réserver à lui : ailleurs, ces deux propriétés l'emporteraient sur les règles du dessus. */
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-color: var(--encre-3) transparent;
+    scrollbar-width: thin;
+  }
 }
 
 /* ── Étiquette de carton ── */
@@ -239,6 +259,10 @@ h3 {
   inset: 0;
   overflow: hidden;
 }
+/* Avant que la scène dessine son rideau, la page en tient lieu. */
+.partie {
+  background: var(--plis), var(--rideau-2);
+}
 .partie-attente {
   position: absolute;
   inset: 0;
@@ -251,9 +275,6 @@ h3 {
   text-shadow: 0 3px 0 var(--encre), 0 0 14px var(--encre);
   font: 400 1.6rem/1.2 var(--titre);
 }
-.partie-attente[role='alert'] {
-  background: var(--encre);
-}
 .partie-attente .jauge {
   width: 22rem;
   --couleur: var(--recit);
@@ -262,4 +283,45 @@ h3 {
 .partie-attente p {
   max-width: 40rem;
   text-align: center;
+}
+
+/* ── Avis punaisé au rideau fermé, quand la scène ne peut pas se montrer ── */
+.avis {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: var(--plis), var(--rideau-2);
+  font-size: 1.25rem;
+}
+.avis > .case {
+  display: grid;
+  justify-items: center;
+  gap: 1.1em;
+  max-width: 32em;
+  padding: 2em 2.4em 2.2em;
+  text-align: center;
+}
+.avis h2 {
+  font-size: 1.8em;
+}
+/* Téléphone tenu debout : l'avis prend toute la largeur. */
+.avis.debout {
+  position: fixed;
+  z-index: 2000;
+  font-size: 4vw;
+}
+.avis.debout > .case {
+  max-width: 19em;
+}
+.avis.debout svg {
+  width: 9em;
+}
+.avis.debout g {
+  transform-origin: 0 6px;
+  animation: avis-couche 3.6s ease-in-out infinite;
+}
+@keyframes avis-couche {
+  0%, 25% { transform: none; }
+  45%, 85% { transform: rotate(90deg); }
 }

@@ -56,7 +56,7 @@ class PuppetWorkshop implements Workshop, UnitViewFactory {
   }
 
   create(def: UnitDef, color: string, _team: Team): UnitView {
-    const v = new PuppetView(def, Number.parseInt(color.slice(1), 16), this.wardrobe.get(def), this, ++this.count);
+    const v = new PuppetView(def, Number.parseInt(color.slice(1), 16), this.wardrobe.wear(def), this, ++this.count);
     this.live.add(v);
     return v;
   }

@@ -19,6 +19,8 @@ export type MusicScene =
 export interface AudioEngine {
   /** À appeler après un premier geste du joueur (règle des navigateurs). Sans danger si répété. */
   unlock(): Promise<void>;
+  /** true : plus un bruit, jusqu'à false. Sans effet tant que rien n'a encore été joué. */
+  hush?(on: boolean): void;
   setSettings(s: Settings): void;
   ui(id: UiSound): void;
   /** Bruitages de bataille ; camX et span servent au panoramique et à l'atténuation. */

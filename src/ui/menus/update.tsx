@@ -64,8 +64,9 @@ async function install(info: UpdateInfo): Promise<void> {
 }
 
 export function openLink(url: string): void {
-  if (window.tapertou) window.tapertou.openExternal(url);
-  else open(url, '_blank', 'noopener');
+  if (window.tapertou) return window.tapertou.openExternal(url);
+  // Un lien cliqué plutôt que open() : Safari sur iPhone n'ouvre pas d'onglet à la demande du code.
+  Object.assign(document.createElement('a'), { href: url, target: '_blank', rel: 'noopener' }).click();
 }
 
 /** À monter une fois à la racine, après <Menus />. */

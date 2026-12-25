@@ -22,9 +22,15 @@ export type Route =
 
 export const route = signal<Route>({ k: 'boot' });
 
+/** On joue avec les doigts : ni survol, ni clic droit, ni clavier. Suit le dernier geste, car certains ordinateurs ont aussi un écran tactile. */
+export const touch = signal(globalThis.matchMedia?.('(pointer: coarse)').matches ?? false);
+globalThis.addEventListener?.('pointerdown', (e) => (touch.value = e.pointerType === 'touch'), true);
+
 export const DEFAULT_SETTINGS: Settings = {
   lang: 'fr', master: 0.8, music: 0.6, sfx: 0.9, voices: true, gore: 2, shake: 1, damageNumbers: true, onomatopoeia: true,
-  healthBars: 'hurt', edgeScroll: true, fullscreen: true, quality: 'high', uiScale: 1,
+  healthBars: 'hurt', edgeScroll: true, fullscreen: true, uiScale: 1,
+  // Une tablette ou un téléphone a moins de mémoire, et un écran assez fin pour cacher la différence.
+  quality: touch.peek() && !globalThis.window.tapertou ? 'medium' : 'high',
 };
 
 export const DEFAULT_PROFILE: Profile = {
@@ -33,9 +39,25 @@ export const DEFAULT_PROFILE: Profile = {
   unlockedTitles: ['rookie'], missions: {}, tutorialDone: false,
 };
 
+/** Mémoire du navigateur. Avec les cookies bloqués, y toucher lève une erreur : on joue quand même, sans rien retenir. */
+export function recall(key: string): string | null {
+  try {
+    return globalThis.localStorage?.getItem(key) ?? null;
+  } catch {
+    return null;
+  }
+}
+export function keep(key: string, value: string): void {
+  try {
+    globalThis.localStorage?.setItem(key, value);
+  } catch {
+    // Refusé, ou plus de place : la prochaine visite repartira de ce qui avait été gardé.
+  }
+}
+
 function load<T extends object>(key: string, base: T): T {
   try {
-    const raw = globalThis.localStorage?.getItem(key);
+    const raw = recall(key);
     if (!raw) return structuredClone(base);
     // Fusion superficielle : un réglage ajouté par une mise à jour prend sa valeur par défaut.
     return { ...structuredClone(base), ...(JSON.parse(raw) as Partial<T>) };
@@ -47,10 +69,8 @@ function load<T extends object>(key: string, base: T): T {
 export const settings = signal<Settings>(load('tapertou.settings', DEFAULT_SETTINGS));
 export const profile = signal<Profile>(load('tapertou.profile', DEFAULT_PROFILE));
 
-if (typeof globalThis.localStorage !== 'undefined') {
-  effect(() => localStorage.setItem('tapertou.settings', JSON.stringify(settings.value)));
-  effect(() => localStorage.setItem('tapertou.profile', JSON.stringify(profile.value)));
-}
+effect(() => keep('tapertou.settings', JSON.stringify(settings.value)));
+effect(() => keep('tapertou.profile', JSON.stringify(profile.value)));
 
 export const patchSettings = (p: Partial<Settings>): void => {
   settings.value = { ...settings.value, ...p };

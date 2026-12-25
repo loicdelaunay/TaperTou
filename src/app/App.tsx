@@ -5,8 +5,9 @@ import { audio } from '../audio/index';
 import { type MatchConfig, type SimState } from '../sim/index';
 import { hideTip, TipLayer, uiSound } from '../ui/kit/index';
 import { actions } from '../ui/menus/actions';
-import { Menus, UpdateBanner } from '../ui/menus/index';
+import { Menus, TurnDevice, UpdateBanner } from '../ui/menus/index';
 import { loadManifests } from './assets';
+import { settleInBrowser, upright } from './browser';
 import type { GameSession } from './contracts';
 import { LocalSession } from './local-session';
 import { MatchScreen } from './match';
@@ -77,12 +78,15 @@ function followSettings(): void {
       asked = on;
       if (settings.peek().fullscreen !== on) patchSettings({ fullscreen: on });
     });
-  }
+  } else settleInBrowser();
 
-  // Les navigateurs exigent un geste avant le premier son ; Electron l'autorise dès le lancement.
-  const unlock = (): void => void audio.unlock();
+  // Les navigateurs exigent un geste avant le premier son ; Electron l'autorise dès le lancement. Un doigt ne compte qu'une fois
+  // levé, et un appel téléphonique peut recouper le son : on redemande à chaque geste, sans effet si tout va bien.
+  const unlock = (): void => void audio.unlock().catch(() => {});
   if (native) unlock();
-  for (const e of ['pointerdown', 'keydown'] as const) window.addEventListener(e, unlock, { once: true });
+  // Onglet caché, téléphone rangé : la musique jouerait encore au fond d'une poche.
+  else document.addEventListener('visibilitychange', () => audio.hush?.(document.hidden));
+  for (const e of ['pointerdown', 'pointerup', 'keydown'] as const) window.addEventListener(e, unlock);
 
   // Hors bataille, personne d'autre ne fait avancer le mixeur.
   window.setInterval(() => route.peek().k !== 'match' && audio.update(100), 100);
@@ -118,6 +122,7 @@ export function App(): JSX.Element {
       {route.value.k === 'match' && s ? <MatchScreen key={s.config.seed} session={s} onEnd={finish} onQuit={quit} /> : <Menus />}
       <UpdateBanner />
       <TipLayer />
+      {upright.value && <TurnDevice />}
     </>
   );
 }

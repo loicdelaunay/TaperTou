@@ -1,4 +1,4 @@
-import { assetUrl, loadManifests, type UnitSheet } from '../../app/assets';
+import { assetUrl, dyeCloth, fetchAsset, loadManifests, type UnitSheet } from '../../app/assets';
 import type { UnitDef } from '../../sim/types';
 import { drawDoll } from './doll';
 import { sheetFor } from './sheets';
@@ -31,7 +31,7 @@ export function unitPortrait(def: UnitDef, color: string, size: number): Promise
   let p = done.get(key);
   if (!p) {
     p = lane(() => paint(def, color, px));
-    // Un échec passager (fichier en cours d'écriture) ne doit pas rester en mémoire.
+    // Un échec passager (connexion coupée) ne doit pas rester en mémoire.
     p.catch(() => done.delete(key));
     done.set(key, p);
   }
@@ -41,10 +41,8 @@ export function unitPortrait(def: UnitDef, color: string, size: number): Promise
 async function paint(def: UnitDef, color: string, px: number): Promise<string> {
   const { units } = await loadManifests();
   let sheet = sheetFor(def, units);
-  let image: CanvasImageSource | null = null;
-  if (sheet) {
-    image = await fetch(assetUrl(sheet.file)).then(async (r) => (r.ok ? createImageBitmap(await r.blob()) : null)).catch(() => null);
-  }
+  const blob = sheet && (await fetchAsset(assetUrl(sheet.file)));
+  let image: ImageBitmap | HTMLCanvasElement | null = blob && (await createImageBitmap(blob).catch(() => null));
   if (!sheet || !image) {
     const doll = drawDoll(def);
     sheet = doll.sheet;
@@ -55,7 +53,7 @@ async function paint(def: UnitDef, color: string, px: number): Promise<string> {
   return url;
 }
 
-function render(sheet: UnitSheet, image: CanvasImageSource, color: string, px: number): string {
+function render(sheet: UnitSheet, image: ImageBitmap | HTMLCanvasElement, color: string, px: number): string {
   const [fx, fy, side] = sheet.face;
   const f = sheet.frames[0]!;
   const k = px / side;
@@ -67,18 +65,10 @@ function render(sheet: UnitSheet, image: CanvasImageSource, color: string, px: n
   const at = [-fx * k, -fy * k, f[2] * k, f[3] * k] as const;
   g.drawImage(image, f[0], f[1], f[2], f[3], ...at);
   if (f.length === 10) {
-    const [cx, cy, cw, ch] = [f[6], f[7], f[8], f[9]];
     const dye = document.createElement('canvas');
-    dye.width = Math.max(1, cw);
-    dye.height = Math.max(1, ch);
-    const d = dye.getContext('2d')!;
-    d.drawImage(image, cx, cy, cw, ch, 0, 0, cw, ch);
-    d.globalCompositeOperation = 'multiply';
-    d.fillStyle = color;
-    d.fillRect(0, 0, cw, ch);
-    // Multiplier peint aussi le vide : on redécoupe le tissu.
-    d.globalCompositeOperation = 'destination-in';
-    d.drawImage(image, cx, cy, cw, ch, 0, 0, cw, ch);
+    dye.width = Math.max(1, f[8]);
+    dye.height = Math.max(1, f[9]);
+    dyeCloth(dye.getContext('2d')!, image, [f[6], f[7], f[8], f[9]], color);
     g.drawImage(dye, ...at);
   }
   return canvas.toDataURL('image/png');

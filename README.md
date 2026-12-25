@@ -4,7 +4,11 @@
 
 Deux camps, un seul couloir, et des troupes qui se tapent dessus toutes seules. Toi, tu recrutes, tu fais évoluer ta base, tu choisis tes technologies et tes défenses, et tu regardes voler les confettis. Jamais d'ordre à donner : une fois sorties, tes troupes se débrouillent.
 
-![Une bataille dans la jungle fossile, avec toute l'interface](docs/images/bataille.jpg)
+![Une bataille du Moyen Âge dans la nécropole, avec toute l'interface](docs/images/bataille.jpg)
+
+## Jouer dans le navigateur
+
+Rien à installer : **[loicdelaunay.com/tapertou](https://loicdelaunay.com/tapertou/)**, dans un Chrome, Edge, Firefox ou Safari à jour. Tout le jeu y est, sauf les parties en réseau local. Ta progression reste dans ce navigateur, à part de celle du jeu installé.
 
 ## Télécharger
 
@@ -17,7 +21,7 @@ Prends la dernière version sur la page des [publications](https://github.com/lo
 | Ubuntu, Debian | `….deb` | Ouvre-le avec l'installateur de paquets |
 | Mac (Intel et Apple Silicon) | `….dmg` | Réglages Système, « Confidentialité et sécurité », « Ouvrir quand même » |
 
-Le jeu te prévient quand une nouvelle version sort, et tu décides de l'installer ou non. Sur Mac, la mise à jour se télécharge à la main.
+Le jeu te prévient quand une nouvelle version sort, et tu décides de l'installer ou non. Sur Mac, elle arrive parfois un peu après les autres, et se télécharge à la main.
 
 ## Le jeu
 
@@ -48,6 +52,7 @@ npm run dev       # le jeu dans le navigateur, sans réseau local
 npm start         # le vrai jeu, dans Electron
 npm test          # les tests
 npm run balance   # quelques parties IA contre IA
+npm run build:web # la version web, dans release/ (demande ffmpeg)
 ```
 
 | Document | Contenu |
@@ -56,8 +61,9 @@ npm run balance   # quelques parties IA contre IA
 | [docs/BALANCE.md](docs/BALANCE.md) | l'équilibrage : les chiffres, ce qu'ils donnent, comment les remesurer |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | l'organisation du code |
 | [docs/STYLE.md](docs/STYLE.md) | la direction artistique |
+| [deploy/web/README.md](deploy/web/README.md) | la version web : ce qu'il y a sur le serveur, la mettre à jour, revenir en arrière |
 
-**Sortir une version** : augmenter `version` dans `package.json`, écrire sa section dans `CHANGELOG.md`, pousser sur `main`. GitHub fabrique les versions Windows, Linux et Mac, puis les publie.
+**Sortir une version** : augmenter `version` dans `package.json`, écrire sa section dans `CHANGELOG.md`, pousser sur `main`. GitHub fabrique les versions Windows, Linux et web, les publie, puis y ajoute la version Mac dès qu'il trouve un Mac libre. Sur le site, la nouvelle version se met en ligne avec `deploy/web/install.sh`.
 
 ## Crédits
 

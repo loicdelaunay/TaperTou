@@ -334,9 +334,9 @@ const GHOSTS: readonly Piece[] = [0, 1, 2, 3].map((i) => flame(i, ['#1f9a4a', '#
 
 /* ───────── Tirages de planches ───────── */
 
-/** Cadres d'une planche, réduits en px-monde. */
+/** Cadres d'une planche, réduits en px-monde. Aucun si le navigateur ne sait pas les filtrer : Safari en est là. */
 async function prints(entry: ArtEntry | null, pick: readonly number[], shrink: number, filter = ''): Promise<Piece[]> {
-  if (!entry?.frames) return [];
+  if (!entry?.frames || (filter && !('filter' in CanvasRenderingContext2D.prototype))) return [];
   const image = await loadBitmap(entry.file);
   if (!image) return [];
   const k = (entry.k ?? 1) / shrink;

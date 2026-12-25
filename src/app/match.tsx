@@ -2,10 +2,11 @@ import { effect } from '@preact/signals';
 import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { audio, battleScene } from '../audio/index';
-import { createRenderer } from '../render/index';
+import { canDraw, createRenderer } from '../render/index';
 import type { BattleRenderer } from '../render/contracts';
 import { Hud } from '../ui/hud/index';
-import { t } from '../i18n/index';
+import { Btn, Notice } from '../ui/kit/index';
+import { t, typeset } from '../i18n/index';
 import type { SimEvent, SimState } from '../sim/index';
 import type { GameSession } from './contracts';
 import { settings } from './store';
@@ -19,6 +20,14 @@ interface Props {
   onEnd(state: SimState): void;
   /** Le joueur quitte avant la fin. */
   onQuit(): void;
+}
+
+/** Pourquoi la bataille ne s'affiche pas, en mots de tous les jours quand on le sait. */
+function reasonOf(e: unknown): string {
+  if (!canDraw()) return typeset(t('match.webgl'));
+  const said = e instanceof Error ? e.message : String(e);
+  // Une partie du moteur de dessin arrive à part : sans connexion, Chrome, Firefox et Safari le disent chacun à leur façon.
+  return /dynamically imported module|importing a module/i.test(said) ? typeset(t('match.offline')) : said;
 }
 
 /** Écran de bataille : assemble la partie, le rendu, le son et l'interface, puis fait tourner la boucle. */
@@ -86,7 +95,7 @@ export function MatchScreen({ session, onEnd, onQuit }: Props): JSX.Element {
     };
     start().catch((e: unknown) => {
       console.error(e);
-      if (!gone) setFailed(e instanceof Error ? e.message : String(e));
+      if (!gone) setFailed(reasonOf(e));
     });
 
     return () => {
@@ -109,11 +118,10 @@ export function MatchScreen({ session, onEnd, onQuit }: Props): JSX.Element {
         </div>
       )}
       {failed && (
-        <div class="partie-attente" role="alert">
-          <h2>{t('match.failed')}</h2>
+        <Notice title={t('match.failed')}>
           <p>{failed}</p>
-          <button type="button" onClick={onQuit}>{t('common.back')}</button>
-        </div>
+          <Btn tone="baffe" sound="back" autoFocus onClick={onQuit}>{t('common.back')}</Btn>
+        </Notice>
       )}
     </div>
   );

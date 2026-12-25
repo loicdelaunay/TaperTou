@@ -116,7 +116,8 @@ export class Engine implements BattleRenderer {
   ) {
     const { canvas } = renderer;
     canvas.setAttribute('aria-hidden', 'true');
-    canvas.style.cssText += ';position:absolute;inset:0;display:block;touch-action:none';
+    // Une toile vierge est noire : on ne la montre qu'une fois le rideau dessus, et la page garde le rouge du théâtre.
+    canvas.style.cssText += ';position:absolute;inset:0;display:block;touch-action:none;visibility:hidden';
     canvas.addEventListener('webglcontextrestored', this.onRestored);
     host.appendChild(canvas);
 
@@ -197,6 +198,7 @@ export class Engine implements BattleRenderer {
     this.curtain.shut();
     this.curtain.update(0, this.cam.width, this.cam.height);
     this.present();
+    this.renderer.canvas.style.visibility = '';
 
     const width = worldWidth(config);
     this.cam.setWorld(width);

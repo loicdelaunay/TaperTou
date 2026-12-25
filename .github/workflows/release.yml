@@ -1,4 +1,5 @@
-# Publie le jeu quand la version de package.json n'a pas encore de publication GitHub.
+# Publie le jeu quand la version de package.json n'a pas encore de publication GitHub : Windows, Linux et web.
+# La version Mac rejoint la publication un peu plus tard : voir mac.yml.
 # Pour sortir une version : augmenter « version » dans package.json, ajouter sa section dans CHANGELOG.md, envoyer sur main.
 name: Publication
 
@@ -77,7 +78,6 @@ jobs:
         include:
           - { nom: Windows, machine: windows-latest, option: --win }
           - { nom: Linux, machine: ubuntu-latest, option: --linux }
-          - { nom: Mac, machine: macos-latest, option: --mac }
     runs-on: ${{ matrix.machine }}
     timeout-minutes: 40
     steps:
@@ -105,7 +105,6 @@ jobs:
           name: installeur-${{ matrix.nom }}
           path: |
             release/TaperTou-*.exe
-            release/TaperTou-*.dmg
             release/TaperTou-*.AppImage
             release/TaperTou-*.deb
             release/TaperTou-*.blockmap
@@ -114,9 +113,38 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  web:
+    name: Web
+    needs: version
+    if: needs.version.outputs.nouvelle == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Installer ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      - run: npm run build:web
+      - run: node tools/web/check.mjs
+      # Le nom commence comme les autres : c'est ainsi que l'étape « Publication » rassemble les fichiers.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: installeur-Web
+          path: |
+            release/TaperTou-*-web.tar.gz
+            release/latest-web.json
+          if-no-files-found: error
+          retention-days: 7
+
   publication:
     name: Publication
-    needs: [version, tests, installeurs]
+    needs: [version, tests, installeurs, web]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     # Seule étape qui peut écrire dans le dépôt ; elle n'exécute aucun code venu de lui.
@@ -135,7 +163,7 @@ jobs:
         working-directory: fichiers
         run: |
           # Pour chaque système : le jeu à télécharger, et le fichier que le jeu installé consulte pour se mettre à jour.
-          for duo in "TaperTou-Setup-$VERSION.exe latest.yml" "TaperTou-linux.AppImage latest-linux.yml" "TaperTou-$VERSION-mac.dmg latest-mac.yml"; do
+          for duo in "TaperTou-Setup-$VERSION.exe latest.yml" "TaperTou-linux.AppImage latest-linux.yml"; do
             read -r jeu annonce <<< "$duo"
             for fichier in "$jeu" "$annonce"; do
               test -s "$fichier" || { echo "::error::$fichier est absent ou vide."; exit 1; }
@@ -143,11 +171,22 @@ jobs:
             grep -qx "version: $VERSION" "$annonce" || { echo "::error::$annonce n'annonce pas la version $VERSION."; exit 1; }
             grep -qF "url: $jeu" "$annonce" || { echo "::error::$annonce ne désigne pas $jeu."; exit 1; }
           done
-          for fichier in "TaperTou-Setup-$VERSION.exe.blockmap" "TaperTou-$VERSION-linux.deb" notes.md; do
+          web="TaperTou-$VERSION-web.tar.gz"
+          for fichier in "TaperTou-Setup-$VERSION.exe.blockmap" "TaperTou-$VERSION-linux.deb" "$web" latest-web.json notes.md; do
             test -s "$fichier" || { echo "::error::$fichier est absent ou vide."; exit 1; }
           done
+          # Le serveur du site refuse un paquet qui ne correspond pas à son annonce : autant le savoir avant de publier.
+          jq -e --arg version "$VERSION" --arg file "$web" --arg sha256 "$(sha256sum "$web" | cut -d ' ' -f 1)" --argjson size "$(stat -c %s "$web")" \
+            '. == {$version, $file, $sha256, $size}' latest-web.json > /dev/null || { echo "::error::latest-web.json ne décrit pas $web."; exit 1; }
+      # Tâche relancée alors que la version est déjà sortie : il ne reste qu'à vérifier. La republier laisserait un brouillon derrière
+      # elle, et la remettrait devant une version plus récente.
+      - id: deja
+        name: Déjà en ligne ?
+        run: |
+          if gh api --silent "repos/$GH_REPO/releases/tags/v$VERSION" 2> /dev/null; then echo "oui=true" >> "$GITHUB_OUTPUT"; fi
       # La publication reste un brouillon, invisible, jusqu'à ce que tous ses fichiers soient en place.
       - name: Préparer le brouillon
+        if: steps.deja.outputs.oui != 'true'
         working-directory: fichiers
         run: |
           brouillons=$(gh api --paginate "repos/$GH_REPO/releases" --jq ".[] | select(.draft and .tag_name == \"v$VERSION\") | .id")
@@ -156,21 +195,23 @@ jobs:
             gh api --method DELETE "repos/$GH_REPO/releases/$id"
           done
           shopt -s nullglob
-          livraison=(TaperTou-* latest*.yml)
+          livraison=(TaperTou-* latest*.yml latest-web.json)
           gh release create "v$VERSION" --draft --target "$GITHUB_SHA" --title "TaperTou $VERSION" --notes-file notes.md "${livraison[@]}"
           prets=$(gh release view "v$VERSION" --json assets --jq '[.assets[] | select(.state == "uploaded")] | length')
           test "$prets" = "${#livraison[@]}" || { echo "::error::$prets fichiers en ligne au lieu de ${#livraison[@]} : la publication reste un brouillon."; exit 1; }
       - name: Publier
+        if: steps.deja.outputs.oui != 'true'
         run: gh release edit "v$VERSION" --draft=false --latest
-      # Exactement ce que fera le jeu chez les joueurs, sans compte GitHub.
+      # Exactement ce que feront le jeu chez les joueurs et le serveur du site, sans compte GitHub.
       - name: Vérifier que le jeu trouve la mise à jour
         run: |
+          annonces="https://github.com/$GH_REPO/releases/latest/download"
           for essai in 1 2 3 4 5 6; do
-            if curl -fsSL "https://github.com/$GH_REPO/releases/latest/download/latest.yml" | grep -qx "version: $VERSION"; then
+            if curl -fsSL "$annonces/latest.yml" | grep -qx "version: $VERSION" && curl -fsSL "$annonces/latest-web.json" | grep -qF "\"version\": \"$VERSION\""; then
               echo "TaperTou **$VERSION** est en ligne : https://github.com/$GH_REPO/releases/tag/v$VERSION" >> "$GITHUB_STEP_SUMMARY"
               exit 0
             fi
             sleep 10
           done
-          echo "::error::La version $VERSION est publiée, mais latest.yml n'est pas accessible sans compte. Le dépôt est-il public ?"
+          echo "::error::La version $VERSION est publiée, mais latest.yml ou latest-web.json n'est pas accessible sans compte. Le dépôt est-il public ?"
           exit 1

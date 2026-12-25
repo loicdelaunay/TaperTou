@@ -1,10 +1,11 @@
 import { Container, ImageSource, Rectangle, Sprite, Texture } from 'pixi.js';
+import { dyeCloth } from '../../app/assets';
 import { AGES, dirOf, GATE_OFFSET, sec, WALL_OFFSET, WALL_TIME, type AgeId, type PlayerState, type SimState, type Team } from '../../sim/index';
 import { groundY } from '../contracts';
 import { oneOf, rand, type Bits } from './bits';
 import { clamp01, easeIn, phase, pop, Spring, toward } from './motion';
-import { canvas, chance, dice, flutes, snip, type Pen, type Pt } from './paper';
-import type { Rgb } from './plate';
+import { canvas, chance, dice, flutes, snip, type Pen, type Pt, type Slot } from './paper';
+import type { Rgb, Sheet } from './plate';
 import { acquireWall, releasePrints, wallName, type Print } from './prints';
 import type { Stock } from './stock';
 import { imageSource } from '../source';
@@ -388,14 +389,9 @@ function solid({ sheet, w, h }: Print, y: number): [number, number, number] {
 }
 
 /** Couche de tissu grise → couleur du joueur. */
-function dye(image: CanvasImageSource, s: { x: number; y: number; w: number; h: number }, color: Rgb): HTMLCanvasElement {
+function dye(image: Sheet['image'], s: Slot, color: Rgb): HTMLCanvasElement {
   const { canvas: c, g } = canvas(s.w, s.h);
-  g.drawImage(image, s.x, s.y, s.w, s.h, 0, 0, s.w, s.h);
-  g.globalCompositeOperation = 'multiply';
-  g.fillStyle = `rgb(${color.map((v) => Math.round(v * 255)).join(' ')})`;
-  g.fillRect(0, 0, s.w, s.h);
-  g.globalCompositeOperation = 'destination-in';
-  g.drawImage(image, s.x, s.y, s.w, s.h, 0, 0, s.w, s.h);
+  dyeCloth(g, image, [s.x, s.y, s.w, s.h], `rgb(${color.map((v) => Math.round(v * 255)).join(' ')})`);
   return c;
 }
 

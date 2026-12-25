@@ -11,7 +11,7 @@
   position: absolute;
   left: 50%;
   top: 50%;
-  width: max(106vw, 188.5vh);
+  width: max(106vw, 188.5dvh);
   aspect-ratio: 16 / 9;
   translate: -50% -50%;
   animation: m-derive 26s ease-in-out infinite alternate;
@@ -100,7 +100,7 @@
 }
 @keyframes m-tombe {
   to {
-    transform: translate(5vw, 108vh) rotate(980deg) rotateY(1440deg);
+    transform: translate(5vw, 108dvh) rotate(980deg) rotateY(1440deg);
   }
 }
 
@@ -128,24 +128,24 @@
   transition: transform 500ms ease-out;
 }
 .m-troupe .m-pantin {
-  --h: 34vh;
+  --h: 34dvh;
   position: absolute;
   bottom: 13%;
   animation: m-sautille 2.6s ease-in-out infinite;
   transform-origin: 50% 100%;
 }
-.m-troupe .p0 { left: 40%; bottom: 23%; --h: 29vh; animation-delay: -0.3s; }
-.m-troupe .p1 { left: 43%; bottom: 10%; --h: 27vh; animation-delay: -0.8s; }
+.m-troupe .p0 { left: 40%; bottom: 23%; --h: 29dvh; animation-delay: -0.3s; }
+.m-troupe .p1 { left: 43%; bottom: 10%; --h: 27dvh; animation-delay: -0.8s; }
 .m-troupe .p2 { left: 52%; bottom: 14%; }
-.m-troupe .p3 { left: 84%; bottom: 22%; --h: 30vh; animation-delay: -1.9s; }
-.m-troupe .p4 { left: 85%; bottom: 8%; --h: 34vh; animation-delay: -0.5s; }
+.m-troupe .p3 { left: 84%; bottom: 22%; --h: 30dvh; animation-delay: -1.9s; }
+.m-troupe .p4 { left: 85%; bottom: 8%; --h: 34dvh; animation-delay: -0.5s; }
 .m-troupe .p5 { left: 71%; animation-delay: -1.1s; }
 .m-troupe .miroir { scale: -1 1; transform: none; }
 .m-choc {
   position: absolute;
   left: 63%;
   bottom: 27%;
-  width: 19vh;
+  width: 19dvh;
 }
 @keyframes m-sautille {
   0%, 100% { rotate: -1.6deg; translate: 0 0; }
@@ -183,14 +183,15 @@
 }
 .m-logo img {
   display: block;
-  height: 31vh;
+  /* Sur un écran presque carré ou debout, c'est la largeur qui manque : le T sortirait du cadre. */
+  height: min(31dvh, 21vw);
   max-width: none;
   margin-inline: -4rem;
 }
 .m-logo.dessin {
   display: flex;
-  padding: 3vh 0 2vh;
-  font: 400 15vh/0.9 var(--titre);
+  padding: 3dvh 0 2dvh;
+  font: 400 15dvh/0.9 var(--titre);
 }
 .m-logo.dessin b {
   font-weight: 400;
@@ -398,15 +399,16 @@
 }
 .m-notes {
   margin: 0.45rem 0 1rem;
-  max-height: 38vh;
+  max-height: 38dvh;
   overflow-y: auto;
   padding: 0.8rem 1.1rem 0.9rem;
+  -webkit-user-select: text;
   user-select: text;
   background: rgb(26 17 38 / 0.07);
   border-left: 0.35rem solid var(--recit);
 }
 .m-licences {
-  max-height: 52vh;
+  max-height: 52dvh;
   font: 500 0.95rem/1.35 var(--texte);
   white-space: pre-wrap;
   overflow-wrap: anywhere;

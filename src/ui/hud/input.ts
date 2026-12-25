@@ -1,12 +1,14 @@
 import { effect, signal } from '@preact/signals';
-import { settings } from '../../app/store';
+import { upright } from '../../app/browser';
+import { settings, touch } from '../../app/store';
+import type { Pick } from '../../render/contracts';
 import { SHOP_ROLES, type BaseRole } from '../../sim/index';
 import { learn } from './advice';
 import { pickKey } from './inspect';
 import type { HudModel } from './model';
 
 /**
- * Souris, clavier et caméra pendant la bataille.
+ * Souris, doigts, clavier et caméra pendant la bataille.
  *
  * Les touches rangées par position (chiffres, trio des pouvoirs) sont lues par leur place sur le clavier : le trio
  * est A Z E en AZERTY et Q W E en QWERTY, au même endroit sous les doigts. Les touches qui sont des initiales
@@ -102,10 +104,24 @@ const EDGE_ON_PANEL = 2;
 const PAN_SPEED = 1.15;
 const RAMP_S = 0.22;
 const DRAG_START = 4;
+/** Un doigt tremble plus qu'une souris avant de vraiment glisser. */
+const FINGER_START = 10;
+/** Durée d'affichage de ce qu'un doigt a touché, en ms : levé, il ne survole plus rien. */
+const TOUCHED_MS = 6000;
 
 const typing = (t: EventTarget | null): boolean => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
 
-/** Branche souris et clavier. `root` est l'élément de l'interface : ce qui est dessus n'est pas le champ de bataille. */
+interface Point {
+  x: number;
+  y: number;
+}
+/** Ce que tiennent les doigts : le milieu des deux premiers, et leur écart, 1 s'il n'y en a qu'un. */
+export function grip(fingers: Iterable<Point>): { x: number; gap: number } {
+  const [a, b = a] = [...fingers] as [Point, Point?];
+  return { x: (a.x + b.x) / 2, gap: Math.hypot(a.x - b.x, a.y - b.y) || 1 };
+}
+
+/** Branche souris, doigts et clavier. `root` est l'élément de l'interface : ce qui est dessus n'est pas le champ de bataille. */
 export function listen(hud: HudModel, root: HTMLElement): () => void {
   void readLayout();
   const { view, session } = hud;
@@ -150,23 +166,25 @@ export function listen(hud: HudModel, root: HTMLElement): () => void {
   /* ── Souris ── */
   const down = (e: PointerEvent): void => {
     if (!onField(e.target) || modal()) return;
+    if (e.pointerType === 'touch') return land(e);
     if (e.button === 0 && e.altKey && hud.me >= 0) {
       e.preventDefault();
       hud.wheel.value = { sx: e.clientX, sy: e.clientY, x: view.screenToWorld(e.clientX, e.clientY).x };
       return;
     }
-    if (e.button === 0) {
-      if (hud.aim.value !== null) hud.cast(view.screenToWorld(e.clientX, e.clientY).x);
-      else pickAt(e.clientX, e.clientY);
-      return;
-    }
+    if (e.button === 0) return poke(e.clientX, e.clientY);
     // Le bouton du milieu lance sinon le défilement automatique du navigateur.
     e.preventDefault();
     drag = { x: e.clientX, moved: false, button: e.button };
   };
-  /** Désigne ce qui est sous la souris : anneau sur la scène, fiche dans la colonne de gauche. */
+  /** Clic gauche ou toucher : lance le pouvoir en visée, sinon choisit ce qui est là. */
+  const poke = (sx: number, sy: number): void => {
+    if (hud.aim.value !== null) hud.cast(view.screenToWorld(sx, sy).x);
+    else pickAt(sx, sy);
+  };
+  /** Désigne ce qui est sous la souris, ou ce qu'un doigt vient de toucher : anneau sur la scène, fiche dans la colonne de gauche. */
   const look = (): void => {
-    const p = mouse.inside && mouse.field && !drag && hud.aim.value === null && !modal() ? view.pick(mouse.x, mouse.y) : null;
+    const p = hud.aim.value !== null || modal() ? null : mouse.inside && mouse.field && !drag ? view.pick(mouse.x, mouse.y) : inHand();
     if (pickKey(p) === pickKey(hud.pointed.value)) return;
     hud.pointed.value = p;
     view.setHighlight(p);
@@ -180,6 +198,7 @@ export function listen(hud: HudModel, root: HTMLElement): () => void {
     } else if (hud.wheel.value) hud.wheel.value = null;
   };
   const move = (e: PointerEvent): void => {
+    if (e.pointerType === 'touch') return slide(e);
     mouse = { x: e.clientX, y: e.clientY, inside: true, field: onField(e.target) };
     if (drag) {
       const dx = e.clientX - drag.x;
@@ -199,6 +218,7 @@ export function listen(hud: HudModel, root: HTMLElement): () => void {
     wake();
   };
   const up = (e: PointerEvent): void => {
+    if (e.pointerType === 'touch') return lift(e);
     if (!drag || e.button !== drag.button) return;
     // Clic droit sans glisser : on renonce à ce qui était en cours.
     if (!drag.moved && e.button === 2) {
@@ -219,7 +239,51 @@ export function listen(hud: HudModel, root: HTMLElement): () => void {
     learn('camera');
   };
   const noMenu = (e: MouseEvent): void => {
-    if (!typing(e.target)) e.preventDefault();
+    if (typing(e.target)) return;
+    e.preventDefault();
+    // Un doigt qui s'attarde lit une fiche. Ce n'est pas un clic droit : il n'annule rien.
+    if (touch.peek()) e.stopPropagation();
+  };
+
+  /* ── Doigts : un seul attrape le décor, deux le rapprochent, et un toucher bref vaut un clic gauche ── */
+  const fingers = new Map<number, Point>();
+  /** Doigt seul qui n'a pas encore glissé. */
+  let still: number | null = null;
+  let touched: Pick = null;
+  let forget = 0;
+  /** Ce qu'un doigt a touché, tant que c'est encore en scène. */
+  const inHand = (): Pick => {
+    const p = touched;
+    return p?.k === 'unit' && !hud.state.units.some((u) => u.id === p.id) ? null : p;
+  };
+  const land = (e: PointerEvent): void => {
+    leave();
+    fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    still = fingers.size === 1 ? e.pointerId : null;
+    // La cible se pose sous le doigt, et suit le décor s'il glisse : on voit où tombera le pouvoir avant de le lancer.
+    if (still !== null) hud.aimAt(view.screenToWorld(e.clientX, e.clientY).x);
+  };
+  const slide = (e: PointerEvent): void => {
+    const from = fingers.get(e.pointerId);
+    if (!from || (still !== null && Math.hypot(e.clientX - from.x, e.clientY - from.y) < FINGER_START)) return;
+    still = null;
+    const before = grip(fingers.values());
+    fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const after = grip(fingers.values());
+    cam.pan(((before.x - after.x) * cam.span) / innerWidth);
+    if (fingers.size > 1) cam.zoomBy(after.gap / before.gap, after.x);
+    learn('camera');
+  };
+  const lift = (e: PointerEvent): void => {
+    const tap = still === e.pointerId && e.type === 'pointerup' && !modal();
+    fingers.delete(e.pointerId);
+    still = null;
+    if (!tap) return;
+    touched = hud.aim.value === null ? view.pick(e.clientX, e.clientY) : null;
+    clearTimeout(forget);
+    forget = window.setTimeout(() => (touched = null), TOUCHED_MS);
+    look();
+    poke(e.clientX, e.clientY);
   };
 
   /* ── Clavier ── */
@@ -281,6 +345,7 @@ export function listen(hud: HudModel, root: HTMLElement): () => void {
   };
   const blur = (): void => {
     held.clear();
+    fingers.clear();
     hud.scores.value = false;
     drag = null;
     mouse = { ...mouse, inside: false };
@@ -289,8 +354,10 @@ export function listen(hud: HudModel, root: HTMLElement): () => void {
   addEventListener('pointerdown', down);
   addEventListener('pointermove', move);
   addEventListener('pointerup', up);
+  addEventListener('pointercancel', up);
   addEventListener('wheel', wheel, { passive: false });
-  addEventListener('contextmenu', noMenu);
+  // En capture : avant les étiquettes, qui ont chacune leur clic droit.
+  addEventListener('contextmenu', noMenu, true);
   addEventListener('keydown', press);
   addEventListener('keyup', release);
   addEventListener('blur', blur);
@@ -309,22 +376,28 @@ export function listen(hud: HudModel, root: HTMLElement): () => void {
     removeEventListener('pointerdown', down);
     removeEventListener('pointermove', move);
     removeEventListener('pointerup', up);
+    removeEventListener('pointercancel', up);
     removeEventListener('wheel', wheel);
-    removeEventListener('contextmenu', noMenu);
+    removeEventListener('contextmenu', noMenu, true);
     removeEventListener('keydown', press);
     removeEventListener('keyup', release);
     removeEventListener('blur', blur);
     document.documentElement.removeEventListener('pointerleave', leave);
+    clearTimeout(forget);
     hud.probe = () => {};
     stopFocus?.();
   };
 }
 
-/** Partie locale : fenêtre masquée, partie en pause. Personne n'attend de l'autre côté. */
+/** Partie locale : fenêtre masquée ou téléphone redressé, partie en pause. Personne n'attend de l'autre côté. */
 function pauseWhenAway(hud: HudModel): () => void {
   const hide = (): void => {
-    if (document.hidden && hud.acting && !hud.panel.value) hud.open('menu');
+    if ((document.hidden || upright.value) && hud.acting && !hud.panel.value) hud.open('menu');
   };
+  const stop = upright.subscribe(hide);
   document.addEventListener('visibilitychange', hide);
-  return () => document.removeEventListener('visibilitychange', hide);
+  return () => {
+    stop();
+    document.removeEventListener('visibilitychange', hide);
+  };
 }

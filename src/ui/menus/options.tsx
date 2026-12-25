@@ -72,7 +72,7 @@ const Row = ({ label, children }: { label: string; children: ComponentChildren }
 );
 
 /** Dans le jeu installé, l'application applique le réglage à la fenêtre ; dans un navigateur, il faut le demander à la page. */
-function Fullscreen(): JSX.Element {
+function Fullscreen(): JSX.Element | null {
   const native = window.tapertou !== undefined;
   const [page, setPage] = useState(document.fullscreenElement !== null);
   useEffect(() => {
@@ -85,6 +85,8 @@ function Fullscreen(): JSX.Element {
     patchSettings({ fullscreen });
     if (!native) void (fullscreen ? document.documentElement.requestFullscreen() : document.exitFullscreen()).catch(() => {});
   };
+  // Les iPhone ne savent mettre en grand que des vidéos.
+  if (!native && !document.fullscreenEnabled) return null;
   return <Switch label={tr('options.fullscreen')} hint={tr('options.fullscreen.hint')} on={native ? settings.value.fullscreen : page} onFlip={flip} />;
 }
 

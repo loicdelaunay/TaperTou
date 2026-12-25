@@ -1,6 +1,6 @@
 import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import { type Frame, art, assetUrl, icon } from '../../app/assets';
+import { type Box, type Frame, art, assetUrl, dyeCloth, icon, insist } from '../../app/assets';
 import type { BattleRenderer } from '../../render/contracts';
 import { SHOP_ROLES, UNITS, unitFor, type AgeId, type RaceId, type TurretType, type UnitDef } from '../../sim/index';
 import { useHud } from './model';
@@ -13,20 +13,18 @@ const files = new Map<string, Promise<HTMLImageElement | null>>();
 function loadFile(file: string): Promise<HTMLImageElement | null> {
   let p = files.get(file);
   if (!p) {
-    p = new Promise((done) => {
+    p = insist(() => new Promise<HTMLImageElement>((done, fail) => {
       const img = new Image();
       img.onload = () => done(img);
-      img.onerror = () => done(null);
+      img.onerror = fail;
       img.src = assetUrl(file);
-    });
+    })).catch(() => null);
     files.set(file, p);
     // L'image source pèse lourd une fois décodée : elle est relâchée dès que ses vignettes sont faites.
     void p.then(() => setTimeout(() => files.delete(file), 4000));
   }
   return p;
 }
-
-type Box = readonly [number, number, number, number];
 
 /** Découpe une image, pose par-dessus son tissu teint, et réduit le tout. Renvoie une adresse utilisable partout. */
 async function dress(file: string, from: Box, cloth: Box | null, color: string, max: number): Promise<string | null> {
@@ -46,13 +44,7 @@ async function dress(file: string, from: Box, cloth: Box | null, color: string, 
     layer.height = cv.height;
     const c = layer.getContext('2d')!;
     c.imageSmoothingQuality = 'high';
-    const paste = (): void => c.drawImage(img, cloth[0], cloth[1], cloth[2], cloth[3], 0, 0, cv.width, cv.height);
-    paste();
-    c.globalCompositeOperation = 'multiply';
-    c.fillStyle = color;
-    c.fillRect(0, 0, cv.width, cv.height);
-    c.globalCompositeOperation = 'destination-in';
-    paste();
+    dyeCloth(c, img, cloth, color);
     g.drawImage(layer, 0, 0);
   }
   const blob = await new Promise<Blob | null>((done) => cv.toBlob(done, 'image/webp', 0.9));
@@ -69,9 +61,15 @@ function picture(name: string, frame: number, color: string, max: number): Promi
     if (e && f) p = dress(e.file, [f[0], f[1], f[2], f[3]], f.length > 6 ? [f[6]!, f[7]!, f[8]!, f[9]!] : null, color, max);
     else if (e?.w && e.h) p = dress(e.file, [0, 0, e.w, e.h], e.c ?? null, color, max);
     else return Promise.resolve(null); // pas encore là : on réessaiera au prochain affichage
-    dressed.set(key, p);
+    remember(dressed, key, p);
   }
   return p;
+}
+
+/** Garde une image faite. Celle qui n'est jamais arrivée (connexion coupée) s'oublie : on la redemandera. */
+function remember(shelf: Map<string, Promise<string | null>>, key: string, p: Promise<string | null>): void {
+  shelf.set(key, p);
+  void p.then((url) => url === null && shelf.delete(key), () => shelf.delete(key));
 }
 
 function useUrl(make: () => Promise<string | null>, key: string): string | null {
@@ -79,9 +77,13 @@ function useUrl(make: () => Promise<string | null>, key: string): string | null 
   useEffect(() => {
     let on = true;
     set(null);
-    make().then((u) => on && set(u), () => {});
+    const ask = (): void => void make().then((u) => on && set(u), () => {});
+    ask();
+    // Le réseau revient : ce qui n'est pas arrivé se redemande, le reste est déjà en mémoire.
+    addEventListener('online', ask);
     return () => {
       on = false;
+      removeEventListener('online', ask);
     };
   }, [key]);
   return url;
@@ -109,7 +111,7 @@ export function faceOf(view: BattleRenderer, def: string, color: string, size = 
   const sheet = UNITS[def];
   if (!p) {
     p = sheet ? view.units.portrait(sheet, color, size).catch(() => null) : Promise.resolve(null);
-    faces.set(key, p);
+    remember(faces, key, p);
   }
   return p;
 }

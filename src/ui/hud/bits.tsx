@@ -3,15 +3,16 @@ import { Cut, type CutProps, type Tone } from './cut';
 import { int } from './format';
 import { Ico } from './pictures';
 import { type HudModel, useFill, useLive, useShaken } from './model';
-import { settings } from '../../app/store';
+import { settings, touch } from '../../app/store';
 
 /** Petites pièces communes : touche, étiquette de prix, étoiles, bloc à onglet, jauge directe. */
 
 /** Longueur en pixels de maquette (1080p). */
 export const U = (n: number): string => `calc(${n} * var(--u))`;
 
-/** Touche de clavier en papier. */
-export const Key = ({ children, class: cls = '' }: { children: ComponentChildren; class?: string }): JSX.Element => <kbd class={`key ${cls}`}>{children}</kbd>;
+/** Touche de clavier en papier. Au doigt, elle ne servirait qu'à cacher le dessin. */
+export const Key = ({ children, class: cls = '' }: { children: ComponentChildren; class?: string }): JSX.Element | null =>
+  touch.value ? null : <kbd class={`key ${cls}`}>{children}</kbd>;
 
 /**
  * Prix sur un bout de papier jaune. Tant que l'or manque, l'étiquette se colorie au fur et à mesure qu'il rentre :

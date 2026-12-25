@@ -150,6 +150,7 @@ export const MENUS = {
   'lobby.rank.2': { fr: 'Derrière', en: 'Back' },
   'lobby.order': { fr: 'La base de devant encaisse en premier. Quand elle tombe, la suivante prend le relais. Glisse un combattant pour changer l\'ordre.', en: 'The front base takes the beating first. When it falls, the next one steps up. Drag a fighter to change the order.' },
   'lobby.advice': { fr: 'Clique sur un combattant pour changer son peuple, sa couleur ou son niveau.', en: 'Click a fighter to change their people, color or skill level.' },
+  'lobby.advice.touch': { fr: 'Touche un combattant pour changer son peuple, sa couleur ou son niveau.', en: 'Tap a fighter to change their people, color or skill level.' },
   'lobby.you': { fr: 'Toi', en: 'You' },
   'lobby.host': { fr: 'Hôte', en: 'Host' },
   'lobby.ready': { fr: 'Prêt', en: 'Ready' },

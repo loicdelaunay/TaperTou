@@ -164,6 +164,15 @@ export function Case({ children, class: cls = '', style, tone = 'bulle', seed, s
   );
 }
 
+/** Avis punaisé au rideau fermé, quand la scène ne peut pas se montrer. */
+export function Notice({ title, class: cls = '', children }: { title: string; class?: string; children: ComponentChildren }): JSX.Element {
+  return (
+    <div class={`avis ${cls}`} role="alert">
+      <Case seed={95} skew={8} shadow={8}><h2>{title}</h2>{children}</Case>
+    </div>
+  );
+}
+
 /** Son d'interface : branché par l'application (évite de lier le kit au moteur audio). */
 export const uiSound: { play: (id: 'hover' | 'click' | 'back' | 'error') => void } = { play: () => {} };
 
@@ -204,6 +213,9 @@ export function Gauge({ value, max, color, label, class: cls = '' }: { value: nu
 interface TipState { anchor: HTMLElement; x: number; y: number; body: ComponentChildren; below: boolean }
 const tip = signal<TipState | null>(null);
 
+/** Survol, ou doigt posé, nécessaire avant d'afficher une fiche, en ms : en plein combat, on clique sans vouloir lire. */
+export const PATIENCE_MS = 420;
+let hold = 0;
 const hover = new Hover();
 if (typeof addEventListener === 'function') {
   // En capture : ces gestes doivent être connus avant que l'élément survolé réagisse.
@@ -214,6 +226,7 @@ if (typeof addEventListener === 'function') {
 }
 
 export const hideTip = (): void => {
+  clearTimeout(hold);
   hover.forget();
   tip.value = null;
 };
@@ -234,9 +247,14 @@ export function tipFor(body: ComponentChildren): {
   return {
     onPointerEnter: (e) => {
       const el = e.currentTarget as HTMLElement;
+      const reveal = (): void => {
+        if (el.isConnected) show(el);
+      };
       // Au clavier, l'infobulle n'a pas à attendre la souris.
       if (el.matches(':focus-visible')) show(el);
-      else hover.ask(() => el.isConnected && show(el));
+      // Un toucher bref est un clic. Pour lire, on laisse le doigt : en se levant, il quitte l'élément et referme l'infobulle.
+      else if ((e as PointerEvent).pointerType === 'touch') hold = window.setTimeout(reveal, PATIENCE_MS);
+      else hover.ask(reveal);
     },
     onPointerLeave: hideTip, onFocus: focus, onBlur: hideTip,
   };
@@ -247,8 +265,11 @@ export function TipLayer(): JSX.Element | null {
   const t = tip.value;
   const ref = useRef<HTMLDivElement>(null);
   const [w, setW] = useState(0);
+  const [h, setH] = useState(0);
   useLayoutEffect(() => {
-    if (ref.current) setW(ref.current.offsetWidth);
+    if (!ref.current) return;
+    setW(ref.current.offsetWidth);
+    setH(ref.current.offsetHeight);
   }, [t]);
   useEffect(() => {
     if (!t) return;
@@ -259,8 +280,10 @@ export function TipLayer(): JSX.Element | null {
   }, [t]);
   if (!t) return null;
   const left = Math.max(12, Math.min(innerWidth - w - 16, t.x - w / 2));
+  // Sur un téléphone couché, une longue fiche dépasserait par le haut : elle descend sur ce qu'elle décrit.
+  const top = t.below ? t.y : Math.max(t.y, h + 4);
   return (
-    <div ref={ref} class="tip case" role="tooltip" style={{ left: `${left}px`, top: `${t.y}px`, transform: t.below ? 'none' : 'translateY(-100%)', opacity: w ? 1 : 0 }}>
+    <div ref={ref} class="tip case" role="tooltip" style={{ left: `${left}px`, top: `${top}px`, transform: t.below ? 'none' : 'translateY(-100%)', opacity: w ? 1 : 0 }}>
       <Frame tone="bulle" seed={17} skew={5} shadow={5} />
       {t.body}
     </div>

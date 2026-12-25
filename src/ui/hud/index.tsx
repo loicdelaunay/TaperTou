@@ -2,7 +2,7 @@ import { effect } from '@preact/signals';
 import type { JSX } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { GameSession } from '../../app/contracts';
-import { settings } from '../../app/store';
+import { settings, touch } from '../../app/store';
 import type { AudioEngine } from '../../audio/contracts';
 import type { BattleRenderer } from '../../render/contracts';
 import { hideTip } from '../kit/index';
@@ -109,6 +109,10 @@ function Layers(): JSX.Element {
 /** Largeurs nécessaires à la rangée du bas, en pixels de maquette : normale, puis serrée. */
 const WIDE = 1850;
 const NARROW = 1600;
+/** Intérieur de la plus petite fenêtre du jeu installé, en px. Les textes n'y descendent pas sous leur plancher (voir hud.css). */
+const SMALLEST = { w: 1000, h: 600 };
+/** Hauteur d'écran, en px, sous laquelle l'interface ne rapetisse plus pour des doigts : sur un téléphone, ils rateraient ses boutons. */
+const FINGERS = 540;
 
 /**
  * Taille de l'interface : celle de l'écran et le réglage du joueur, dans la limite de la largeur disponible.
@@ -116,19 +120,21 @@ const NARROW = 1600;
  */
 function useScale(hud: HudModel, root: { current: HTMLElement | null }): void {
   const wish = settings.value.uiScale;
+  const least = touch.value ? FINGERS : 0;
   useLayoutEffect(() => {
     const el = root.current!;
     const page = document.documentElement;
     const fit = (): void => {
       const { clientWidth: w, clientHeight: h } = el;
       if (w === 0 || h === 0) return;
-      const want = (h / 1080) * wish;
+      const want = (Math.max(h, least) / 1080) * wish;
       // Plutôt que de tout rapetisser, on resserre la rangée du bas quand la place manque vraiment.
       const tight = w / WIDE < want * 0.9;
       const u = Math.min(want, w / (tight ? NARROW : WIDE));
       hud.tight.value = tight;
       hud.unit.value = u;
       page.style.setProperty('--u', `${u.toFixed(4)}px`);
+      page.style.setProperty('--px', `${Math.min(1, w / SMALLEST.w, h / SMALLEST.h).toFixed(4)}px`);
     };
     fit();
     const ro = new ResizeObserver(fit);
@@ -136,6 +142,7 @@ function useScale(hud: HudModel, root: { current: HTMLElement | null }): void {
     return () => {
       ro.disconnect();
       page.style.removeProperty('--u');
+      page.style.removeProperty('--px');
     };
-  }, [hud, wish]);
+  }, [hud, wish, least]);
 }

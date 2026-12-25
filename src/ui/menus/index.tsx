@@ -22,6 +22,7 @@ import { textures } from './paper';
 import { updateOpen } from './update';
 
 export { actions } from './actions';
+export { TurnDevice } from './turn';
 export { UpdateBanner, checkForUpdate } from './update';
 
 /**

@@ -194,7 +194,7 @@ canvas.miroir {
   left: 50%;
   bottom: 92%;
   width: 0.16rem;
-  height: 100vh;
+  height: 100dvh;
   background: #e8d9b4;
   opacity: 0;
 }
@@ -646,6 +646,7 @@ canvas.miroir {
 .m-adresse b {
   color: var(--recit);
   font-size: 1.2rem;
+  -webkit-user-select: text;
   user-select: text;
 }
 .m-causette {
@@ -663,6 +664,7 @@ canvas.miroir {
   background: rgb(251 250 244 / 0.12);
   color: var(--bulle);
   font: 600 1.15rem/1.3 var(--texte);
+  -webkit-user-select: text;
   user-select: text;
 }
 .m-causette input::placeholder {
@@ -688,6 +690,7 @@ canvas.miroir {
   max-height: 14rem;
   overflow-y: auto;
   list-style: none;
+  -webkit-user-select: text;
   user-select: text;
 }
 .m-fil-causette li {

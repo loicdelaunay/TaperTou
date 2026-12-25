@@ -76,6 +76,22 @@
 .m-curseur input:hover::-webkit-slider-thumb {
   background: var(--recit);
 }
+/* Les mêmes pour Firefox. À part : un sélecteur inconnu annulerait la règle entière. */
+.m-curseur input::-moz-range-thumb {
+  box-sizing: border-box;
+  width: 1.5rem;
+  height: 1.8rem;
+  border-radius: 0;
+  background: var(--bulle);
+  border: 0.16rem solid var(--encre);
+  clip-path: polygon(0 6%, 100% 0, 96% 70%, 50% 100%, 3% 72%);
+}
+.m-curseur input:hover::-moz-range-thumb {
+  background: var(--recit);
+}
+.m-curseur input::-moz-range-track {
+  background: none;
+}
 .m-repetition {
   display: grid;
   grid-template-rows: 1fr auto;

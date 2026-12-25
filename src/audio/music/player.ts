@@ -37,8 +37,10 @@ export class MusicPlayer {
   private scene: MusicScene = { k: 'silence' };
   private wanted = '';
   private readonly manifest: Promise<Manifest>;
-  /** Pistes annoncées mais absentes ou illisibles : on n'y revient pas. */
+  /** Pistes annoncées mais absentes, illisibles ou hors d'atteinte : on n'y revient que si le réseau s'était coupé. */
   private readonly broken = new Set<string>();
+  /** Ce navigateur ne lit pas l'Ogg (Safari un peu ancien) : on prend d'office la copie en MP3. */
+  private mp3 = false;
   private readonly ready = new Map<ThemeId, Promise<Part[]>>();
   private target = 0;
   private level = 0;
@@ -48,6 +50,10 @@ export class MusicPlayer {
     private readonly ctx: BaseAudioContext, private readonly out: AudioNode, private readonly forge: Forge, private readonly base: string, private readonly get: Fetcher,
   ) {
     this.manifest = loadManifest(base, get);
+    globalThis.addEventListener?.('online', () => {
+      this.broken.clear();
+      void this.follow(this.scene);
+    });
   }
 
   play(scene: MusicScene): void {
@@ -143,10 +149,28 @@ export class MusicPlayer {
     return parts.length === tracks.length ? parts : null;
   }
 
+  private async download(file: string): Promise<ArrayBuffer> {
+    const r = await this.get(this.base + file);
+    if (!r.ok) throw new Error(file);
+    return r.arrayBuffer();
+  }
+
+  /** La version web livre chaque .ogg avec sa copie en .mp3, de même nom. Le jeu installé n'en a pas, et n'en a pas besoin. */
+  private async decode(file: string): Promise<AudioBuffer> {
+    const twin = file.replace(/\.ogg$/, '.mp3');
+    if (this.mp3 || twin === file) return this.ctx.decodeAudioData(await this.download(twin));
+    const ogg = await this.download(file);
+    try {
+      return await this.ctx.decodeAudioData(ogg);
+    } catch {
+      const buffer = await this.ctx.decodeAudioData(await this.download(twin));
+      this.mp3 = true;
+      return buffer;
+    }
+  }
+
   private async load(t: Track): Promise<AudioBuffer> {
-    const r = await this.get(this.base + t.file);
-    if (!r.ok) throw new Error(t.file);
-    const raw = await this.ctx.decodeAudioData(await r.arrayBuffer());
+    const raw = await this.decode(t.file);
     if (t.fade <= 0) return raw;
     const chans = Array.from({ length: raw.numberOfChannels }, (_, c) => seamless(raw.getChannelData(c), t.fade * raw.sampleRate));
     const loop = new AudioBuffer({ length: chans[0]!.length, numberOfChannels: chans.length, sampleRate: raw.sampleRate });

@@ -12,5 +12,8 @@ import { Engine } from './world/engine';
 
 export type { BattleRenderer, Pick } from './contracts';
 
+/** La carte graphique est-elle joignable ? Sans WebGL 2, createRenderer échoue. */
+export const canDraw = (): boolean => document.createElement('canvas').getContext('webgl2') !== null;
+
 export const createRenderer = (host: HTMLElement, settings: Settings): Promise<BattleRenderer> =>
   Engine.create(host, settings, { createUnitFactory, createFxLayer, createBaseView, createOutpostView });

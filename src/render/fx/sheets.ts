@@ -1,5 +1,5 @@
 import { ImageSource, Rectangle, Texture } from 'pixi.js';
-import { art, assetUrl, loadManifests, type ArtEntry } from '../../app/assets';
+import { art, assetUrl, fetchAsset, loadManifests, type ArtEntry } from '../../app/assets';
 import { type SheetName, SHEET_NAMES, drawSheet, sheetSize } from './fallback';
 import { type Atlas, type Piece, buildAtlas, withMargin } from './paper';
 import { DIGIT_CHARS, type PieceName, PIECE_NAMES, allPieces } from './pieces';
@@ -82,15 +82,6 @@ function sourceOf(resource: ImageBitmap | HTMLCanvasElement): ImageSource {
   });
 }
 
-async function bitmapOf(file: string): Promise<ImageBitmap | null> {
-  try {
-    const r = await fetch(assetUrl(file));
-    return r.ok ? await createImageBitmap(await r.blob(), { premultiplyAlpha: 'premultiply' }) : null;
-  } catch {
-    return null;
-  }
-}
-
 const BLANK: Cell = { tex: Texture.EMPTY, ax: 0.5, ay: 0.5, s: 1, w: 60, h: 60, flip: 1, turn: 0 };
 
 /** Toutes les images des effets. Partagées par toutes les parties, jamais détruites : leur poids ne dépend pas de la durée de jeu. */
@@ -102,6 +93,8 @@ export class Sheets {
   /** Parachute et caisse, séparés pour que la toile s'affaisse à l'arrivée. */
   chute: Cell = BLANK;
   crate: Cell = BLANK;
+  /** Une image est restée hors d'atteinte : la prochaine partie redemandera les planches. */
+  torn = false;
   private readonly icons = new Map<string, Cell>();
 
   /** Sans canevas (tests), des images vides : tout le reste de la logique tourne à l'identique. */
@@ -139,9 +132,19 @@ export class Sheets {
     return a.frames.map((f, i) => cellOf(source, a.k, f, tweak?.(i)));
   }
 
+  private async bitmap(file: string): Promise<ImageBitmap | null> {
+    try {
+      const blob = await fetchAsset(assetUrl(file));
+      return blob && (await createImageBitmap(blob, { premultiplyAlpha: 'premultiply' }));
+    } catch {
+      this.torn = true;
+      return null;
+    }
+  }
+
   private async loadSheet(name: SheetName): Promise<void> {
     const entry = art(name);
-    const bitmap = entry?.frames?.length === sheetSize(name) ? await bitmapOf(entry.file) : null;
+    const bitmap = entry?.frames?.length === sheetSize(name) ? await this.bitmap(entry.file) : null;
     const fix = (bitmap ? REAL : DRAWN)[name];
     const mirrored = name === 'power_props' && bitmap !== null && entry?.frames?.[2]?.[2] === LEFTWARD_BOMBER;
     const tweak = (i: number): Tweak => ({ ...anchorOf(name, i), ...fix?.[i], ...(mirrored && i === 2 ? { flip: -1 } : null) });
@@ -170,7 +173,7 @@ export class Sheets {
 
   private async loadIcons(name: string): Promise<void> {
     const e: ArtEntry | null = art(name);
-    const bitmap = e?.names ? await bitmapOf(e.file) : null;
+    const bitmap = e?.names ? await this.bitmap(e.file) : null;
     if (!e?.names || !bitmap) return;
     const source = sourceOf(bitmap);
     this.sources.push(source);
@@ -195,6 +198,6 @@ let shared: Promise<Sheets> | null = null;
 
 /** Les planches, chargées une seule fois pour toute la durée de l'application. */
 export function openSheets(): Promise<Sheets> {
-  shared = (shared ?? new Sheets().load()).then((s) => (s.alive ? s : new Sheets().load()));
+  shared = (shared ?? new Sheets().load()).then((s) => (s.alive && !s.torn ? s : new Sheets().load()));
   return shared;
 }

@@ -1,6 +1,6 @@
 import type { ComponentChildren, JSX } from 'preact';
 import { useEffect } from 'preact/hooks';
-import { hideTip, tipFor } from '../kit/index';
+import { PATIENCE_MS, hideTip, tipFor } from '../kit/index';
 import {
   AGES, CRUMBLE_TIME, DAMAGE_TABLE, DIFFICULTIES, PERSONALITIES, POWERS, RACES, RALLY_AT, ROLE_LEVEL_BONUS, ROLE_LEVEL_MAX, SHOP_ROLES, TECH_BY_ID, TICK_RATE,
   TRAP_LEVELS, TURRETS, TURRET_SOCKETS_BY_AGE, WALL_LEVELS, WALL_TIME, check, computeStats, evolveInfo, foesAtWall, getUnit, incomePerSec, mineMax, popCap,
@@ -17,15 +17,15 @@ import { ARMOR_ICON, ARMOR_NAME, DAMAGE_ICON, DAMAGE_NAME, ROLE_TEXT, describe, 
 
 /** Infobulles. Elles relisent l'état tant qu'elles sont affichées : le prix et la raison d'un refus restent justes. */
 
-/** Survol nécessaire avant d'afficher une fiche : en plein combat, on clique sans vouloir lire. */
-const PATIENCE_MS = 420;
 /** Une fiche vient de se fermer : la suivante s'ouvre tout de suite, pour comparer. */
 const WARM_MS = 350;
 let timer = 0;
 let closedAt = -1e9;
 let anchor: Element | null = null;
+/** Fiche ouverte en laissant le doigt sur l'étiquette. */
+let held = false;
 
-type TipHandlers = ReturnType<typeof tipFor> & { onPointerDown: () => void };
+type TipHandlers = ReturnType<typeof tipFor> & { onPointerDown: (e: PointerEvent) => void; onClickCapture: (e: MouseEvent) => void };
 
 /** L'étiquette entre encore en scène : sa fiche attend qu'elle soit posée, sinon elle s'ouvrirait hors de l'écran. */
 const sliding = (el: Element): boolean =>
@@ -55,11 +55,25 @@ export function useTip(): (body: ComponentChildren) => TipHandlers {
       onPointerEnter: (e) => {
         const el = e.currentTarget;
         clearTimeout(timer);
+        if ((e as PointerEvent).pointerType === 'touch') return;
         if (performance.now() - closedAt < WARM_MS) open(el);
         else timer = window.setTimeout(() => open(el), PATIENCE_MS);
       },
       onPointerLeave: close,
-      onPointerDown: close,
+      onPointerDown: ({ pointerType, currentTarget }) => {
+        close();
+        held = false;
+        if (pointerType !== 'touch') return;
+        timer = window.setTimeout(() => {
+          held = true;
+          open(currentTarget);
+        }, PATIENCE_MS);
+      },
+      // Le doigt se lève : on lisait, on n'achetait pas.
+      onClickCapture: (e) => {
+        if (held) e.stopPropagation();
+        held = false;
+      },
       onFocus: (e) => {
         if ((e.currentTarget as Element).matches(':focus-visible')) open(e.currentTarget);
       },

@@ -1,5 +1,5 @@
 import { ImageSource, Rectangle, Texture } from 'pixi.js';
-import { art, assetUrl, type ArtEntry } from '../../app/assets';
+import { art, assetUrl, fetchAsset, type ArtEntry } from '../../app/assets';
 import type { AgeId, RaceId } from '../../sim/types';
 import { blobs, contentBounds, findCloth, floodDark, footprint, guessWindows, hsv, poleEdge, soften, thicken, type Cloth, type Raster } from './analyse';
 import { plainSite, RIGHT_EDGE, SITES, type Site } from './data';
@@ -60,10 +60,10 @@ export const rgbOf = (hex: string): Rgb => [parseInt(hex.slice(1, 3), 16) / 255,
 
 /* ───────── Images brutes ───────── */
 
-export async function loadBitmap(file: string): Promise<ImageBitmap | null> {
+export async function loadBitmap(file: string, waits?: readonly number[]): Promise<ImageBitmap | null> {
   try {
-    const r = await fetch(assetUrl(file));
-    return r.ok ? await createImageBitmap(await r.blob()) : null;
+    const blob = await fetchAsset(assetUrl(file), waits);
+    return blob && (await createImageBitmap(blob));
   } catch {
     return null;
   }
@@ -71,16 +71,16 @@ export async function loadBitmap(file: string): Promise<ImageBitmap | null> {
 
 /** Image d'un bâtiment : le dessin et, à demi-taille, sa couche de tissu. */
 export interface Sheet {
-  readonly image: CanvasImageSource;
+  readonly image: ImageBitmap | HTMLCanvasElement;
   readonly k: number;
   readonly body: Slot;
   readonly cloth: Slot | null;
 }
 
-async function loadSheet(entry: ArtEntry | null): Promise<Sheet | null> {
+async function loadSheet(entry: ArtEntry | null, waits?: readonly number[]): Promise<Sheet | null> {
   const f = entry?.frames?.[0];
   if (!entry || !f) return null;
-  const image = await loadBitmap(entry.file);
+  const image = await loadBitmap(entry.file, waits);
   if (!image) return null;
   return {
     image, k: entry.k ?? 1, body: { x: f[0], y: f[1], w: f[2], h: f[3] },
@@ -96,7 +96,7 @@ const pause = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
 const cache = new Map<string, { plate: Promise<Plate | null>; users: number }>();
 
 /** Même image et même couleur : même texture. À rendre avec plate.release(). */
-export function acquirePlate(name: string, race: RaceId, age: AgeId, color: string): Promise<Plate | null> {
+export function acquirePlate(name: string, race: RaceId, age: AgeId, color: string, waits?: readonly number[]): Promise<Plate | null> {
   const key = `${name}:${color}`;
   let e = cache.get(key);
   if (!e) {
@@ -105,7 +105,7 @@ export function acquirePlate(name: string, race: RaceId, age: AgeId, color: stri
       if (--fresh.users > 0) return false;
       cache.delete(key);
       return true;
-    }).catch(() => null);
+    }, waits).catch(() => null);
     cache.set(key, fresh);
     e = fresh;
   }
@@ -113,9 +113,9 @@ export function acquirePlate(name: string, race: RaceId, age: AgeId, color: stri
   return e.plate;
 }
 
-async function make(name: string, race: RaceId, age: AgeId, color: string, leave: () => boolean): Promise<Plate | null> {
+async function make(name: string, race: RaceId, age: AgeId, color: string, leave: () => boolean, waits?: readonly number[]): Promise<Plate | null> {
   const ruin = name.startsWith('ruin_');
-  const sheet = (await loadSheet(art(name))) ?? (ruin ? null : paintBuilding(race, age));
+  const sheet = (await loadSheet(art(name), waits)) ?? (ruin ? null : paintBuilding(race, age));
   if (!sheet) return null;
   const measured = SITES[`${race}_${age}`];
   const site = !ruin && measured && measured.size[0] === sheet.body.w && measured.size[1] === sheet.body.h ? measured : plainSite(race, age);

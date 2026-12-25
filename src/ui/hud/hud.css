@@ -1,23 +1,25 @@
 /*
  * Interface de bataille : des étiquettes de carton punaisées au bord de la scène.
  * Toutes les longueurs sont en pixels de maquette (1080p) multipliés par --u, mesurée par index.tsx. Les textes ont
- * un plancher en vrais pixels : sur un petit écran, ils rapetissent moins vite que le reste.
+ * un plancher en vrais pixels : sur un petit écran, ils rapetissent moins vite que le reste. Un écran encore plus petit que la
+ * plus petite fenêtre du jeu, sur un téléphone, abaisse ce plancher (--px), sinon les textes sortiraient de leurs étiquettes.
  */
 /* Le patron des technologies refait ces calculs avec sa propre échelle. */
 :root,
 .tech-panel {
-  --f15: max(11.5px, calc(15 * var(--u)));
-  --f16: max(12px, calc(16 * var(--u)));
-  --f17: max(12px, calc(17 * var(--u)));
-  --f18: max(12.5px, calc(18 * var(--u)));
-  --f20: max(13.5px, calc(20 * var(--u)));
-  --f22: max(14px, calc(22 * var(--u)));
-  --f26: max(16px, calc(26 * var(--u)));
-  --f30: max(18px, calc(30 * var(--u)));
-  --f40: max(22px, calc(40 * var(--u)));
+  --f15: max(11.5 * var(--px), calc(15 * var(--u)));
+  --f16: max(12 * var(--px), calc(16 * var(--u)));
+  --f17: max(12 * var(--px), calc(17 * var(--u)));
+  --f18: max(12.5 * var(--px), calc(18 * var(--u)));
+  --f20: max(13.5 * var(--px), calc(20 * var(--u)));
+  --f22: max(14 * var(--px), calc(22 * var(--u)));
+  --f26: max(16 * var(--px), calc(26 * var(--u)));
+  --f30: max(18 * var(--px), calc(30 * var(--u)));
+  --f40: max(22 * var(--px), calc(40 * var(--u)));
 }
 :root {
   --u: 1px;
+  --px: 1px;
   --ombre: rgb(26 17 38 / 0.45);
 }
 
@@ -202,7 +204,7 @@
   position: absolute;
   inset-block: 0;
   left: calc(var(--at) * 100%);
-  width: max(2px, calc(2.5 * var(--u)));
+  width: max(2 * var(--px), calc(2.5 * var(--u)));
   background: repeating-linear-gradient(180deg, var(--bulle) 0 calc(4.5 * var(--u)), rgb(26 17 38 / 0.55) calc(4.5 * var(--u)) calc(8 * var(--u)));
 }
 .coins {
@@ -1103,7 +1105,7 @@
 .n1 .fighter-text strong {
   flex: none;
   max-width: 100%;
-  font-size: max(20px, calc(36 * var(--u)));
+  font-size: max(20 * var(--px), calc(36 * var(--u)));
 }
 /* Le nom passe d'abord. À l'étroit, le peuple va à la ligne, donc hors de vue, et l'âge reste. */
 .n1 .fighter-text small {
@@ -1211,6 +1213,8 @@
 /* ── Bourse, horloge, carte ── */
 .purse {
   position: absolute;
+  /* La consigne de visée passe devant le personnage qui parle. */
+  z-index: 1;
   top: calc(8 * var(--u));
   left: 50%;
   display: grid;
@@ -1841,7 +1845,7 @@
   font-size: calc(52 * var(--u));
 }
 .poster.star p {
-  font-size: max(16px, calc(26 * var(--u)));
+  font-size: max(16 * var(--px), calc(26 * var(--u)));
 }
 .poster.boss h2 {
   font-size: calc(62 * var(--u));
@@ -1961,6 +1965,7 @@
   border: calc(2 * var(--u)) solid var(--encre);
   background: #fff;
   font-size: var(--f17);
+  -webkit-user-select: text;
   user-select: text;
 }
 .chat-to {
@@ -2478,7 +2483,7 @@
   font: 700 var(--f17) / 1.05 var(--texte);
 }
 .piece > span {
-  font: 500 max(10.5px, calc(15 * var(--u))) / 1.08 var(--texte);
+  font: 500 max(10.5 * var(--px), calc(15 * var(--u))) / 1.08 var(--texte);
 }
 /* Demi-pièces : des lignes équilibrées passeraient à trois et déborderaient. On les remplit jusqu'au bord. */
 .piece:not(.solo) > span {
@@ -2715,6 +2720,9 @@
   align-content: start;
   gap: calc(9 * var(--u));
   margin: 0;
+}
+.help-cols > :only-child {
+  grid-column: 1 / -1;
 }
 .help dl > div {
   display: grid;
@@ -3115,6 +3123,23 @@
   }
   100% {
     transform: translate(-50%, -170%) rotate(3deg);
+  }
+}
+
+/* Un doigt tombe souvent un peu à côté : la zone des petits boutons déborde de leur dessin. */
+@media (pointer: coarse) {
+  .tool::after,
+  .upgrade::after,
+  .tech-close::after {
+    content: '';
+    position: absolute;
+    inset: calc(-3 * var(--u)) calc(-16 * var(--u)) calc(-3 * var(--u)) calc(-12 * var(--u));
+  }
+  .upgrade::after {
+    inset: calc(-4 * var(--u)) 0 calc(-11 * var(--u));
+  }
+  .tech-close::after {
+    inset: calc(-20 * var(--u));
   }
 }
 

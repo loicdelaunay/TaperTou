@@ -12,7 +12,7 @@ import { Btn, Craft, Cutout, Paper, Sprite, Stars } from './paper';
 import { Face, Puppet } from './puppet';
 import { Scenery, StageFrame } from './scenery';
 import { num, say, tr } from './text';
-import { openUpdate } from './update';
+import { RELEASES, openLink, openUpdate } from './update';
 import { Choice, Field, Modal, Screen, Swatches } from './widgets';
 
 /* ───────────────────────── L'affiche du spectacle ───────────────────────── */
@@ -52,7 +52,9 @@ export function Home(): JSX.Element {
         <div class="m-petites">
           <Btn seed={31} onClick={go('profile')} autoFocus={here('profile')}>{tr('home.profile')}</Btn>
           <Btn seed={32} onClick={go('options')} autoFocus={here('options')}>{tr('home.options')}</Btn>
-          {window.tapertou && <Btn seed={33} sound="back" onClick={() => setLeaving(true)}>{tr('home.quit')}</Btn>}
+          {window.tapertou
+            ? <Btn seed={33} sound="back" onClick={() => setLeaving(true)}>{tr('home.quit')}</Btn>
+            : <Btn seed={33} onClick={() => openLink(RELEASES)}>{tr('lan.browser.get')}</Btn>}
         </div>
       </nav>
       {!first && <Nameplate onClick={go('profile')} />}

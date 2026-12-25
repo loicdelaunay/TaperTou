@@ -13,7 +13,8 @@ src/ui/         Menus et interface de bataille (Preact)
 src/app/        Contrats entre modules, sessions, assemblage
 src/i18n/       Textes français et anglais
 electron/       Processus principal : fenêtre, serveur local, découverte, mises à jour
-tools/          Équilibrage, génération d'images et de musique, captures d'écran
+deploy/web/     Installation de la version web sur le serveur du site
+tools/          Équilibrage, génération d'images et de musique, paquet web, captures d'écran
 tests/          vitest
 ```
 
@@ -49,3 +50,4 @@ toutes les 2 s, instantané complet en cas d'écart ou de reconnexion. Voir `src
 | `npm test` / `npm run typecheck` | tests et types |
 | `npm run balance` | parties IA contre IA |
 | `npm run dist` | installeur Windows |
+| `npm run build:web` | version web, dans `release/` |

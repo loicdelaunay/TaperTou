@@ -1,6 +1,6 @@
 import type { ComponentChildren, JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import { patchSettings, settings } from '../../app/store';
+import { patchSettings, settings, touch } from '../../app/store';
 import { Btn, Case } from '../kit/index';
 import { Key } from './bits';
 import { say } from './format';
@@ -136,17 +136,20 @@ export function Help(): JSX.Element {
     [<Key>{say('hud.key.esc')}</Key>, say('hud.help.menu')],
     ...(lan ? [[<Key>⏎</Key>, say('hud.help.chat')] as [ComponentChildren, string]] : []),
   ];
-  const mouse: [string, string][] = [
+  const fingers = touch.value;
+  const moves: [string, string][] = (fingers ? [
+    ['hud.touch.drag', 'hud.help.camera'], ['hud.touch.pinch', 'hud.help.zoom'], ['hud.touch.map', 'hud.help.map'], ['hud.touch.look', 'hud.help.look'], ['hud.touch.hold', 'hud.help.read'],
+  ] : [
     ['hud.mouse.edges', 'hud.help.camera'], ['hud.mouse.right', 'hud.help.drag'], ['hud.mouse.wheel', 'hud.help.zoom'], ['hud.mouse.map', 'hud.help.map'], ['hud.mouse.cancel', 'hud.help.cancel'],
     ['hud.mouse.alt', 'hud.help.ping'],
-  ].map(([m, h]) => [say(m as 'hud.mouse.edges'), say(h as 'hud.help.camera')]);
+  ]).map(([m, h]) => [say(m as 'hud.mouse.edges'), say(h as 'hud.help.camera')]);
   return (
     <Sheet title={say('hud.help.title')} class="help">
       <div class="help-cols">
-        <dl>{rows.map(([k, text]) => <div key={text}><dt>{k}</dt><dd>{text}</dd></div>)}</dl>
+        {!fingers && <dl>{rows.map(([k, text]) => <div key={text}><dt>{k}</dt><dd>{text}</dd></div>)}</dl>}
         <dl class="mouse">
-          <Ico name="mouse" size={64} />
-          {mouse.map(([k, text]) => <div key={text}><dt>{k}</dt><dd>{text}</dd></div>)}
+          {!fingers && <Ico name="mouse" size={64} />}
+          {moves.map(([k, text]) => <div key={text}><dt>{k}</dt><dd>{text}</dd></div>)}
         </dl>
       </div>
       <Btn tone="recit" sound="back" onClick={() => hud.back()} autoFocus>{say('common.back')}</Btn>

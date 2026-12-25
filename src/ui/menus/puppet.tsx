@@ -1,7 +1,7 @@
 import type { CSSProperties, JSX } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { signal } from '@preact/signals';
-import { POSE, art, assetUrl, unitSheet, type Frame, type UnitSheet } from '../../app/assets';
+import { POSE, art, assetUrl, dyeCloth, insist, unitSheet, type Frame, type UnitSheet } from '../../app/assets';
 import { PLAYER_COLORS, type AgeId, type RaceId } from '../../sim/index';
 
 /**
@@ -20,12 +20,15 @@ const loaded = new Map<string, HTMLImageElement>();
 function load(file: string): Promise<HTMLImageElement> {
   let p = loading.get(file);
   if (!p) {
-    const img = new Image();
-    img.src = assetUrl(file);
-    p = img.decode().then(() => {
+    p = insist(async () => {
+      const img = new Image();
+      img.src = assetUrl(file);
+      await img.decode();
       loaded.set(file, img);
       return img;
     });
+    // Connexion coupée trop longtemps : le prochain écran redemandera l'image.
+    p.catch(() => loading.delete(file));
     loading.set(file, p);
   }
   return p;
@@ -46,7 +49,12 @@ const raceOf = (unit: string): RaceId => unit.split('_')[0] as RaceId;
 
 /** Largeur de fenêtre : les images sont redessinées à la bonne finesse quand elle change. */
 const width = signal(typeof innerWidth === 'number' ? innerWidth : 1920);
-if (typeof addEventListener === 'function') addEventListener('resize', () => (width.value = innerWidth));
+/** Retours du réseau : les images qui n'étaient pas arrivées se redemandent. */
+const returns = signal(0);
+if (typeof addEventListener === 'function') {
+  addEventListener('resize', () => (width.value = innerWidth));
+  addEventListener('online', () => returns.value++);
+}
 
 /** Toile de travail partagée, pour teindre et découper. */
 const dye = typeof document === 'undefined' ? null : document.createElement('canvas').getContext('2d');
@@ -64,13 +72,7 @@ function paint(cv: HTMLCanvasElement, img: HTMLImageElement, f: Frame, color: st
   if (!dye) return;
   dye.canvas.width = cw;
   dye.canvas.height = ch;
-  dye.drawImage(img, cx, cy, cw, ch, 0, 0, cw, ch);
-  dye.globalCompositeOperation = 'multiply';
-  dye.fillStyle = color;
-  dye.fillRect(0, 0, cw, ch);
-  // Multiplier peint aussi le vide : on redécoupe le tissu.
-  dye.globalCompositeOperation = 'destination-in';
-  dye.drawImage(img, cx, cy, cw, ch, 0, 0, cw, ch);
+  dyeCloth(dye, img, [cx, cy, cw, ch], color);
   g.drawImage(dye.canvas, 0, 0, cw, ch, ...box);
 }
 
@@ -88,7 +90,7 @@ function usePaint(sheet: { file: string } | null, draw: (cv: HTMLCanvasElement, 
     return () => {
       live = false;
     };
-  }, [sheet, width.value, ...deps]);
+  }, [sheet, width.value, returns.value, ...deps]);
   return ref;
 }
 

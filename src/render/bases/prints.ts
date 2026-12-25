@@ -1,5 +1,5 @@
 import { ImageSource, Rectangle, Texture } from 'pixi.js';
-import { art, assetUrl, type ArtEntry } from '../../app/assets';
+import { art, assetUrl, fetchAsset, type ArtEntry } from '../../app/assets';
 import type { AgeId, TurretType } from '../../sim/types';
 import type { Slot } from './paper';
 import type { Sheet } from './plate';
@@ -25,8 +25,8 @@ export interface Print {
 
 async function decode(file: string): Promise<ImageBitmap | null> {
   try {
-    const r = await fetch(assetUrl(file));
-    return r.ok ? await createImageBitmap(await r.blob(), { premultiplyAlpha: 'premultiply' }) : null;
+    const blob = await fetchAsset(assetUrl(file));
+    return blob && (await createImageBitmap(blob, { premultiplyAlpha: 'premultiply' }));
   } catch {
     return null;
   }

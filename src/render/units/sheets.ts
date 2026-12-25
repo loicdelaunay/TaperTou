@@ -30,7 +30,7 @@ export interface Figure {
  * à droite et, au tapis, la tête est toujours du côté où elle regarde (le corps tombe alors dans le sens du coup).
  * Clé = unité, valeurs = index de pose. À revoir si une de ces planches est redessinée.
  */
-export const MIRRORED: Readonly<Record<string, readonly number[]>> = {
+const MIRRORED: Readonly<Record<string, readonly number[]>> = {
   humans_2_fast: [POSE.hurt],
   humans_champion: [POSE.ko],
   machines_2_ranged: [POSE.ko],
@@ -49,6 +49,8 @@ export const MIRRORED: Readonly<Record<string, readonly number[]>> = {
   undead_4_giant: [POSE.ko],
   undead_5_heavy: [POSE.ko],
 };
+/** Poses à retourner dans cette planche : « units/undead_5_heavy.webp », avec une empreinte avant l'extension sur la version web. */
+export const mirroredIn = (file: string): readonly number[] => MIRRORED[/([^/.]+)\.[^/]*$/.exec(file)?.[1] ?? ''] ?? [];
 
 /** Planche à utiliser : la bonne, sinon une cousine de même gabarit, sinon le repli général. */
 export function sheetFor(def: UnitDef, known: Manifests['units']): UnitSheet | null {

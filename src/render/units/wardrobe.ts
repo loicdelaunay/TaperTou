@@ -1,12 +1,12 @@
 import { CanvasSource, type Renderer, Texture, type TextureSource } from 'pixi.js';
-import { assetUrl, loadManifests, type UnitSheet } from '../../app/assets';
+import { assetUrl, fetchAsset, loadManifests, type UnitSheet } from '../../app/assets';
 import type { Settings } from '../../app/contracts';
 import { UNITS } from '../../sim/index';
 import type { UnitDef } from '../../sim/types';
 import { drawDoll } from './doll';
 import type { Sheet } from './drape';
 import { Mask } from './mask';
-import { type Figure, figureOf, HUMAN, MIRRORED, sheetFor } from './sheets';
+import { type Figure, figureOf, HUMAN, mirroredIn, sheetFor } from './sheets';
 import { imageSource } from '../source';
 
 /** Planche d'une unité, partagée par tous les joueurs : le tissu est teinté au moment d'afficher. */
@@ -22,6 +22,8 @@ export class Costume {
   users = 0;
   last = 0;
   loading: Promise<void> | null = null;
+  /** Habillée d'un pantin dessiné parce que sa planche reste hors d'atteinte : on la redemandera. */
+  makeshift = false;
   private chests: ([number, number] | undefined)[] = [];
   private readonly hearts = new Map<number, Float32Array>();
   private foot: { x: number; half: number } | null = null;
@@ -89,6 +91,8 @@ interface Loaded {
 const DETAIL: Record<Settings['quality'], number> = { low: 0.5, medium: 0.75, high: 1 };
 /** Planches sans porteur gardées prêtes : deux âges complets pour quatre peuples. Au-delà, les plus anciennes sont rendues. */
 const SPARE = 48;
+/** Temps laissé à une planche en retard, en ms, une fois sa troupe en scène : une armée invisible serait injuste. */
+const UNDERSTUDY_MS = 1500;
 
 /** La penderie : charge les planches à la demande, les partage, et rend la mémoire de celles qui ne servent plus. */
 export class Wardrobe {
@@ -110,7 +114,14 @@ export class Wardrobe {
       this.all.set(def.id, c);
     }
     c.last = ++this.clock;
-    if (!c.texture) c.loading ??= this.load(c, def);
+    if (!c.texture || c.makeshift) c.loading ??= this.load(c, def);
+    return c;
+  }
+
+  /** Costume d'une troupe qui entre en scène. Si la connexion flanche, elle joue en pantin dessiné jusqu'à l'arrivée du vrai. */
+  wear(def: UnitDef): Costume {
+    const c = this.get(def);
+    if (!c.texture) setTimeout(() => !this.gone && !c.texture && this.improvise(c, def), UNDERSTUDY_MS);
     return c;
   }
 
@@ -121,30 +132,36 @@ export class Wardrobe {
   private async load(c: Costume, def: UnitDef): Promise<void> {
     const { units } = await loadManifests();
     const sheet = sheetFor(def, units);
-    const image = sheet ? await this.fetch(sheet).catch(() => null) : null;
+    let lost = false;
+    const image = sheet ? await this.fetch(sheet).catch(() => void (lost = true)) : null;
     if (this.gone) return image?.source.destroy();
     if (sheet && image) this.fit(c, def, sheet, image);
-    else {
-      const { canvas, sheet: drawn } = drawDoll(def);
-      const source = new CanvasSource({ resource: canvas, autoGenerateMipmaps: true, scaleMode: 'linear', label: `pantin ${def.id}` });
-      this.fit(c, def, drawn, { source, mask: Mask.of(canvas, canvas.width, canvas.height), w: canvas.width, h: canvas.height });
-    }
+    else if (!c.texture) this.improvise(c, def);
+    c.makeshift = lost;
     c.loading = null;
     this.tidy();
+  }
+
+  private improvise(c: Costume, def: UnitDef): void {
+    const { canvas, sheet } = drawDoll(def);
+    const source = new CanvasSource({ resource: canvas, autoGenerateMipmaps: true, scaleMode: 'linear', label: `pantin ${def.id}` });
+    this.fit(c, def, sheet, { source, mask: Mask.of(canvas, canvas.width, canvas.height), w: canvas.width, h: canvas.height });
   }
 
   private fit(c: Costume, def: UnitDef, sheet: UnitSheet, image: Loaded): void {
     // La planche d'une cousine est remise à la taille de l'unité qui l'emprunte.
     const scale = (HUMAN * def.look.scale) / sheet.h;
-    const flipped = MIRRORED[sheet.file.slice(6, -5)] ?? [];
+    const flipped = mirroredIn(sheet.file);
     const figures = sheet.frames.map((f, i) => figureOf(f, sheet.k, scale, image.w, image.h, flipped.includes(i)));
+    const before = c.texture;
     c.fit(new Texture({ source: image.source }), figures, [sheet.muzzle[0] * scale, sheet.muzzle[1] * scale], image.mask);
+    before?.destroy(true);
   }
 
-  private async fetch(sheet: UnitSheet): Promise<Loaded> {
-    const r = await fetch(assetUrl(sheet.file));
-    if (!r.ok) throw new Error(`${sheet.file} : ${r.status}`);
-    const blob = await r.blob();
+  /** null si la planche n'existe pas. */
+  private async fetch(sheet: UnitSheet): Promise<Loaded | null> {
+    const blob = await fetchAsset(assetUrl(sheet.file));
+    if (!blob) return null;
     const detail = DETAIL[this.quality()];
     let bitmap = await createImageBitmap(blob, { premultiplyAlpha: 'premultiply' });
     // Les coordonnées du manifeste sont celles de l'image d'origine, même si on la réduit.
@@ -187,7 +204,7 @@ export class Wardrobe {
   }
 
   private tidy(): void {
-    const idle = [...this.all.values()].filter((c) => c.users === 0 && c.texture);
+    const idle = [...this.all.values()].filter((c) => c.users === 0 && c.texture && !c.loading);
     if (idle.length <= SPARE) return;
     idle.sort((a, b) => a.last - b.last);
     for (const c of idle.slice(0, idle.length - SPARE)) {

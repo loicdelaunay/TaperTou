@@ -1,4 +1,5 @@
 import { Texture, type WRAP_MODE } from 'pixi.js';
+import { fetchAsset } from '../../app/assets';
 import { imageSource } from '../source';
 
 /**
@@ -27,9 +28,8 @@ export function sheet(resource: ImageBitmap | HTMLCanvasElement | OffscreenCanva
 /** null si l'image manque ou est illisible : l'appelant dessine alors quelque chose à la place. */
 export async function loadBitmap(url: string, shrink = 1): Promise<ImageBitmap | null> {
   try {
-    const r = await fetch(url);
-    if (!r.ok) return null;
-    const blob = await r.blob();
+    const blob = await fetchAsset(url);
+    if (!blob) return null;
     const full = await createImageBitmap(blob, { premultiplyAlpha: 'premultiply' });
     if (shrink >= 1) return full;
     const small = await createImageBitmap(full, {
