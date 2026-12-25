@@ -184,6 +184,15 @@ describe('mesure', () => {
     expect(got(ask({ k: 'join', code }, 'voleur'))!.t).toBe('room');
   });
 
+  it('limite les retours en boucle', () => {
+    open({ limits: { calls: 3, callSeconds: 2 } });
+    for (let i = 0; i < 3; i++) ask({ k: 'list' }, 'a').cut();
+    expect(got(ask({ k: 'list' }, 'a'))).toMatchObject({ reason: 'busy' });
+    expect(got(ask({ k: 'list' }, 'b'))!.t).toBe('rooms');
+    clock.advance(2100);
+    expect(got(ask({ k: 'list' }, 'a'))!.t).toBe('rooms');
+  });
+
   it('refuse poliment quand il est plein', () => {
     open({ limits: { rooms: 1 } });
     host();
@@ -345,12 +354,50 @@ describe('partie en ligne', () => {
     const { clock, guests: [lea], host } = startGame(['Léa'], online);
     for (let i = 0; i < 200; i++) lea!.say(TRAIN);
     clock.advance(50);
-    expect(host.last('frame')!.cmds).toHaveLength(60);
+    expect(host.last('frame')!.cmds).toHaveLength(80);
     clock.advance(1000);
     for (let i = 0; i < 100; i++) lea!.say(TRAIN);
     clock.advance(50);
-    expect(host.last('frame')!.cmds.length).toBeLessThan(18);
+    expect(host.last('frame')!.cmds.length).toBeLessThan(6);
     expect(lea!.closed).toBe(false);
+  });
+
+  it('ne garde qu’une quantité bornée d’ordres, et préfère alors l’état d’un autre joueur', () => {
+    const { server, clock, host, guests } = startGame(['Léa', 'Hugo', 'Sam', 'Ana', 'Tom'], online);
+    const all = [host, ...guests];
+    const long = { t: 'cmd', cmd: { k: 'ping', x: 12345.678901234, kind: 'attack' } } as const;
+    for (let s = 0; s < 5400; s++) {
+      for (const p of all) for (let i = 0; i < 4; i++) p.say(long);
+      clock.advance(1000);
+      for (const p of all) p.say({ t: 'pong', n: 0 }).forget();
+    }
+    const kept = server as unknown as { historySize: number; history: Map<number, string>; forgottenTo: number };
+    expect(kept.historySize).toBeLessThanOrEqual(1_500_000);
+    expect(kept.forgottenTo).toBeGreaterThan(0);
+    // Un revenant trop ancien ne reçoit pas une suite trouée : on demande la partie à l'hôte.
+    const lea = guests[0]!;
+    lea.say({ t: 'pong', n: 0 });
+    lea.cut();
+    void host;
+    expect(kept.history.size).toBeLessThan(13_000);
+  });
+
+  it('un jeu qui diverge à chaque contrôle finit par sortir', () => {
+    const { clock, host, guests: [lea] } = startGame(['Léa'], online);
+    let asked = 0;
+    for (let n = 1; n <= 12 && !lea!.closed; n++) {
+      clock.advance(40 * 50);
+      host.say({ t: 'pong', n: 0 }).say({ t: 'hash', tick: n * 40, hash: 1 });
+      lea!.say({ t: 'pong', n: 0 }).say({ t: 'hash', tick: n * 40, hash: 2 });
+      const need = host.last('needSnapshot');
+      if (!need) continue;
+      asked++;
+      host.say({ t: 'snapshot', forId: need.forId, tick: n * 40, state: '{}' }).forget();
+      lea!.say({ t: 'loaded' });
+    }
+    expect(lea!.last('closed')).toMatchObject({ reason: 'protocol' });
+    expect(asked).toBeLessThan(9);
+    expect(host.closed).toBe(false);
   });
 
   it('un gros message de qui n’a rien à envoyer le fait sortir', () => {

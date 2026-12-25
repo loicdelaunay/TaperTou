@@ -173,11 +173,13 @@ export function Holding(): JSX.Element | null {
     return <div class="holding"><Case tone="recit" seed={101} skew={6} shadow={6}><Ico name="hourglass" size={56} /><div><h3>{say('hud.wait.loading')}</h3><p>{h.names.join(', ')}</p></div></Case></div>;
   }
   if (h.k === 'hostLost') {
+    const alone = hud.session.continueAlone && !h.broken;
+    const why = alone ? 'hud.wait.hostLostText' : h.broken ? 'hud.wait.brokenEnd' : h.online ? 'hud.wait.linkLostEnd' : 'hud.wait.hostLostEnd';
     return (
-      <Sheet title={say(h.online ? 'hud.wait.own' : 'hud.wait.hostLost')}>
-        <p>{say(hud.session.continueAlone ? 'hud.wait.hostLostText' : h.online ? 'hud.wait.linkLostEnd' : 'hud.wait.hostLostEnd')}</p>
+      <Sheet title={say(h.broken ? 'hud.wait.broken' : h.online ? 'hud.wait.own' : 'hud.wait.hostLost')}>
+        <p>{say(why)}</p>
         <div class="row">
-          {hud.session.continueAlone && <Btn tone="recit" onClick={() => hud.continueAlone()} autoFocus>{say('hud.wait.alone')}</Btn>}
+          {alone && <Btn tone="recit" onClick={() => hud.continueAlone()} autoFocus>{say('hud.wait.alone')}</Btn>}
           <Btn tone="baffe" onClick={() => hud.quit()}>{say('hud.menu.quit')}</Btn>
         </div>
       </Sheet>

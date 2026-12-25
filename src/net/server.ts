@@ -56,9 +56,18 @@ const RATE = 60;
 const BURST = 300;
 /** Messages en trop, ignorés, avant de conclure à une attaque. */
 const FLOOD = 1000;
-/** Sur Internet : ordres par seconde et réserve. Aucune main n'en donne autant, et le relais les garde tous jusqu'à la fin. */
-const ORDER_RATE = 15;
-const ORDER_BURST = 60;
+/** Sur Internet : ordres par seconde et réserve. Une rafale de clics passe, pas un robinet ouvert. */
+const ORDER_RATE = 4;
+const ORDER_BURST = 80;
+/**
+ * Place que peuvent prendre les ordres gardés d'une partie, en octets, avec ce que coûte chaque entrée. Une partie normale tient dedans
+ * tout entière ; au-delà, les plus anciens s'oublient, et un revenant qui a tout perdu aura besoin de l'état d'un autre joueur.
+ */
+const HISTORY_MAX = 1_500_000;
+const HISTORY_ENTRY = 120;
+/** Sur Internet : états redemandés à un même joueur dont le jeu diverge sans cesse, et secondes pour en regagner un. Ensuite, il sort. */
+const HEALS = 6;
+const HEAL_SECONDS = 20;
 const CHAT_BURST = 5;
 const CHAT_MAX = 200;
 export const NAME_MAX = 20;
@@ -169,6 +178,8 @@ interface Seat {
   chatStamp: number;
   orderTokens: number;
   orderStamp: number;
+  healTokens: number;
+  healStamp: number;
 }
 
 /* ───────────────────────── Serveur ───────────────────────── */
@@ -191,8 +202,11 @@ export class RelayServer {
   private config: MatchConfig | null = null;
   private tick = 0;
   private pending: CommandEnvelope[] = [];
-  /** Commandes des ticks non vides : elles complètent un instantané un peu ancien. */
-  private readonly history = new Map<number, CommandEnvelope[]>();
+  /** Commandes des ticks non vides, déjà écrites en JSON : elles complètent un instantané un peu ancien. */
+  private readonly history = new Map<number, string>();
+  private historySize = 0;
+  /** Les ordres de ce tick et des précédents sont peut-être oubliés. */
+  private forgottenTo = 0;
   /** Empreintes de l'hôte, par tick. */
   private readonly truth = new Map<number, number>();
   /** Joueurs qu'il est inutile d'attendre : base détruite ou partie finie. */
@@ -416,7 +430,7 @@ export class RelayServer {
     const seat: Seat = {
       id, token, name, peer, player: -1, loaded: false, live: false, sick: false, askedOf: null, askedAt: 0, until: 0, replaced: false,
       keen: false, skip: false, lastHash: 0, hashes: new Map(), rtt: -1, chatTokens: CHAT_BURST, chatStamp: this.clock.now(), orderTokens: ORDER_BURST,
-      orderStamp: this.clock.now(),
+      orderStamp: this.clock.now(), healTokens: HEALS, healStamp: this.clock.now(),
     };
     peer.seat = seat;
     this.seats.set(id, seat);
@@ -444,7 +458,7 @@ export class RelayServer {
     }
     this.welcome(seat);
     // Il a encore la partie en mémoire : il ne lui manque que la suite.
-    if (at !== null && at <= this.tick && !seat.sick) this.catchUp(seat, at, null);
+    if (at !== null && at <= this.tick && at >= this.forgottenTo && !seat.sick) this.catchUp(seat, at, null);
     else this.askSnapshot(seat);
     // Le premier à revenir quand tout le monde était coupé remet le compte à rebours en marche.
     if (alone) this.settle();
@@ -618,6 +632,7 @@ export class RelayServer {
     this.tick = 0;
     this.pending = [];
     this.history.clear();
+    this.historySize = this.forgottenTo = 0;
     this.truth.clear();
     this.out = new Set();
     this.paused = false;
@@ -730,8 +745,20 @@ export class RelayServer {
     this.tick++;
     const cmds = this.pending;
     this.pending = [];
-    if (cmds.length > 0) this.history.set(this.tick, cmds);
+    if (cmds.length > 0) this.remember(this.tick, JSON.stringify(cmds));
     this.broadcast({ t: 'frame', tick: this.tick, cmds }, (s) => s.live);
+  }
+
+  private remember(tick: number, cmds: string): void {
+    this.history.set(tick, cmds);
+    this.historySize += cmds.length + HISTORY_ENTRY;
+    if (!this.roaming) return;
+    for (const [old, text] of this.history) {
+      if (this.historySize <= HISTORY_MAX) break;
+      this.history.delete(old);
+      this.historySize -= text.length + HISTORY_ENTRY;
+      this.forgottenTo = old;
+    }
   }
 
   /* ── Synchronisation ── */
@@ -757,6 +784,14 @@ export class RelayServer {
   }
 
   private heal(seat: Seat): void {
+    if (this.roaming) {
+      const now = this.clock.now();
+      seat.healTokens = Math.min(HEALS, seat.healTokens + (now - seat.healStamp) / 1000 / HEAL_SECONDS);
+      seat.healStamp = now;
+      // Chaque état complet coûte à celui qui l'envoie : un jeu qui diverge à chaque contrôle n'a rien à faire ici.
+      if (seat.healTokens < 1) return this.dismiss(seat, 'protocol');
+      seat.healTokens--;
+    }
     seat.sick = true;
     this.askSnapshot(seat);
   }
@@ -780,23 +815,28 @@ export class RelayServer {
     seat.askedOf = this.judge();
     if (seat.askedOf) this.send(seat.askedOf, { t: 'needSnapshot', forId: seat.id });
     // Plus personne n'a la partie en mémoire. Tous les ordres sont ici : il la rejouera depuis le début, en quelques secondes.
-    else this.catchUp(seat, 0, null);
+    else if (this.forgottenTo === 0) this.catchUp(seat, 0, null);
+    // Même les ordres du début sont perdus : cette partie n'existe plus pour lui.
+    else this.dismiss(seat, 'closed');
   }
 
   private resync(from: Seat, forId: string, tick: number, state: string): void {
     const seat = this.seats.get(forId);
-    if (!seat?.peer || seat.live || seat.askedOf !== from || this.phase === 'lobby' || tick > this.tick) return;
+    if (!seat?.peer || seat.live || seat.askedOf !== from || this.phase === 'lobby' || tick > this.tick || tick < this.forgottenTo) return;
     this.catchUp(seat, tick, state);
   }
 
   /** Envoie tout ce qui s'est passé depuis ce tick. Les ticks suivants arriveront comme aux autres. */
   private catchUp(seat: Seat, tick: number, state: string | null): void {
-    const frames = [...this.history].filter(([t]) => t > tick).map(([t, cmds]) => ({ tick: t, cmds }));
+    const frames: string[] = [];
+    for (const [t, cmds] of this.history) if (t > tick) frames.push(`{"tick":${t},"cmds":${cmds}}`);
     seat.live = true;
     seat.loaded = false;
     seat.sick = false;
     seat.askedOf = null;
-    this.send(seat, { t: 'resync', tick, state, upTo: this.tick, frames, me: seat.player, config: this.config! });
+    const m = { t: 'resync', tick, state, upTo: this.tick, me: seat.player, config: this.config! } satisfies Omit<Extract<ServerMessage, { t: 'resync' }>, 'frames'>;
+    // Les ordres sont déjà écrits : les relire pour les réécrire figerait les autres parties du serveur.
+    if (seat.peer?.open) seat.peer.link.send(`${JSON.stringify(m).slice(0, -1)},"frames":[${frames.join()}]}`);
   }
 }
 

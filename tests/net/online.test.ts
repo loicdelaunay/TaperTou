@@ -3,7 +3,7 @@ import type { GameSession, LanConnection, OnlineAsk, SessionNotice } from '../..
 import { connectOnline, onlineSeat, parseCode, parseServer, watchRooms, type LanError } from '../../src/net/client';
 import type { OnlineGame } from '../../src/net/protocol';
 import { Rooms } from '../../src/net/rooms';
-import { hashState, type PlayerCommand } from '../../src/sim/index';
+import { createMatch, hashState, serialize, type PlayerCommand } from '../../src/sim/index';
 import { VirtualNet } from './harness';
 
 /** Temps virtuel : le vrai client, le vrai serveur de jeu et la vraie simulation, sans attendre. */
@@ -193,6 +193,28 @@ describe('partie en ligne, de bout en bout', () => {
     lea.conn.backToLobby!();
     await until(() => lea.notices.at(-1)?.k === 'backToLobby' && hugo.notices.at(-1)?.k === 'backToLobby');
     expect(hugo.conn.lobby.hostId).toBe(lea.conn.clientId);
+  });
+
+  it('un hôte malveillant ne peut pas faire planter les autres avec un faux état', async () => {
+    const good = JSON.parse(serialize(createMatch({ mode: 'skirmish', seed: 1, pace: 'fast', map: 'canyon', mutators: [], startAge: 0, maxAge: 5, missionId: null, players: [] }))) as object;
+    const poisons = ['', 'null', '{', '{"players":"PWND","units":{"length":1000000000}}', JSON.stringify({ ...good, units: [{}] }), JSON.stringify({ ...good, players: null })];
+    for (const poison of poisons) {
+      const [zoe, lea] = (await match('Lea')) as [Player, Player];
+      await wait(3000);
+      const wire = zoe.conn as unknown as { send: (m: { t: string; state?: string }) => void };
+      const send = wire.send.bind(zoe.conn);
+      wire.send = (m) => send(m.t === 'snapshot' ? { ...m, state: poison } : m);
+      lea.session!.state.rng ^= 0xbeef;
+      await until(() => lea.notices.some((n) => n.k === 'hostLost'));
+      // Son propre jeu est intact : elle peut finir seule.
+      const alone = lea.session!.continueAlone!();
+      const from = alone.state.tick;
+      for (let i = 0; i < 100; i++) alone.update(i * 50);
+      expect(alone.state.tick).toBeGreaterThan(from + 50);
+      zoe.session!.leave();
+      vi.clearAllTimers();
+      rooms = new Rooms();
+    }
   });
 
   it('au salon, un téléphone rangé une minute retrouve sa place', async () => {

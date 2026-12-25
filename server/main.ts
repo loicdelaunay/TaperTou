@@ -15,9 +15,11 @@ import { PROTOCOL } from '../src/net/protocol';
 import { Rooms, type RoomsOptions } from '../src/net/rooms';
 
 /** Un instantané de partie pèse 100 à 200 Ko. */
-const MAX_PAYLOAD = 2 * 1024 * 1024;
-/** Données en attente vers un joueur qui ne lit plus, au-delà desquelles on le coupe : il reviendra. */
-const MAX_BACKLOG = 4 * 1024 * 1024;
+const MAX_PAYLOAD = 1024 * 1024;
+/** Données en attente vers un joueur qui ne lit plus, au-delà desquelles on le coupe : il reviendra. Une partie rejouée depuis le début passe. */
+const MAX_BACKLOG = 2.5 * 1024 * 1024;
+/** Et vers tous à la fois : des centaines de joueurs qui ne lisent pas rempliraient la mémoire du service. Les plus en retard sortent. */
+const MAX_WAITING = 48 * 1024 * 1024;
 /** Réveille les liaisons silencieuses : sans cela, un routeur ou nginx finirait par les couper, et une liaison morte resterait comptée. */
 const HEARTBEAT_MS = 25_000;
 const GOODBYE_MS = 500;
@@ -109,6 +111,17 @@ export async function startServer({ port, host = '127.0.0.1', origins = [], ...o
     }
   }, HEARTBEAT_MS);
 
+  const relief = setInterval(() => {
+    let waiting = 0;
+    for (const ws of wss.clients) waiting += ws.bufferedAmount;
+    if (waiting <= MAX_WAITING) return;
+    for (const ws of [...wss.clients].sort((a, b) => b.bufferedAmount - a.bufferedAmount)) {
+      if (waiting <= MAX_WAITING / 2) break;
+      waiting -= ws.bufferedAmount;
+      ws.terminate();
+    }
+  }, 1000);
+
   await new Promise<void>((resolve, reject) => {
     http.once('error', reject);
     http.listen({ port, host }, () => {
@@ -123,6 +136,7 @@ export async function startServer({ port, host = '127.0.0.1', origins = [], ...o
     port: typeof at === 'object' && at ? at.port : port,
     close: async () => {
       clearInterval(heartbeat);
+      clearInterval(relief);
       http.close();
       rooms.stop();
       // Laisse partir les adieux avant de couper.

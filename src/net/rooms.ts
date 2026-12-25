@@ -26,8 +26,14 @@ export interface Limits {
   /** Codes inconnus essayés. C'est ce qui empêche de trouver une partie privée en essayant au hasard. */
   misses: number;
   missSeconds: number;
+  /** Connexions ouvertes, l'une après l'autre : revenir sans cesse dans une partie coûte bien plus au serveur qu'à celui qui le fait. */
+  calls: number;
+  callSeconds: number;
 }
-export const LIMITS: Limits = { rooms: 150, links: 600, linksEach: 30, creations: 8, creationSeconds: 60, misses: 12, missSeconds: 10 };
+/** Une partie peut occuper 2 Mo au pire (voir HISTORY_MAX) : cent parties tiennent dans la mémoire accordée au service. */
+export const LIMITS: Limits = {
+  rooms: 80, links: 400, linksEach: 30, creations: 8, creationSeconds: 60, misses: 12, missSeconds: 10, calls: 60, callSeconds: 2,
+};
 
 export interface RoomsOptions {
   clock?: Clock;
@@ -54,6 +60,7 @@ interface Source {
   links: number;
   creations: Bucket;
   misses: Bucket;
+  calls: Bucket;
 }
 
 export interface Wire {
@@ -108,7 +115,9 @@ export class Rooms {
       then();
     };
     if (this.stopped) settle(() => refuse('closed'));
-    else if (this.links > this.limits.links || source.links > this.limits.linksEach) settle(() => refuse('busy'));
+    else if (this.links > this.limits.links || source.links > this.limits.linksEach || !this.take(source.calls, this.limits.calls, this.limits.callSeconds)) {
+      settle(() => refuse('busy'));
+    }
     return {
       receive: (data) => {
         if (wire) return wire.receive(data);
@@ -213,7 +222,7 @@ export class Rooms {
     let s = this.sources.get(from);
     if (!s) {
       const stamp = this.clock.now();
-      s = { links: 0, creations: { left: this.limits.creations, stamp }, misses: { left: this.limits.misses, stamp } };
+      s = { links: 0, creations: { left: this.limits.creations, stamp }, misses: { left: this.limits.misses, stamp }, calls: { left: this.limits.calls, stamp } };
       this.sources.set(from, s);
     }
     return s;
@@ -234,10 +243,11 @@ export class Rooms {
 
   /** Oublie les adresses parties et dont les réserves sont pleines : les garder n'apprendrait plus rien. */
   private forget(): void {
-    const { creations, creationSeconds, misses, missSeconds } = this.limits;
+    const { creations, creationSeconds, misses, missSeconds, calls, callSeconds } = this.limits;
     for (const [from, s] of this.sources) {
-      if (s.links > 0 || this.peek(s.creations, creations, creationSeconds) < creations || this.peek(s.misses, misses, missSeconds) < misses) continue;
-      this.sources.delete(from);
+      const full = this.peek(s.creations, creations, creationSeconds) >= creations && this.peek(s.misses, misses, missSeconds) >= misses
+        && this.peek(s.calls, calls, callSeconds) >= calls;
+      if (s.links === 0 && full) this.sources.delete(from);
     }
   }
 }

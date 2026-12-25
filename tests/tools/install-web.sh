@@ -15,7 +15,7 @@ unset https_proxy HTTPS_PROXY http_proxy HTTP_PROXY all_proxy ALL_PROXY
 # Certaines machines de GitHub ont déjà un programme à elles sur le port 443 d'une autre adresse locale. On ne le dérange pas : le site
 # d'essai se contente alors de 127.0.0.1.
 https=443
-if ss -ltnH 'sport = :443' | grep -q .; then https=127.0.0.1:443; fi
+if ss -ltnpH 'sport = :443' | grep -qv '"nginx"'; then https=127.0.0.1:443; fi
 
 # ── Le décor ──
 
@@ -284,7 +284,7 @@ try_recipe() {
   check "les manifestes non plus" has 'cache-control: no-cache' "$url/tapertou/assets/units/units.json"
   check "un fichier à empreinte est gardé un an" has 'cache-control: public, max-age=31536000, immutable' "$url$js"
   check "une erreur n'est jamais gardée" lacks immutable "$url/tapertou/assets/nulle-part.0123456789.js"
-  check "politique de contenu sur la page" has "content-security-policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' data: blob:; worker-src 'self' blob:; connect-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'" "$url/tapertou/"
+  check "politique de contenu sur la page" has "content-security-policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' data: blob:; worker-src 'self' blob:; connect-src 'self' data: blob: wss://loicdelaunay.com; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'" "$url/tapertou/"
   check "politique de contenu sur le code" has 'x-content-type-options: nosniff' "$url$js"
   check "pas de politique du site mélangée à la nôtre" lacks "default-src 'none'" "$url/tapertou/"
   check "la règle du site sur les .js ne passe pas devant" lacks x-regle-du-site "$url$js"

@@ -317,6 +317,8 @@ export const HUD = {
   'hud.wait.hostLost': { fr: 'L\'hôte a disparu', en: 'The host is gone' },
   'hud.wait.hostLostText': { fr: 'Tu peux finir cette partie seul : l\'ordinateur remplacera les autres joueurs.', en: 'You can finish this match alone: the computer will replace the other players.' },
   'hud.wait.hostLostEnd': { fr: 'La partie ne peut pas continuer sans lui.', en: 'The match cannot go on without them.' },
+  'hud.wait.broken': { fr: 'La partie est abîmée', en: 'The match is damaged' },
+  'hud.wait.brokenEnd': { fr: 'Ce que les autres joueurs nous ont envoyé est illisible. Mieux vaut en ouvrir une nouvelle.', en: 'What the other players sent us cannot be read. Better open a new one.' },
   'hud.wait.linkLostEnd': { fr: 'On n\'a pas réussi à te ramener dans la partie.', en: 'We could not bring you back into the match.' },
   'hud.wait.alone': { fr: 'Continuer seul', en: 'Continue alone' },
 

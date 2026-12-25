@@ -14,7 +14,7 @@ export type SessionNotice =
   | { k: 'resync' }
   | { k: 'latency'; ms: number }
   /** L'hôte a disparu : on propose de continuer seul contre des IA. */
-  | { k: 'hostLost'; /** Jeu en ligne : c'est notre liaison qui est perdue. */ online?: boolean }
+  | { k: 'hostLost'; /** Jeu en ligne : c'est notre liaison qui est perdue. */ online?: boolean; /** L'état de la partie est abîmé : on ne peut même pas la finir seul. */ broken?: boolean }
   | { k: 'backToLobby' };
 
 /**

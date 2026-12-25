@@ -565,10 +565,24 @@ describe('tampon', () => {
     const other = createMatch(CONFIG);
     const late: Frame[] = [];
     for (let i = 1; i <= 100; i++) late.push({ tick: i, cmds: [] });
-    session.resync(serialize(other), late);
+    session.resync(other, late);
     session.update(32);
     expect(sent.at(-1)).toEqual({ t: 'loaded' });
     expect(session.state.tick).toBeGreaterThan(90);
+  });
+
+  it('s’arrête proprement si la partie se révèle abîmée', () => {
+    const { session } = solo();
+    const seen: SessionNotice[] = [];
+    session.onNotice((n) => seen.push(n));
+    session.update(0);
+    (session.state as unknown as { units: unknown }).units = { length: 3 };
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+    for (let i = 1; i <= 10; i++) session.frame({ tick: i, cmds: [] });
+    for (let i = 1; i < 60; i++) session.update(i * 16);
+    quiet.mockRestore();
+    expect(seen).toEqual([{ k: 'hostLost', broken: true }]);
+    expect(session.active).toBe(false);
   });
 
   it('répète l’avis en cours à qui s’abonne en retard', () => {

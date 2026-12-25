@@ -5,7 +5,7 @@
  * retard, et la vitesse de lecture varie de quelques pour cent pour garder ce tampon petit sans le vider.
  */
 import {
-  createMatch, deserialize, hashState, step, TICK_RATE, type CommandEnvelope, type MatchConfig, type PlayerCommand, type SimEvent,
+  createMatch, hashState, step, TICK_RATE, type CommandEnvelope, type MatchConfig, type PlayerCommand, type SimEvent,
   type SimState,
 } from '../sim/index';
 import type { GameSession, SessionNotice } from '../app/contracts';
@@ -121,8 +121,16 @@ export class LanSession implements GameSession {
     this.last = Math.max(this.last, nowMs);
     this.calledAt = performance.now();
     if (this.stopped) return;
-    if (this.queue.length > RUSH) this.rush(dt);
-    else this.play(dt);
+    try {
+      if (this.queue.length > RUSH) this.rush(dt);
+      else this.play(dt);
+    } catch (e) {
+      // Un état reçu d'un autre joueur s'est révélé abîmé : mieux vaut le dire que planter à chaque image.
+      console.error(e);
+      this.notify({ k: 'hostLost', broken: true });
+      this.stop();
+      return this.link.leave();
+    }
     if (this.closing) return this.conclude();
     if (!this.loaded && this.queue.length <= RUSH) {
       this.loaded = true;
@@ -210,8 +218,7 @@ export class LanSession implements GameSession {
   }
 
   /** Remplace l'état fautif ou périmé par celui de l'hôte ; les ticks suivants seront rattrapés par update(). */
-  resync(json: string, frames: Frame[]): void {
-    const fresh = deserialize(json);
+  resync(fresh: SimState, frames: Frame[]): void {
     const mine = this.state as unknown as Record<string, unknown>;
     // Le même objet racine est conservé : le rendu ou l'interface peuvent en garder la référence.
     for (const key of Object.keys(mine)) if (!(key in fresh)) delete mine[key];

@@ -3,7 +3,7 @@
  * En réseau local, l'hôte passe par ici lui aussi, vers 127.0.0.1. En ligne, tout le monde passe par le serveur de jeu.
  */
 import type { ConnectLan, ConnectOnline, GameSession, LanCloseReason, LanConnection } from '../app/contracts';
-import { createMatch, deserialize, serialize } from '../sim/index';
+import { createMatch, deserialize, hashState, serialize, step, type SimState } from '../sim/index';
 import { fill, LanSession, type Frame, type SessionLink } from './lan-session';
 import type { Identity, LobbyAction, LobbyState } from './lobby';
 import {
@@ -429,8 +429,10 @@ class Connection implements LanConnection, SessionLink {
     const same = s && s.me === m.me && s.config.seed === m.config.seed;
     if (same && m.state === null && s.received === m.tick) return s.resume(frames);
     // Sans état joint, la partie se rejoue depuis son premier tick.
-    if (same) return s.resync(m.state ?? serialize(createMatch(m.config)), frames);
-    this.begin(new LanSession(m.config, m.me, this, m.state === null ? undefined : deserialize(m.state)));
+    const state = m.state === null ? createMatch(m.config) : revive(m.state, m);
+    if (!state) return this.end('protocol');
+    if (same) return s.resync(state, frames);
+    this.begin(new LanSession(m.config, m.me, this, state));
     this.session!.preload(frames);
   }
 
@@ -497,6 +499,22 @@ class Connection implements LanConnection, SessionLink {
     if (this.code && !this.session) saveOnline(null);
     this.close();
     this.session?.stop();
+  }
+}
+
+/**
+ * L'état de la partie vient d'un autre joueur, pas du serveur : on le fait avancer d'un tick à part avant d'y croire. Un état abîmé,
+ * par accident ou par malveillance, ferait sinon planter le jeu à chaque image.
+ */
+function revive(json: string, m: { tick: number; config: { seed: number; players: unknown[] } }): SimState | null {
+  try {
+    const probe = deserialize(json);
+    if (probe.tick !== m.tick || probe.config.seed !== m.config.seed || probe.players.length < m.config.players.length) return null;
+    step(probe, []);
+    hashState(probe);
+    return deserialize(json);
+  } catch {
+    return null;
   }
 }
 
