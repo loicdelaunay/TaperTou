@@ -131,7 +131,11 @@ const before = await until('version du jeu', () => old.page(() => window.taperto
 log('version', before, 'en marche');
 if (before === to) fail('c’est déjà la version attendue');
 // Première visite : le jeu ne parle de mise à jour qu'une fois le joueur installé.
-await until('accueil', () => press(old.page, 'Aller au menu'), 60);
+await until('accueil', async () => {
+  // Depuis la 0.1.7, l'accueil demande d'abord où garder la progression.
+  await press(old.page, 'Continuer sans compte');
+  return press(old.page, 'Aller au menu');
+}, 60);
 await until(`annonce de la version ${to}`, () => old.page((v) => document.body.innerText.includes(`La version ${v} est sortie`), to), 60);
 log('le jeu annonce la version', to);
 await press(old.page, 'Télécharger');

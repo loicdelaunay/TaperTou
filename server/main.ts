@@ -1,10 +1,11 @@
 /**
  * Serveur de jeu en ligne de TaperTou : les parties s'y ouvrent avec un code, et il relaie les ordres des joueurs.
  *
- *   node tapertou-server.mjs [--port 8790] [--host 127.0.0.1] [--origin https://mon-site.fr]...
+ *   node tapertou-server.mjs [--port 8790] [--host 127.0.0.1] [--origin https://mon-site.fr]... [--data DOSSIER]
  *
- * Il se place derrière nginx, qui apporte le chiffrement (voir deploy/server/README.md). Un seul fichier, aucune dépendance, aucune
- * donnée écrite. Construit par « npm run build:server ».
+ * Il se place derrière nginx, qui apporte le chiffrement (voir deploy/server/README.md). Un seul fichier, aucune dépendance. Les parties
+ * n'écrivent rien. Les comptes des joueurs vont dans DOSSIER, ou dans celui que prête systemd ; sans dossier, il n'y a pas de comptes.
+ * Construit par « npm run build:server ».
  */
 import { createServer, type IncomingMessage } from 'node:http';
 import { isIPv6 } from 'node:net';
@@ -13,6 +14,8 @@ import { parseArgs } from 'node:util';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { PROTOCOL } from '../src/net/protocol';
 import { Rooms, type RoomsOptions } from '../src/net/rooms';
+import { Accounts } from './accounts';
+import { Files } from './files';
 
 /** Un instantané de partie pèse 100 à 200 Ko. */
 const MAX_PAYLOAD = 1024 * 1024;
@@ -69,7 +72,7 @@ export async function startServer({ port, host = '127.0.0.1', origins = [], ...o
   const rooms = new Rooms(options);
   const http = createServer((req, res) => {
     // De quoi vérifier, avec un simple navigateur, que le serveur tourne et qu'il parle la même langue que le jeu.
-    const body = JSON.stringify({ tapertou: 'serveur de jeu en ligne', version: __APP_VERSION__, protocol: PROTOCOL, ...rooms.stats });
+    const body = JSON.stringify({ tapertou: 'serveur de jeu en ligne', version: __APP_VERSION__, protocol: PROTOCOL, accounts: options.accounts !== undefined, ...rooms.stats });
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
     res.end(req.method === 'HEAD' ? undefined : body);
   });
@@ -151,14 +154,27 @@ function refuse(socket: Duplex): void {
   socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n', () => socket.destroy());
 }
 
+/** Un dossier inutilisable n'empêche pas de jouer : le serveur ouvre sans comptes, et le dit. */
+function openFiles(dir: string): Files | null {
+  try {
+    return new Files(dir);
+  } catch (e) {
+    console.error(`Comptes fermés, dossier inutilisable : ${(e as Error).message}`);
+    return null;
+  }
+}
+
 async function main(): Promise<void> {
   const { values } = parseArgs({
-    options: { port: { type: 'string', default: '8790' }, host: { type: 'string', default: '127.0.0.1' }, origin: { type: 'string', multiple: true, default: [] } },
+    options: { port: { type: 'string', default: '8790' }, host: { type: 'string', default: '127.0.0.1' }, origin: { type: 'string', multiple: true, default: [] },
+      data: { type: 'string', default: process.env.STATE_DIRECTORY ?? '' },
+    },
   });
   const port = Number(values.port);
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error(`Port impossible : ${values.port}`);
-  const server = await startServer({ port, host: values.host, origins: values.origin });
-  console.log(`TaperTou ${__APP_VERSION__}, serveur de jeu en ligne (protocole ${PROTOCOL}) : ${values.host}:${server.port}`);
+  const store = values.data ? openFiles(values.data) : null;
+  const server = await startServer({ port, host: values.host, origins: values.origin, ...(store && { accounts: new Accounts({ store }) }) });
+  console.log(`TaperTou ${__APP_VERSION__}, serveur de jeu en ligne (protocole ${PROTOCOL}) : ${values.host}:${server.port}, ${store ? `${store.size} compte(s)` : 'sans comptes'}`);
   for (const signal of ['SIGINT', 'SIGTERM'] as const) {
     process.once(signal, () => {
       const { rooms, players } = server.rooms.stats;

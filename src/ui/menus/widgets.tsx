@@ -180,9 +180,13 @@ export function Slider({ label, value, onSlide, min = 0, max = 1, step = 0.05, s
 }
 
 /** Champ de texte écrit à la main sur une bande de papier. */
-export function Field({ label, value, onType, onEnter, placeholder = '', max = 40, autoFocus = false, hideLabel = false, class: cls = '' }: {
+export function Field({ label, value, onType, onEnter, placeholder = '', max = 40, autoFocus = false, hideLabel = false, secret = false, fill = 'off', class: cls = '' }: {
   label: string; value: string; onType: (v: string) => void; onEnter?: () => void; placeholder?: string; max?: number; autoFocus?: boolean;
   hideLabel?: boolean; class?: string;
+  /** Caché à qui regarde par-dessus l'épaule. */
+  secret?: boolean;
+  /** Ce qu'un gestionnaire de mots de passe peut y écrire. */
+  fill?: 'off' | 'username' | 'current-password' | 'new-password';
 }): JSX.Element {
   const id = useId();
   const ref = useFocus<HTMLInputElement>(autoFocus);
@@ -194,7 +198,7 @@ export function Field({ label, value, onType, onEnter, placeholder = '', max = 4
     <div class={`m-champ ${cls}`}>
       <label for={id} class={hideLabel ? 'm-cache' : ''}>{label}</label>
       <input
-        ref={ref} id={id} type="text" value={value} maxLength={max} placeholder={placeholder} spellcheck={false} autocomplete="off"
+        ref={ref} id={id} {...({ type: secret ? 'password' : 'text' } as { type: 'text' })} value={value} maxLength={max} placeholder={placeholder} spellcheck={false} autocomplete={fill} autocapitalize={fill === 'off' ? undefined : 'none'}
         onInput={(e) => onType(e.currentTarget.value)}
         onKeyDown={(e) => e.key === 'Enter' && onEnter?.()}
       />

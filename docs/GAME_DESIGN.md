@@ -27,7 +27,7 @@ Ce document dit ce que le jeu veut être. Les chiffres et leur raison sont dans 
 | Modes | Escarmouche 1v1 à 3v3 avec IA, survie coop, défis (mutateurs), campagne de 12 missions, IA contre IA. |
 | IA | Facile, Normal, Difficile, Brutal. Seul Brutal triche (25 % d'or en plus). |
 | Déconnexion | Pause de 60 s au plus, puis une IA prend la place. Le joueur peut revenir. |
-| Profil | Niveau, statistiques, titres et couleurs. Aucun avantage en combat. |
+| Profil | Niveau, statistiques, titres et couleurs. Aucun avantage en combat. Il est gardé sur l'appareil, ou dans un compte (identifiant et mot de passe, sans e-mail) qui réunit ce qui a été joué sur chaque appareil. |
 | Priorité | **Le ressenti des combats** : impacts, animations, sons, lisibilité, équilibrage. |
 
 ## Le champ de bataille

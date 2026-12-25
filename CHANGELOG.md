@@ -2,6 +2,17 @@
 
 <!-- Une section « ## version » par publication, écrite pour les joueurs. Elle est affichée telle quelle sur GitHub et dans le jeu : un paragraphe par ligne, sans retour à la ligne au milieu d'une phrase. -->
 
+## 0.1.7
+
+Ta progression te suit partout.
+
+### Nouveau
+
+- **Crée un compte** et retrouve ton niveau, tes titres et ta campagne sur ton ordinateur, ton téléphone et ton navigateur. Un identifiant et un mot de passe suffisent, sans adresse e-mail. Tout est dans ton profil.
+- **Joue même sans connexion :** ce que tu gagnes part dès qu'Internet revient, et deux parties jouées sur deux appareils comptent toutes les deux.
+- **Un code de secours** t'est donné à la création. Garde-le : c'est lui qui rouvre ton compte si tu oublies ton mot de passe.
+- **Tu peux continuer sans compte**, comme avant. Dans un navigateur, le jeu te prévient : il peut effacer ta progression de lui-même.
+
 ## 0.1.6
 
 Le jeu s'adapte à ta machine, et une nouvelle version ne t'échappera plus.

@@ -157,6 +157,7 @@ try {
   await page.run(`localStorage.setItem('tapertou.settings', JSON.stringify({ ...JSON.parse(localStorage.getItem('tapertou.settings') ?? '{}'), quality: 'low', server: 'ws://localhost:${RELAY}' }))`);
   await sleep(2500);
   shot('1-bienvenue');
+  await page.tap('Continuer sans compte');
   await page.tap('Aller au menu');
   await sleep(1500);
   check('écran couché, en entier', await page.run(FILLS(1600, 720)), await page.run(SIZE));

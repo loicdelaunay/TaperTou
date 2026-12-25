@@ -1,11 +1,13 @@
 import type { CSSProperties, JSX } from 'preact';
 import { useState } from 'preact/hooks';
 import { TITLES, favouriteRace, levelInfo, titleProgress, titleText, type TitleDef } from '../../app/profile';
-import { patchProfile, profile, route } from '../../app/store';
+import { sync } from '../../app/account';
+import { linked, patchProfile, profile, route } from '../../app/store';
 import { RACES, RACE_IDS, type RaceId } from '../../sim/index';
 import { Gauge, uiSound } from '../kit/index';
+import { AccountDesk, accountOpen, inBrowser, keepingText, openAccount } from './account';
 import { useBack } from './keys';
-import { Craft, Cutout, Glyph, Paper } from './paper';
+import { Btn, Craft, Cutout, Glyph, Paper } from './paper';
 import { Face, Puppet } from './puppet';
 import { num, say, tr } from './text';
 import { Field, Header, Screen, Swatches } from './widgets';
@@ -16,8 +18,15 @@ export function Career(): JSX.Element {
     route.value = { k: 'menu' };
   });
   return (
-    <Screen name="loge" label={tr('home.profile')}>
-      <Header title={tr('home.profile')} />
+    <Screen name="loge" label={tr('home.profile')} overlay={accountOpen() ? <AccountDesk /> : null}>
+      <Header title={tr('home.profile')} note={<p class={`m-garde ${linked.value ? '' : inBrowser() ? 'alerte' : ''}`} role="status">{keepingText()}</p>}>
+        {linked.value
+          ? <Btn sheet={sync.value === 'out' ? 'baffe' : 'bulle'} onClick={() => openAccount('manage')}>{tr('account.mine')}</Btn>
+          : <>
+            <Btn sheet="recit" onClick={() => openAccount('create')}>{tr('account.create.do')}</Btn>
+            <Btn onClick={() => openAccount('login')}>{tr('account.login.do')}</Btn>
+          </>}
+      </Header>
       <div class="m-coulisses">
         <Mirror />
         <Record />

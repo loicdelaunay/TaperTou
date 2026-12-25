@@ -5,7 +5,7 @@
 #   bash install.sh --file FICHIER   installe un fichier apporté à la main (npm run build:server)
 #   bash install.sh --check          dit ce qui serait fait, sans rien changer
 #   bash install.sh --now            même si des joueurs sont en pleine partie : elle s'arrêtera pour eux
-#   bash install.sh --uninstall      retire le service et son dossier, et rien d'autre
+#   bash install.sh --uninstall      retire le service et son programme ; les comptes des joueurs restent
 #
 # Il ne touche pas à nginx : l'adresse /tapertou-server fait partie de la recette posée par deploy/web/install.sh.
 set -Eeuo pipefail
@@ -17,6 +17,8 @@ readonly SERVICE=tapertou-server
 readonly UNIT=/etc/systemd/system/$SERVICE.service
 readonly BASE=/opt/$SERVICE
 readonly PROGRAM=$BASE/tapertou-server.mjs
+# Là où systemd range ce que le service garde (StateDirectory) : un fichier par compte.
+readonly ACCOUNTS=/var/lib/private/$SERVICE
 # Le même que dans la recette de nginx.
 readonly PORT=8790
 readonly GITHUB=https://github.com/loicdelaunay/TaperTou/releases/latest/download
@@ -71,6 +73,8 @@ remove() {
   rm -rf -- "$BASE"
   systemctl daemon-reload
   systemctl reset-failed "$SERVICE" 2> /dev/null || true
+  # Vide, le dossier des comptes n'a plus de raison d'être. Sinon, ce n'est pas à moi de l'effacer.
+  if rmdir -- "$ACCOUNTS" 2> /dev/null; then rm -f -- "/var/lib/$SERVICE"; fi
 }
 
 # ── Ce qu'il faut sur la machine ──
@@ -102,7 +106,8 @@ choose_file() {
 }
 
 # Le service n'a pas d'utilisateur à lui : systemd lui en prête un, qui n'existe que pendant qu'il tourne et ne possède rien. Il ne peut
-# parler qu'à nginx, sur cette machine, et n'écrit nulle part. Sa mémoire est bornée : les autres projets passent d'abord.
+# parler qu'à nginx, sur cette machine, et n'écrit que les comptes, dans un dossier fermé à tous les autres. Sa mémoire est bornée : les
+# autres projets passent d'abord.
 write_unit() {
   cat << END
 $SIGNATURE
@@ -118,6 +123,8 @@ Restart=always
 RestartSec=2
 TimeoutStopSec=10
 DynamicUser=yes
+StateDirectory=$SERVICE
+StateDirectoryMode=0700
 UMask=0077
 MemoryMax=400M
 TasksMax=64
@@ -202,6 +209,7 @@ uninstall() {
   ours || fail "Le serveur de jeu n'est pas installé."
   remove
   say '✓ Le serveur de jeu est désinstallé.'
+  if [[ -d $ACCOUNTS ]]; then say "  Les comptes des joueurs restent dans $ACCOUNTS. Pour les effacer pour de bon : rm -r $ACCOUNTS /var/lib/$SERVICE"; fi
 }
 
 main() {

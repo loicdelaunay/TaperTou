@@ -3,9 +3,11 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { artAny, assetUrl } from '../../app/assets';
 import { campaignStars, favouriteRace, levelInfo, titleText } from '../../app/profile';
 import { asked, askForUpdate } from '../../app/updates';
-import { appVersion, patchProfile, patchSettings, profile, route, settings, update, type Route } from '../../app/store';
+import { sync } from '../../app/account';
+import { appVersion, linked, patchProfile, patchSettings, profile, route, settings, update, type Route } from '../../app/store';
 import { CHAMPIONS, RACE_IDS } from '../../sim/index';
 import { Gauge, uiSound } from '../kit/index';
+import { AccountDesk, accountOpen, inBrowser, openAccount } from './account';
 import { useBack, useFocus } from './keys';
 import { invitation, joinOnline, leaveRoom, trouble } from './lan';
 import { startMission } from './local';
@@ -49,7 +51,7 @@ export function Home(): JSX.Element {
   const stars = campaignStars(profile.value);
   const wave = profile.value.stats.bestWave;
   return (
-    <Screen name="accueil" label="TaperTou" overlay={first ? <Welcome /> : leaving ? <Leave onStay={() => setLeaving(false)} /> : null}>
+    <Screen name="accueil" label="TaperTou" overlay={accountOpen() ? <AccountDesk /> : first ? <Welcome /> : leaving ? <Leave onStay={() => setLeaving(false)} /> : null}>
       <Show />
       <nav class="m-enseignes" aria-label={tr('home.menu')}>
         <Logo />
@@ -67,6 +69,7 @@ export function Home(): JSX.Element {
         </div>
       </nav>
       {!first && <Nameplate onClick={go('profile')} />}
+      {!first && <Reminder />}
       <Billing />
       <Version />
     </Screen>
@@ -127,6 +130,23 @@ function Nameplate({ onClick }: { onClick: () => void }): JSX.Element {
       <em>{tr('profile.level', { n: level })}</em>
       <Gauge value={into} max={need} color="var(--recit)" label={tr('profile.xp', { n: num(into), max: num(need) })} />
     </button>
+  );
+}
+
+/** Sous la plaque : ce qui met la progression en danger, et quoi y faire. « Plus tard » vaut jusqu'à la prochaine visite. */
+let later = false;
+function Reminder(): JSX.Element | null {
+  const [hidden, hide] = useState(later);
+  const out = linked.value !== null && sync.value === 'out';
+  if (!out && (hidden || linked.value || !inBrowser())) return null;
+  return (
+    <Paper sheet="recit" seed={46} skew={4} class="m-rappel">
+      <p>{tr(out ? 'account.sync.out' : 'account.warn', { login: linked.value?.login ?? '' })}</p>
+      <div>
+        <Btn size="petit" onClick={() => openAccount(out ? 'login' : 'create')}>{tr(out ? 'account.again.do' : 'account.create.do')}</Btn>
+        {!out && <button type="button" class="m-lien" onClick={() => hide((later = true))}>{tr('account.later')}</button>}
+      </div>
+    </Paper>
   );
 }
 
@@ -225,7 +245,37 @@ const drawName = (not = ''): string => {
   return list[Math.floor(Math.random() * list.length)]!;
 };
 
+/** D'abord où garder sa progression, puis le costume. Un compte retrouvé a déjà le sien : l'accueil s'efface de lui-même. */
 function Welcome(): JSX.Element {
+  const [alone, setAlone] = useState(false);
+  return alone || linked.value ? <Costume /> : <Keep onAlone={() => setAlone(true)} />;
+}
+
+function Keep({ onAlone }: { onAlone: () => void }): JSX.Element {
+  return (
+    <div class="m-voile">
+      <div role="dialog" aria-modal="true" aria-labelledby="m-bienvenue" class="m-fenetre m-garder">
+        <Paper seed={12} skew={7}>
+          <Craft bit="tape" class="g" /><Craft bit="tape" class="d" />
+          <Choice label={tr('options.lang')} value={settings.value.lang} class="m-langue"
+            options={[{ v: 'fr', label: 'Français' }, { v: 'en', label: 'English' }]} onPick={(lang) => patchSettings({ lang })} />
+          <h2 id="m-bienvenue">{tr('welcome.title')}</h2>
+          <p>{tr('welcome.keep')}</p>
+          <div class="m-boutons">
+            <Btn sheet="baffe" size="gros" autoFocus onClick={() => openAccount('create')}>{tr('account.create.do')}</Btn>
+            <Btn sheet="recit" size="gros" onClick={() => openAccount('login')}>{tr('account.login.do')}</Btn>
+          </div>
+          <div class="m-lecon">
+            <p>{tr(inBrowser() ? 'welcome.alone.browser' : 'welcome.alone.app')}</p>
+            <Btn onClick={onAlone}>{tr('welcome.alone')}</Btn>
+          </div>
+        </Paper>
+      </div>
+    </div>
+  );
+}
+
+function Costume(): JSX.Element {
   const [name, setName] = useState(() => drawName());
   const [touched, setTouched] = useState(false);
   const [color, setColor] = useState(profile.value.color);

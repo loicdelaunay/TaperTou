@@ -3,11 +3,13 @@
  * Logique pure, comme le relais : server/main.ts lui apporte les connexions.
  *
  * Il est ouvert à tout Internet. Chaque provenance a donc droit à un nombre raisonnable de connexions, de parties créées et de codes
- * essayés, et il n'écrit ni ne garde rien : ni nom, ni adresse, ni message.
+ * essayés, et il n'écrit ni ne garde rien : ni nom, ni adresse, ni message. Les comptes passent par la même porte, mais ils ont leur
+ * propre bureau : une demande, une réponse, et la liaison se ferme.
  */
 import {
   CODE_LENGTH, CODE_LETTERS, PROTOCOL, type OnlineGame, type RejectReason, type RoomAnswer, type RoomAsk, type ServerMessage,
 } from './protocol';
+import type { AccountAnswer } from './account';
 import { LOBBY_NAME_MAX, MAX_MESSAGE, readWords, RelayServer, systemClock, tidy, type Clock, type Link } from './server';
 
 /** Une connexion qui ne dit pas ce qu'elle veut est raccrochée. */
@@ -41,6 +43,12 @@ export interface RoomsOptions {
   /** Nombre au hasard entre 0 compris et n exclu, impossible à deviner. */
   random?: (n: number) => number;
   newId?: () => string;
+  /** Les comptes des joueurs (server/accounts.ts), si ce serveur en garde. */
+  accounts?: AccountDesk;
+}
+/** Répond toujours, et ne rejette jamais. */
+export interface AccountDesk {
+  handle(v: unknown, ask: unknown, from: string): Promise<AccountAnswer>;
 }
 
 interface Room {
@@ -122,6 +130,14 @@ export class Rooms {
       receive: (data) => {
         if (wire) return wire.receive(data);
         settle(() => {
+          const call = readAccountCall(data);
+          if (call) {
+            void this.account(call, from).then((answer) => {
+              link.send(JSON.stringify(answer));
+              link.close();
+            });
+            return;
+          }
           const ask = readAsk(data);
           if (typeof ask === 'string') return refuse(ask);
           const next = this.answer(ask, link, source);
@@ -137,6 +153,10 @@ export class Rooms {
         wire?.closed();
       },
     };
+  }
+
+  private async account(call: { v: unknown; ask: unknown }, from: string): Promise<AccountAnswer> {
+    return (await this.options.accounts?.handle(call.v, call.ask, from)) ?? { t: 'account', problem: 'off' };
   }
 
   /** Prévient tout le monde et ferme. */
@@ -258,6 +278,18 @@ function secureRandom(n: number): number {
   for (;;) {
     const x = crypto.getRandomValues(new Uint32Array(1))[0]!;
     if (x < max) return x % n;
+  }
+}
+
+/** Une demande de compte : elle porte un profil, et pèse donc plus lourd qu'une demande de partie. */
+const ACCOUNT_MESSAGE_MAX = 16 * 1024;
+function readAccountCall(data: unknown): { v: unknown; ask: unknown } | null {
+  if (typeof data !== 'string' || data.length > ACCOUNT_MESSAGE_MAX || !data.startsWith('{"t":"account"')) return null;
+  try {
+    const { v, ask } = JSON.parse(data) as Record<string, unknown>;
+    return { v, ask };
+  } catch {
+    return null;
   }
 }
 

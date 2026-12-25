@@ -3,6 +3,7 @@ import {
   type Difficulty, type LText, type PlayerState, type RaceId, type SimState,
 } from '../sim/index';
 import type { Profile } from './contracts';
+import { DEFAULT_PROFILE } from './defaults';
 import type { MatchResult } from './store';
 
 /**
@@ -303,3 +304,68 @@ export function settleMatch(before: Profile, state: SimState, me: number): { pro
     result: { config: state.config, state, me, won: f?.won ?? null, xp, levelBefore, levelAfter, unlocked: [...titles, ...colors] },
   };
 }
+
+/* ───────────────────────── Un joueur, plusieurs appareils ───────────────────────── */
+
+const count = (x: unknown, max = 1e9): number => (typeof x === 'number' && Number.isFinite(x) ? Math.min(max, Math.max(0, Math.floor(x))) : 0);
+const record = (x: unknown): [string, unknown][] => (typeof x === 'object' && x !== null && !Array.isArray(x) ? Object.entries(x).slice(0, 200) : []);
+/** Un identifiant du jeu, et rien que JavaScript comprendrait autrement. */
+const word = (x: unknown): x is string => typeof x === 'string' && /^[a-z][\w-]{0,39}$/i.test(x) && !(x in {});
+
+/** Un profil venu d'ailleurs, relu champ par champ : ce qui manque prend sa valeur de départ. */
+export function readProfile(raw: unknown): Profile {
+  const p = structuredClone(DEFAULT_PROFILE);
+  const from = new Map(record(raw));
+  const stats = new Map(record(from.get('stats')));
+  const name = from.get('name');
+  if (typeof name === 'string') p.name = [...name.replace(/\p{C}/gu, '').trim()].slice(0, 20).join('');
+  p.xp = count(from.get('xp'));
+  const color = count(from.get('color'));
+  if (colorOpen(color, levelOf(p.xp))) p.color = color;
+  for (const k of ['games', 'wins', 'kills', 'losses', 'ages', 'crits', 'ricochets', 'bestWave'] as const) p.stats[k] = count(stats.get(k));
+  for (const [race, r] of record(stats.get('byRace'))) {
+    const of = new Map(record(r));
+    if (word(race)) p.stats.byRace[race] = { games: count(of.get('games')), wins: count(of.get('wins')) };
+  }
+  const titles = from.get('unlockedTitles');
+  if (Array.isArray(titles)) p.unlockedTitles = [...new Set([...p.unlockedTitles, ...titles.slice(0, 200).filter(word)])];
+  const title = from.get('title');
+  if (word(title) && p.unlockedTitles.includes(title)) p.title = title;
+  for (const [id, n] of record(from.get('missions'))) if (word(id) && count(n) > 0) p.missions[id] = count(n, 3);
+  p.tutorialDone = from.get('tutorialDone') === true;
+  return p;
+}
+
+/**
+ * Réunit deux profils d'un même joueur. `base` est leur dernier point commun : ce que `mine` a gagné depuis s'ajoute à `theirs`. Deux
+ * parties jouées hors ligne sur deux appareils comptent donc toutes les deux. Nom, titre et couleur : le dernier changement d'ici l'emporte.
+ */
+export function mergeProfiles(base: Profile, mine: Profile, theirs: Profile): Profile {
+  const plus = (b = 0, m = 0, t = 0): number => t + Math.max(0, m - b);
+  const [b, m, t] = [base.stats, mine.stats, theirs.stats];
+  const p = structuredClone(theirs);
+  p.xp = plus(base.xp, mine.xp, theirs.xp);
+  for (const k of ['games', 'wins', 'kills', 'losses', 'ages', 'crits', 'ricochets'] as const) p.stats[k] = plus(b[k], m[k], t[k]);
+  p.stats.bestWave = Math.max(m.bestWave, t.bestWave);
+  for (const [race, r] of Object.entries(m.byRace)) {
+    const [x, y] = [b.byRace[race], t.byRace[race]];
+    p.stats.byRace[race] = { games: plus(x?.games, r.games, y?.games), wins: plus(x?.wins, r.wins, y?.wins) };
+  }
+  p.unlockedTitles = [...new Set([...theirs.unlockedTitles, ...mine.unlockedTitles])];
+  for (const [id, n] of Object.entries(mine.missions)) p.missions[id] = Math.max(n, theirs.missions[id] ?? 0);
+  p.tutorialDone = mine.tutorialDone || theirs.tutorialDone;
+  if (mine.name && mine.name !== base.name) p.name = mine.name;
+  if (mine.title !== base.title) p.title = mine.title;
+  if (mine.color !== base.color) p.color = mine.color;
+  return p;
+}
+
+/** Même contenu, quel que soit l'ordre dans lequel il a été rangé. */
+export function sameProfile(a: Profile, b: Profile): boolean {
+  const flat = (x: unknown): unknown =>
+    Array.isArray(x) ? [...x].sort() : typeof x === 'object' && x !== null ? Object.entries(x).sort(([p], [q]) => (p < q ? -1 : 1)).map(([k, v]) => [k, flat(v)]) : x;
+  return JSON.stringify(flat(a)) === JSON.stringify(flat(b));
+}
+
+/** A-t-on déjà joué avec ce profil ? */
+export const hasPlayed = (p: Profile): boolean => p.xp > 0 || p.stats.games > 0 || Object.keys(p.missions).length > 0;

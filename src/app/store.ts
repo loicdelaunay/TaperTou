@@ -1,7 +1,9 @@
-import { effect, signal } from '@preact/signals';
+import { batch, effect, signal } from '@preact/signals';
+import type { Push } from '../net/account';
 import type { LobbyState } from '../net/lobby';
 import type { MatchConfig, SimState } from '../sim/types';
 import type { GameSession, Profile, Settings, UpdateInfo } from './contracts';
+import { DEFAULT_PROFILE } from './defaults';
 
 /** État global de l'application. Tout ce qui est persistant est relu et réécrit dans localStorage. */
 
@@ -33,11 +35,7 @@ export const DEFAULT_SETTINGS: Settings = {
   quality: touch.peek() && globalThis.window.tapertou?.platform !== 'desktop' ? 'medium' : 'high',
 };
 
-export const DEFAULT_PROFILE: Profile = {
-  name: '', color: 0, title: 'rookie', xp: 0,
-  stats: { games: 0, wins: 0, kills: 0, losses: 0, ages: 0, crits: 0, ricochets: 0, bestWave: 0, byRace: {} },
-  unlockedTitles: ['rookie'], missions: {}, tutorialDone: false,
-};
+export { DEFAULT_PROFILE };
 
 /** Mémoire du navigateur. Avec les cookies bloqués, y toucher lève une erreur : on joue quand même, sans rien retenir. */
 export function recall(key: string): string | null {
@@ -55,6 +53,14 @@ export function keep(key: string, value: string): void {
   }
 }
 
+function forget(key: string): void {
+  try {
+    globalThis.localStorage?.removeItem(key);
+  } catch {
+    // Rien à oublier.
+  }
+}
+
 function load<T extends object>(key: string, base: T): T {
   try {
     const raw = recall(key);
@@ -67,15 +73,76 @@ function load<T extends object>(key: string, base: T): T {
 }
 
 export const settings = signal<Settings>(load('tapertou.settings', DEFAULT_SETTINGS));
-export const profile = signal<Profile>(load('tapertou.profile', DEFAULT_PROFILE));
+
+const ACCOUNT_KEY = 'tapertou.account';
+const LOCAL_KEY = 'tapertou.profile';
+
+/** Le compte relié à cet appareil. Sa progression est rangée avec lui, d'un seul geste : l'une sans l'autre, elle compterait double. */
+export interface Linked {
+  server: string;
+  login: string;
+  /** null : le serveur ne reconnaît plus cet appareil, il faut redonner le mot de passe. */
+  token: string | null;
+  /** Dernier état connu du compte. Ce que `profile` a de plus est à envoyer. */
+  rev: number;
+  base: Profile;
+  /** Envoi dont on attend encore la réponse. */
+  pending: Push | null;
+}
+function recallAccount(): (Linked & { profile: Profile }) | null {
+  const saved = load<Partial<Linked> & { profile?: Profile }>(ACCOUNT_KEY, {});
+  return saved.login && saved.server && saved.base && saved.profile ? (saved as Linked & { profile: Profile }) : null;
+}
+/** Le profil sans compte de cet appareil. Il attend là tant qu'un compte est ouvert. */
+export const localProfile = (): Profile => load(LOCAL_KEY, DEFAULT_PROFILE);
+
+const found = recallAccount();
+export const linked = signal<Linked | null>(found && (({ profile: _, ...l }) => l)(found));
+export const profile = signal<Profile>(found?.profile ?? localProfile());
+
+/** Passe d'un compte à un autre, ou au profil de l'appareil, sans écrire l'un à la place de l'autre. */
+export function switchTo(account: Linked | null, p: Profile): void {
+  batch(() => {
+    linked.value = account;
+    profile.value = p;
+  });
+  if (!account) forget(ACCOUNT_KEY);
+  seen = onDisk();
+}
 
 effect(() => keep('tapertou.settings', JSON.stringify(settings.value)));
-effect(() => keep('tapertou.profile', JSON.stringify(profile.value)));
+/**
+ * Deux onglets du même navigateur partagent cette mémoire, pas leurs variables. Avant de changer le profil, ou d'envoyer sa progression,
+ * chacun reprend donc ce que l'autre a écrit : sans cela, une partie se perdrait ou compterait double.
+ */
+let seen: string | null = null;
+const onDisk = (): string => `${recall(ACCOUNT_KEY)}\n${recall(LOCAL_KEY)}`;
+effect(() => {
+  const account = linked.value;
+  if (account) keep(ACCOUNT_KEY, JSON.stringify({ ...account, profile: profile.value }));
+  else keep(LOCAL_KEY, JSON.stringify(profile.value));
+  // Relu, et non supposé : avec une mémoire refusée, rien n'aura changé.
+  seen = onDisk();
+});
+export function refresh(): void {
+  if (onDisk() === seen) return;
+  const other = recallAccount();
+  if (other) {
+    const { profile: p, ...l } = other;
+    switchTo(l, p);
+  } else if (linked.peek()) switchTo(null, localProfile());
+  else profile.value = localProfile();
+}
+export function clearLocalProfile(): void {
+  keep(LOCAL_KEY, JSON.stringify(DEFAULT_PROFILE));
+  seen = onDisk();
+}
 
 export const patchSettings = (p: Partial<Settings>): void => {
   settings.value = { ...settings.value, ...p };
 };
 export const patchProfile = (p: Partial<Profile>): void => {
+  refresh();
   profile.value = { ...profile.value, ...p };
 };
 

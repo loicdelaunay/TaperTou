@@ -53,7 +53,7 @@ describe('serveur de jeu, sur de vraies sockets', () => {
     lea.say(hello('Léa', null));
     expect((await lea.next()).t).toBe('welcome');
     const health = await fetch(`http://127.0.0.1:${server.port}/`);
-    expect(await health.json()).toEqual({ tapertou: 'serveur de jeu en ligne', version: __APP_VERSION__, protocol: PROTOCOL, rooms: 1, players: 2 });
+    expect(await health.json()).toEqual({ tapertou: 'serveur de jeu en ligne', version: __APP_VERSION__, protocol: PROTOCOL, accounts: false, rooms: 1, players: 2 });
   });
 
   it('prévient les joueurs quand il s’arrête', async () => {

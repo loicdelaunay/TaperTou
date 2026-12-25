@@ -1,13 +1,14 @@
 /**
  * Un joueur minuscule, pour essayer le serveur de jeu à travers nginx sans rien installer : il ouvre un WebSocket sur 127.0.0.1:443 sous le
  * vrai nom du site, demande la liste des parties et affiche la première réponse. Avec --play, il ouvre une partie et y reste.
- * Usage : node ws-probe.mjs [--origin https://…] [--play secondes]
+ * Avec --account, il crée un compte (create) ou l'ouvre (login).
+ * Usage : node ws-probe.mjs [--origin https://…] [--play secondes] [--account create|login]
  */
 import { randomBytes } from 'node:crypto';
 import https from 'node:https';
 import { parseArgs } from 'node:util';
 
-const { values: { origin, play } } = parseArgs({ options: { origin: { type: 'string', default: 'https://loicdelaunay.com' }, play: { type: 'string', default: '0' } } });
+const { values: { origin, play, account } } = parseArgs({ options: { origin: { type: 'string', default: 'https://loicdelaunay.com' }, play: { type: 'string', default: '0' }, account: { type: 'string', default: '' } } });
 const stay = Number(play);
 const protocol = Number(process.env.PROTOCOL ?? 2);
 
@@ -56,6 +57,7 @@ req.on('upgrade', (_, socket) => {
   });
   const lists = ['modes', 'paces', 'maps', 'mutators', 'races', 'difficulties', 'personalities', 'roles', 'baseRoles', 'turrets', 'techs', 'pings'];
   const create = { k: 'create', version: '1.0.0', name: 'Essai', open: false, words: Object.fromEntries(lists.map((l) => [l, ['mot']])) };
+  if (account) return socket.write(frame(JSON.stringify({ t: 'account', v: 1, ask: { k: account, login: 'essai', password: 'vive le carton' } })));
   socket.write(frame(JSON.stringify({ t: 'room', protocol, ask: stay ? create : { k: 'list' } })));
 });
 req.end();

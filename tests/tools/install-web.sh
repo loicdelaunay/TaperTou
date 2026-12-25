@@ -879,6 +879,9 @@ try_relay() {
   check "un autre site n'y entre pas" test "$(probe --origin https://ailleurs.test)" = 'refus 403'
   check "un jeu d'une autre époque est prévenu" has_text '"reason":"server"' "$(PROTOCOL=1 probe)"
   check "il tourne sans droits" test "$(ps -o user= -p "$(systemctl show -P MainPID tapertou-server)")" != root
+  check "il garde des comptes" answers_with '"accounts":true'
+  check "dans un dossier fermé aux autres" test "$(stat -Lc %a /var/lib/private/tapertou-server)" = 700
+  check "un joueur y crée un compte" has_text '"recovery":' "$(probe --account create)"
   check "il n'écoute que sur cette machine" test "$(ss -ltnH 'sport = :8790' | awk '{ print $4 }')" = 127.0.0.1:8790
   check "les voisins répondent pareil" same_neighbours
   relay --file "$program"
@@ -895,9 +898,11 @@ try_relay() {
   relay --file "$lab/casse.mjs" --now
   check "une version qui ne démarre pas est refusée" test "$code" = 1
   check "et l'ancienne revient" told 'de retour'
+  check "avec ses comptes" answers_with '"accounts":true'
   check "un joueur y entre encore" test "$(probe)" = '{"t":"rooms","rooms":[]}'
   systemctl kill -s KILL tapertou-server
   sleep 4
+  check "et le compte s'ouvre encore" has_text '"token":' "$(probe --account login)"
   check "tué net, il repart seul" test "$(probe)" = '{"t":"rooms","rooms":[]}'
   sed 's/a/b/' "$program" > "$lab/abime.mjs"
   cp "$program.sha256" "$lab/abime.mjs.sha256"
@@ -905,6 +910,9 @@ try_relay() {
   check "un fichier abîmé est refusé" told 'empreinte différente'
 
   relay --uninstall
+  check "se désinstaller n'efface pas les comptes des joueurs" test "$(ls /var/lib/private/tapertou-server | wc -l)" = 1
+  check "et dit où ils sont" told 'Les comptes des joueurs restent dans'
+  rm -r /var/lib/private/tapertou-server /var/lib/tapertou-server
   check "se désinstalle sans laisser de trace" test "$code" = 0 -a "$before" = "$(landscape)" || diff <(echo "$before") <(landscape) | head
   check "son adresse répond de nouveau 502" answers /tapertou-server 502
   mkdir /opt/tapertou-server
@@ -937,6 +945,7 @@ try_open_online() {
   bash "$here/deploy/server/install.sh" --uninstall > /dev/null
   run --uninstall
 }
+answers_with() { [[ $(get /tapertou-server) == *"$1"* ]]; }
 not_relay() { ! grep -q tapertou-server "$snippet" && [[ $(get /tapertou-server | tail -n 1) != 502* ]]; }
 has_text() { [[ $2 == *"$1"* ]]; }
 

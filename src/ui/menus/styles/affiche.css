@@ -393,6 +393,94 @@
   margin-top: 0;
 }
 
+.m-garder {
+  max-width: min(52rem, calc(94 * var(--large)));
+}
+.m-garder .m-langue {
+  position: absolute;
+  top: 2.2rem;
+  right: 2.4rem;
+}
+.m-garder h2 {
+  margin-right: 13rem;
+  font-size: 2.6rem;
+}
+.m-garder .m-lecon {
+  display: grid;
+  justify-items: start;
+  gap: 1rem;
+  margin-top: 1.7rem;
+}
+
+/* ── Compte ── */
+.m-guichet {
+  width: 40rem;
+}
+.m-guichet form {
+  display: grid;
+  gap: 1.05rem;
+}
+.m-guichet .m-boutons {
+  margin-top: 0.3rem;
+}
+.m-guichet > .m-papier > p + p {
+  margin-top: 0.7rem;
+}
+.m-secret {
+  position: relative;
+}
+.m-secret .m-lien {
+  position: absolute;
+  top: 0;
+  right: 0;
+}
+.m-secret input {
+  letter-spacing: 0.02em;
+}
+.m-souci {
+  font-weight: 700;
+  color: #a3200f;
+}
+.m-souci:empty {
+  display: none;
+}
+.m-liens {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.6rem;
+}
+.m-code-secours {
+  margin: 1.1rem 0;
+  padding: 0.9rem 1.2rem 1rem;
+  text-align: center;
+}
+.m-code-secours output {
+  font: 400 2.1rem/1.1 var(--titre);
+  letter-spacing: 0.06em;
+  -webkit-user-select: all;
+  user-select: all;
+}
+.m-rappel {
+  position: absolute;
+  top: 10.4rem;
+  right: 5vw;
+  width: 23rem;
+  padding: 0.8rem 1.1rem 0.95rem;
+}
+.m-rappel > div {
+  display: flex;
+  align-items: center;
+  gap: 1.1rem;
+  margin-top: 0.6rem;
+}
+.m-garde {
+  font-weight: 600;
+  color: var(--bulle);
+}
+.m-garde.alerte {
+  color: var(--recit);
+}
+
 /* ── Mise à jour ── */
 .m-maj {
   width: 44rem;

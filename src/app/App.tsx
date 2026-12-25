@@ -7,13 +7,14 @@ import { hideTip, TipLayer, uiSound } from '../ui/kit/index';
 import { watchZone } from '../ui/kit/zone';
 import { actions } from '../ui/menus/actions';
 import { Menus, TurnDevice, UpdateBanner } from '../ui/menus/index';
+import { watchAccount } from './account';
 import { loadManifests } from './assets';
 import { settleInApp, settleInBrowser, upright } from './browser';
 import type { GameSession } from './contracts';
 import { LocalSession } from './local-session';
 import { MatchScreen } from './match';
 import { featOf, settleMatch } from './profile';
-import { patchSettings, profile, result, route, session, settings } from './store';
+import { patchSettings, profile, refresh, result, route, session, settings } from './store';
 import { watchUpdates } from './updates';
 
 function enter(s: GameSession): void {
@@ -27,6 +28,7 @@ function enter(s: GameSession): void {
 function close(state: SimState, next: 'end' | 'menu'): void {
   const s = session.peek();
   if (!s) return;
+  refresh();
   const settled = settleMatch(profile.peek(), state, s.me);
   profile.value = settled.profile;
   result.value = settled.result;
@@ -108,6 +110,7 @@ async function boot(): Promise<void> {
   await Promise.all([loadManifests(), loadFonts()]);
   route.value = { k: 'menu' };
   watchUpdates();
+  watchAccount();
 }
 
 let booted = false;

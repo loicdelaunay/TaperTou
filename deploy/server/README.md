@@ -17,7 +17,7 @@ Pour vérifier : https://loicdelaunay.com/tapertou-server doit afficher `"protoc
 | `bash install.sh` | installe la dernière version publiée sur GitHub, ou met à jour |
 | `bash install.sh --file tapertou-server.mjs` | installe un fichier apporté à la main (`npm run build:server`) |
 | `bash install.sh --now` | met à jour même si des joueurs sont en pleine partie, qui s'arrête pour eux |
-| `bash install.sh --uninstall` | enlève tout |
+| `bash install.sh --uninstall` | enlève le programme et son service ; les comptes des joueurs restent |
 
 Si la nouvelle version ne démarre pas, l'ancienne revient toute seule.
 
@@ -31,13 +31,24 @@ Rarement. Il ne se met **pas** à jour avec le jeu, et n'en a presque jamais bes
 |---|---|
 | `/opt/tapertou-server/tapertou-server.mjs` | le programme, en un seul fichier |
 | `/etc/systemd/system/tapertou-server.service` | son service |
+| `/var/lib/private/tapertou-server/` | les comptes des joueurs, un fichier par compte |
 
-Rien d'autre : ni base de données, ni journal des joueurs. Les noms, les messages et les adresses ne sont écrits nulle part, et tout s'oublie quand la partie ferme.
+Des parties, rien n'est écrit : ni nom, ni message, ni adresse. Tout s'oublie quand la partie ferme.
+
+## Les comptes des joueurs
+
+Un joueur peut créer un compte pour retrouver sa progression sur tous ses appareils. Son fichier contient son identifiant, son nom de scène, sa progression, et le jour de sa dernière visite sur chaque appareil. Aucune adresse e-mail n'est demandée. Le mot de passe est haché avec scrypt, le code de secours et les laissez-passer avec SHA-256 : personne ne peut les relire, pas même en ouvrant le fichier. Le joueur efface son compte lui-même, depuis son profil.
+
+- **À sauvegarder :** ajoute `/var/lib/private/tapertou-server` à la sauvegarde du serveur. C'est le seul endroit où ces comptes existent.
+- **Un joueur a perdu son mot de passe et son code de secours :** personne ne peut les lui rendre. Il crée un nouveau compte, et sa progression y est versée depuis un appareil où il est encore connecté.
+- **Sans dossier**, par exemple avec un service installé avant les comptes, le serveur fait jouer comme avant et répond qu'il ne garde pas de comptes. Son état affiche alors `"accounts":false`.
+- Il accepte 20 000 comptes de 12 Ko au plus (`ACCOUNT_LIMITS`, dans `server/accounts.ts`).
 
 ## Ce qui protège le serveur et les joueurs
 
-- Le service tourne sous un utilisateur prêté par systemd, qui ne possède rien, n'écrit nulle part et ne peut parler qu'à nginx, sur la machine. Il a droit à 400 Mo de mémoire.
+- Le service tourne sous un utilisateur prêté par systemd, qui n'écrit que les comptes et ne peut parler qu'à nginx, sur la machine. Il a droit à 400 Mo de mémoire.
 - Chaque adresse a droit à 30 connexions, à 8 parties créées puis une par minute, et à 12 codes inconnus puis un toutes les 10 secondes : une partie privée ne se trouve pas en essayant au hasard.
+- Chaque adresse a droit à 12 mots de passe essayés puis un toutes les 20 secondes, et à 5 comptes créés puis un toutes les 20 minutes. Chaque compte supporte 40 échecs, puis un toutes les 2 minutes, d'où qu'ils viennent.
 - Chaque message est relu champ par champ. Un joueur qui envoie n'importe quoi est renvoyé, sans gêner les autres.
 - Une partie sans personne ferme après 3 minutes, un salon où rien ne se passe après une heure.
 
@@ -45,4 +56,4 @@ Journal : `journalctl -u tapertou-server`.
 
 ## Ailleurs que sur loicdelaunay.com
 
-`node tapertou-server.mjs --port 8790` suffit, derrière un serveur web qui apporte le chiffrement et transmet `Upgrade`, `Host` et `X-Real-IP` (le modèle est à la fin de `write_recipe`, dans `deploy/web/install.sh`). Les joueurs donnent ensuite cette adresse dans **Options > Jeu en ligne** du jeu installé. `--origin https://mon-site.fr` autorise en plus une page web servie ailleurs.
+`node tapertou-server.mjs --port 8790 --data /chemin/des/comptes` suffit, derrière un serveur web qui apporte le chiffrement et transmet `Upgrade`, `Host` et `X-Real-IP` (le modèle est à la fin de `write_recipe`, dans `deploy/web/install.sh`). Les joueurs donnent ensuite cette adresse dans **Options > Jeu en ligne** du jeu installé. `--origin https://mon-site.fr` autorise en plus une page web servie ailleurs.

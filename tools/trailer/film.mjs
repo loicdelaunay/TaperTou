@@ -114,6 +114,7 @@ async function perform({ id, seconds, play, crop }) {
   const clip = crop && { x: crop.x * k, y: crop.y * k, width: crop.w * k, height: (crop.w * k * 9) / 16 };
   await page.clock.install();
   await page.goto(`${origin}/`, { waitUntil: 'load' });
+  await page.getByRole('button', { name: /Continuer sans compte/ }).click({ force: true });
   await page.getByRole('button', { name: /Aller au menu/ }).click({ force: true });
   const booth = await page.evaluateHandle(() => import('/tools/trailer/booth.tsx'));
   await booth.evaluate((b, i) => b.open(i), id);
