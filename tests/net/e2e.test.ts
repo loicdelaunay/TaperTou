@@ -77,7 +77,7 @@ describe('partie réelle sur ce PC', () => {
     await until(() => boss.conn.lobby.slots.filter((s) => s.kind === 'human' && s.ready).length === 3);
     boss.conn.start();
     await until(() => all.every((p) => (p.session?.state.tick ?? 0) > 60));
-    for (const p of all) for (const role of ['melee', 'ranged', 'melee'] as const) p.session!.send({ k: 'train', role });
+    for (const p of all) for (const role of ['melee', 'ranged'] as const) p.session!.send({ k: 'train', role }); // ce que paie l'or du départ, pour toutes les races
     await until(() => boss.session!.state.tick > 200);
 
     // Le câble de Léa : sa socket est détruite sans adieu, le jeu revient seul.
@@ -93,7 +93,7 @@ describe('partie réelle sur ce PC', () => {
     expect(serialize(lea.session!.state)).toBe(serialize(boss.session!.state));
     expect(serialize(hugo.session!.state)).toBe(serialize(boss.session!.state));
     for (const [tick, hash] of boss.hashes) if (hugo.hashes.has(tick)) expect(hugo.hashes.get(tick)).toBe(hash);
-    expect(boss.session!.state.players.every((p) => p.stats.trained === 3)).toBe(true);
+    expect(boss.session!.state.players.every((p) => p.stats.trained === 2)).toBe(true);
     expect(boss.session!.state.players.every((p) => p.controller.kind === 'human')).toBe(true);
   });
 });
