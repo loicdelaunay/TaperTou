@@ -192,6 +192,22 @@ export const SHOTS: Shot[] = [
     crop: { x: 0, y: 100, w: 1280 },
   },
   {
+    id: 'batis', seconds: BAR * 2, before: 4,
+    match: { map: 'scrapyard', seed: 34, startAge: 2, cast: duel('humans', 'undead', undefined, 'Toi') },
+    setup: (s) => {
+      s.players[0]!.gold = 2400;
+      line(s, 0, troop('humans', 2, 'mhrmr'), 460, 60);
+    },
+    // Commandé avant la première image : les maçons finissent sous nos yeux.
+    cues: [{ at: -3.4, run: () => [{ player: 0, cmd: { k: 'upgradeWall' } }] }],
+    camera: () => () => ({ x: 900, zoom: 1 }),
+    play: [
+      { at: 0.45, to: '.socket.free:not(.shut)', click: true }, { at: 1.25, to: '.socket-menu .offer', click: true }, { at: 2.5, to: [1180, 760] },
+    ],
+    captions: [{ from: 0.1, to: 10, text: 'Tu bâtis.', place: 'side', tone: 'bulle', size: 100 }],
+    crop: { x: 0, y: 360, w: 1280 },
+  },
+  {
     id: 'bombarde', seconds: BAR * 2, before: 2.4,
     match: { map: 'tundra', seed: 33, startAge: 4, cast: duel('machines', 'humans', undefined, 'Toi') },
     setup: (s) => {
@@ -214,7 +230,7 @@ export const SHOTS: Shot[] = [
       troop('reptiles', 2, 'mmhmrmfmhrmrms').forEach((d, i) => place(s, 1, d, base.gate + 90 + i * 42, { y: 10 + ((i * 47) % 98), level: 1 + (i % 3) }));
     },
     // Le prochain coup est celui de trop : le sursaut tombe sur un temps fort, quelle que soit la solidité de la base.
-    cues: [{ at: BAR * 0.62, run: (s) => { s.players[0]!.base.hp = s.players[0]!.base.maxHp * 0.6005; } }],
+    cues: [{ at: 1.55, run: (s) => { s.players[0]!.base.hp = s.players[0]!.base.maxHp * 0.6005; } }],
     camera: travel({ x: 560, zoom: 1.12 }, { x: 640, zoom: 1.0 }, BAR * 1.4),
     captions: [{ from: BAR * 1.05, to: BAR * 2 + 1, text: 'Même ta base cogne.', place: 'low', tone: 'baffe', size: 96 }],
     bars: 'never',

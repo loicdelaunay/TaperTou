@@ -10,7 +10,7 @@ import { chmodSync, copyFileSync, createReadStream, existsSync, mkdtempSync, rea
 import { createServer } from 'node:http';
 import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
-import { extractFile } from '@electron/asar';
+import { extractFile, uncache } from '@electron/asar';
 import { WebSocket as Socket } from 'ws';
 
 const args = process.argv.slice(2);
@@ -148,8 +148,11 @@ await press(old.page, 'Installer et relancer');
 await until('fermeture de l’ancien jeu', () => old.app.exitCode !== null || old.app.signalCode !== null, 90);
 log('l’ancien jeu s’est fermé');
 
-/** Version écrite dans le jeu installé. */
-const versionOf = (asar) => JSON.parse(extractFile(asar, 'package.json').toString()).version;
+/** Version écrite dans le jeu installé. Sans uncache, la nouvelle archive serait lue avec le sommaire gardé de l'ancienne. */
+const versionOf = (asar) => {
+  uncache(asar);
+  return JSON.parse(extractFile(asar, 'package.json').toString()).version;
+};
 let fresh;
 if (windows) {
   await until(`version ${to} installée`, () => versionOf(path.join(path.dirname(installed()), 'resources', 'app.asar')) === to, 180);
