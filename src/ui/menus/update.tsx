@@ -2,6 +2,7 @@ import type { JSX } from 'preact';
 import { computed, signal } from '@preact/signals';
 import { appVersion, profile, route, update, type Route } from '../../app/store';
 import type { UpdateInfo } from '../../app/contracts';
+import { settled } from '../../app/updates';
 import { typeset } from '../../i18n/index';
 import { Gauge } from '../kit/index';
 import { Btn, Paper, textures } from './paper';
@@ -21,8 +22,10 @@ const key = (): string => (update.value.k === 'none' ? '' : `${update.value.k} $
 /** On ne dérange jamais une partie, son verdict compris, ni la toute première visite. */
 const BUSY: ReadonlySet<Route['k']> = new Set(['boot', 'match', 'end']);
 const quiet = computed(() => update.value.k === 'none' || BUSY.has(route.value.k) || profile.value.name === '');
+/** Dans un salon, on se prépare à plusieurs : la nouvelle attend le retour au menu. La suite d'un téléchargement déjà accepté, non. */
+const waits = computed(() => update.value.k === 'offer' && route.value.k === 'lobby');
 /** Fenêtre de mise à jour ouverte : les menus deviennent inertes derrière elle. */
-export const updateOpen = computed(() => !quiet.value && update.value.k !== 'downloading' && later.value !== key());
+export const updateOpen = computed(() => !quiet.value && !waits.value && update.value.k !== 'downloading' && later.value !== key());
 
 /** Rouvre l'annonce écartée, depuis la mention discrète du menu. */
 export const openUpdate = (): void => {
@@ -32,19 +35,10 @@ const dismiss = (): void => {
   later.value = key();
 };
 
-/** Demande s'il existe une version plus récente. false : non, hors ligne, ou jeu ouvert dans un navigateur. */
-export async function checkForUpdate(): Promise<boolean> {
-  if (update.value.k !== 'none') {
-    openUpdate();
-    return true;
-  }
-  const info = await window.tapertou?.updater.check().catch(() => null);
-  if (!info) return false;
-  update.value = { k: 'offer', info };
-  return true;
-}
-
-async function download(info: UpdateInfo): Promise<void> {
+async function download(shown: UpdateInfo): Promise<void> {
+  await settled();
+  // Une version encore plus récente a pu sortir pendant que le joueur lisait l'annonce : c'est elle qui viendrait.
+  const info = update.value.k === 'offer' ? update.value.info : shown;
   update.value = { k: 'downloading', info, percent: 0, mbPerSec: 0 };
   try {
     await window.tapertou!.updater.download(({ percent, mbPerSec }) => {

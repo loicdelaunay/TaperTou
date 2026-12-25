@@ -45,16 +45,19 @@ describe('mises à jour', () => {
     expect(fake.downloadUpdate).not.toHaveBeenCalled();
   });
 
-  it('se tait quand tout est à jour, hors ligne, ou quand la réponse tarde', async () => {
+  it('distingue « à jour » de « pas de réponse », même quand GitHub se tait', async () => {
     const fake = new FakeUpdater();
     const updater = new Updater(true, () => fake.real, { checkMs: 30 });
     fake.checkForUpdates.mockResolvedValue({ isUpdateAvailable: false, updateInfo: release });
     expect(await updater.check()).toBeNull();
-    fake.checkForUpdates.mockRejectedValue(new Error('net::ERR_INTERNET_DISCONNECTED'));
+    // La version Mac arrive après les autres : ce n'est pas une panne.
+    fake.checkForUpdates.mockRejectedValue(Object.assign(new Error('Cannot find latest-mac.yml'), { code: 'ERR_UPDATER_CHANNEL_FILE_NOT_FOUND' }));
     expect(await updater.check()).toBeNull();
+    fake.checkForUpdates.mockRejectedValue(new Error('net::ERR_INTERNET_DISCONNECTED'));
+    await expect(updater.check()).rejects.toMatchObject({ code: 'updateNetwork' });
     fake.checkForUpdates.mockReturnValue(new Promise(() => {}));
     const t = performance.now();
-    expect(await updater.check()).toBeNull();
+    await expect(updater.check()).rejects.toMatchObject({ code: 'updateNetwork' });
     expect(performance.now() - t).toBeLessThan(1000);
   });
 

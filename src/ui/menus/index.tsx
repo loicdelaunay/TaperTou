@@ -23,7 +23,7 @@ import { updateOpen } from './update';
 
 export { actions } from './actions';
 export { TurnDevice } from './turn';
-export { UpdateBanner, checkForUpdate } from './update';
+export { UpdateBanner } from './update';
 
 /**
  * Tout ce qui entoure la bataille. À monter une fois, avec <UpdateBanner /> et <TipLayer /> à côté, après loadManifests().

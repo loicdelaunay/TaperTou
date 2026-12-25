@@ -19,6 +19,7 @@ import org.json.JSONObject;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -117,7 +118,12 @@ final class Updates {
 
     void check(int id) {
         answer(id, () -> {
-            JSONObject n = new JSONObject(new String(read(base() + "/latest/download/latest-android.json", 200_000), "UTF-8"));
+            JSONObject n;
+            try {
+                n = new JSONObject(new String(read(base() + "/latest/download/latest-android.json", 200_000), "UTF-8"));
+            } catch (FileNotFoundException e) {
+                return "null"; // une version sortie sans son appli Android : rien de neuf ici
+            }
             if (n.getLong("code") <= versionCode()) return "null";
             // Une page d'erreur ou un fichier trafiqué n'ira pas plus loin.
             if (!FILE.equals(n.getString("file")) || !n.getString("version").matches("[0-9]+(\\.[0-9]+){2}[0-9A-Za-z.-]*") || !n.getString("sha256").matches("[0-9a-f]{64}")) {
@@ -139,9 +145,11 @@ final class Updates {
         c.setConnectTimeout(20_000);
         c.setReadTimeout(30_000);
         c.setRequestProperty("Accept-Encoding", "identity");
-        if (c.getResponseCode() != 200) {
+        int code = c.getResponseCode();
+        if (code != 200) {
             c.disconnect();
-            throw new IOException("réponse " + c.getResponseCode() + " de " + url);
+            if (code == 404) throw new FileNotFoundException(url);
+            throw new IOException("réponse " + code + " de " + url);
         }
         return c;
     }

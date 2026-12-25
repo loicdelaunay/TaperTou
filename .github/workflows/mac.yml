@@ -9,6 +9,9 @@ on:
   workflow_run:
     workflows: [Publication]
     types: [completed]
+  # GitHub abandonne au bout d'un quart d'heure s'il n'a pas de Mac à prêter : on redemande toutes les heures, tant qu'il en manque un.
+  schedule:
+    - cron: '23 * * * *'
   workflow_dispatch:
 
 permissions:
@@ -25,7 +28,7 @@ env:
 jobs:
   manque:
     name: Manque-t-il la version Mac ?
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.head_branch == 'main'
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.head_branch == 'main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:

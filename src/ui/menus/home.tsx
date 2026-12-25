@@ -2,6 +2,7 @@ import type { CSSProperties, JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { artAny, assetUrl } from '../../app/assets';
 import { campaignStars, favouriteRace, levelInfo, titleText } from '../../app/profile';
+import { asked, askForUpdate } from '../../app/updates';
 import { appVersion, patchProfile, patchSettings, profile, route, settings, update, type Route } from '../../app/store';
 import { CHAMPIONS, RACE_IDS } from '../../sim/index';
 import { Gauge, uiSound } from '../kit/index';
@@ -149,8 +150,22 @@ function Version(): JSX.Element {
   return (
     <p class="m-version">
       <span>{tr('home.version', { v: appVersion() })}</span>
-      {news && <button type="button" onClick={openUpdate}>{news}</button>}
+      {news ? <Btn size="petit" sheet="recit" seed={44} onClick={openUpdate}>{news}</Btn> : window.tapertou && <Search />}
     </p>
+  );
+}
+
+/** « Chercher une mise à jour ». Le jeu cherche déjà tout seul ; ce bouton est pour qui ne veut pas attendre. */
+function Search(): JSX.Element {
+  const state = asked.value;
+  // La réponse s'écrit dans le bouton : posée sur l'affiche, elle serait illisible.
+  return (
+    <span role="status">
+      <Btn size="petit" seed={43} sheet={state === 'fresh' ? 'ok' : state === 'failed' ? 'recit' : 'bulle'} disabled={state === 'busy'}
+        onClick={() => void askForUpdate().then((found) => found === 'news' && openUpdate())}>
+        {tr(state === 'idle' || state === 'news' ? 'home.search' : `home.search.${state}`)}
+      </Btn>
+    </span>
   );
 }
 

@@ -8,7 +8,7 @@ Le jeu complet dans un APK, sans navigateur autour : plein écran, hors ligne si
 2. Ouvre le fichier reçu. La première fois, Android demande d'autoriser ton navigateur à installer des applis.
 3. Si Google Play Protect prévient que l'appli est inconnue, choisis « Installer quand même » : elle ne vient pas du Play Store.
 
-Ensuite, le jeu propose lui-même chaque nouvelle version au lancement. À la première mise à jour, Android demande une fois d'autoriser TaperTou à installer des applis.
+Ensuite, le jeu propose lui-même chaque nouvelle version : il la cherche au lancement, puis toutes les cinq minutes. À la première mise à jour, Android demande une fois d'autoriser TaperTou à installer des applis.
 
 ## Ce qu'il y a dedans
 

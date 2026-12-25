@@ -168,7 +168,8 @@ complaints.length = 0;
 
 const update = await page(async () => {
   const t = performance.now();
-  return { found: await tapertou.updater.check(), ms: performance.now() - t };
+  // Sans Internet, elle répond aussi : par une erreur, que le jeu sait dire.
+  return { found: await tapertou.updater.check().catch(() => null), ms: performance.now() - t };
 });
 check('la recherche de mise à jour répond', update.found === null && update.ms < 21_000, update);
 

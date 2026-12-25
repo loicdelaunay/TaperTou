@@ -193,6 +193,9 @@ const kept = await next.page(() => [localStorage.getItem('tapertou.essai'), JSON
 if (kept[0] !== proof || kept[1] !== name) fail(`la progression du joueur a été perdue : ${JSON.stringify(kept)}`);
 log('la progression du joueur est intacte');
 if ((await next.page(() => window.tapertou.updater.check())) !== null) fail('le nouveau jeu se croit encore en retard');
+// Le bouton à côté de la version, comme un joueur : il doit répondre, et pas seulement chercher.
+await press(next.page, 'Chercher une mise à jour');
+await until('réponse du bouton', () => next.page(() => document.body.innerText.includes('Tu as la dernière version')), 30);
 log(`✓ de la ${before} à la ${after}, et plus rien à installer`);
 if (serve) log('fichiers demandés :', [...new Set(asked)].join(', '));
 stopAll();

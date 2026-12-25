@@ -252,12 +252,14 @@ try {
   await until('la nouvelle version', () => installed() === toVersion, 60);
   check(`la version ${fromVersion} s’est remplacée par la ${toVersion}`, true);
   page.close();
-  start();
+  start('--es', 'github', `http://localhost:${GITHUB}`);
   page = await Page.open();
   await page.see('.m-accueil', 90);
   check('la nouvelle version démarre', (await page.run('tapertou.version')) === toVersion);
   check('elle a gardé le joueur et ses réglages', await page.run(`!document.querySelector('.m-formulaire') && JSON.parse(localStorage.getItem('tapertou.settings')).server.includes('${RELAY}')`));
-  await sleep(1500);
+  await page.tap('Chercher une mise à jour');
+  await until('la réponse du bouton', () => page.run(`document.body.innerText.includes('Tu as la dernière version')`), 25);
+  check('le bouton à côté de la version répond', true);
   shot('9-apres');
   check('aucune erreur dans la page', complaints.length === 0, complaints.slice(0, 4).join(' | '));
 } catch (e) {

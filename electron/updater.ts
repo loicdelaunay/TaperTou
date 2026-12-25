@@ -34,12 +34,12 @@ export class Updater {
     };
   }
 
-  /** null = à jour, hors ligne ou version de développement. Répond toujours, même si GitHub se tait. */
+  /** null = à jour, ou version de développement. Lève une erreur si GitHub ne répond pas, au plus tard après `checkMs`. */
   async check(): Promise<UpdateInfo | null> {
     if (!this.packaged) return null;
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      const late = new Promise<null>((r) => (timer = setTimeout(() => r(null), this.tuning.checkMs)));
+      const late = new Promise<never>((_, reject) => (timer = setTimeout(() => reject(new NativeError('updateNetwork')), this.tuning.checkMs)));
       const found = await Promise.race([this.auto().checkForUpdates(), late]);
       if (!found?.isUpdateAvailable) return null;
       const { version, releaseNotes, files } = found.updateInfo;
@@ -48,8 +48,10 @@ export class Updater {
         // macOS refuse qu'une application non certifiée se remplace elle-même.
         ...(this.tuning.platform === 'darwin' ? { manual: true } : {}),
       };
-    } catch {
-      return null;
+    } catch (e) {
+      // Publiée, mais pas encore pour ce système : la version Mac arrive un peu après les autres. Rien de neuf pour ce joueur.
+      if ((e as { code?: string } | null)?.code === 'ERR_UPDATER_CHANNEL_FILE_NOT_FOUND') return null;
+      throw e instanceof NativeError ? e : new NativeError(diagnose(e));
     } finally {
       clearTimeout(timer);
     }

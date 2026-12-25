@@ -64,7 +64,8 @@ if (q.has('natif')) {
         return () => {};
       },
     },
-    updater: { check: async () => info, download: async () => {}, install: async () => {} },
+    // natif=ajour | horsligne : ce que répond la recherche de mise à jour
+    updater: { check: async () => (q.get('natif') === 'ajour' ? null : q.get('natif') === 'horsligne' ? Promise.reject(new Error('hors ligne')) : info), download: async () => {}, install: async () => {} },
     window: { setFullscreen: () => {}, isFullscreen: async () => true, quit: () => {} },
     openExternal: () => {},
   };

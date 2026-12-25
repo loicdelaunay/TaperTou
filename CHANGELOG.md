@@ -2,6 +2,15 @@
 
 <!-- Une section « ## version » par publication, écrite pour les joueurs. Elle est affichée telle quelle sur GitHub et dans le jeu : un paragraphe par ligne, sans retour à la ligne au milieu d'une phrase. -->
 
+## 0.1.6
+
+Une nouvelle version ne t'échappera plus.
+
+### Mieux
+
+- **Le jeu installé cherche les mises à jour tout seul** : au démarrage, puis toutes les cinq minutes. Il ne coupe jamais une bataille ni un salon entre amis : l'annonce attend ton retour au menu.
+- **Un bouton « Chercher une mise à jour »** est posé à côté du numéro de version, dans le menu. Il te dit si tu as la dernière version, ou si la connexion ne répond pas.
+
 ## 0.1.5
 
 Le théâtre tient maintenant dans ta poche.

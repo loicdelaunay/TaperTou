@@ -10,7 +10,7 @@ Ce document dit ce que le jeu veut être. Les chiffres et leur raison sont dans 
 
 | Sujet | Décision |
 |---|---|
-| Plateforme | Windows, Linux (dont Steam Deck) et Mac. Le jeu propose la mise à jour au lancement ; on peut refuser. Sur Mac, elle se télécharge à la main, faute de certificat Apple. |
+| Plateforme | Windows, Linux (dont Steam Deck) et Mac. Le jeu cherche les mises à jour au lancement, toutes les cinq minutes et à la demande ; on peut refuser. Sur Mac, elle se télécharge à la main, faute de certificat Apple. |
 | Production | Un clic = une unité, ajoutée à une file. Aucune répétition automatique. |
 | Bases | Une par joueur, alignées. Base détruite = joueur éliminé, il devient spectateur. |
 | Durée | Une vingtaine de minutes en rythme normal ; rapide et épique au choix de l'hôte. |

@@ -77,7 +77,7 @@ export interface NativeBridge {
     discover(cb: (games: LanGame[]) => void): () => void;
   };
   updater: {
-    /** null = déjà à jour, hors ligne ou version de développement. */
+    /** null = déjà à jour, ou version de développement. Rejette si GitHub n'a pas répondu. */
     check(): Promise<UpdateInfo | null>;
     download(onProgress: (p: { percent: number; mbPerSec: number }) => void): Promise<void>;
     /** Installe et relance le jeu. Rejette avec une explication si l'installation n'a pas pu commencer. */

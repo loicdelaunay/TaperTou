@@ -11,7 +11,8 @@ import { dialing, gameServer, homeNetwork, hostGame, joinGame, joinOnline, place
 import { Btn, Craft, Cutout, Glyph, Paper } from './paper';
 import { EraPoster } from './puppet';
 import { tr, trn } from './text';
-import { RELEASES, checkForUpdate, openLink } from './update';
+import { RELEASES, openLink, openUpdate } from './update';
+import { lookForUpdate } from '../../app/updates';
 import { newer } from './versions';
 import { Choice, Field, Header, Screen, Switch } from './widgets';
 
@@ -223,7 +224,9 @@ function Explain({ t }: { t: Trouble }): JSX.Element {
     text = tr(behind ? 'lan.trouble.behind' : 'lan.trouble.ahead', { theirs: t.hostVersion, mine });
     const search = async (): Promise<void> => {
       setSearched('busy');
-      setSearched((await checkForUpdate()) ? 'no' : 'none');
+      const found = await lookForUpdate();
+      if (found === 'news') openUpdate();
+      setSearched(found === 'news' ? 'no' : 'none');
     };
     if (behind && !window.tapertou) action = <Btn size="petit" onClick={() => location.reload()}>{tr('online.reload')}</Btn>;
     else if (behind) {

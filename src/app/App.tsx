@@ -13,7 +13,8 @@ import type { GameSession } from './contracts';
 import { LocalSession } from './local-session';
 import { MatchScreen } from './match';
 import { featOf, settleMatch } from './profile';
-import { patchSettings, profile, result, route, session, settings, update } from './store';
+import { patchSettings, profile, result, route, session, settings } from './store';
+import { watchUpdates } from './updates';
 
 function enter(s: GameSession): void {
   hideTip();
@@ -106,16 +107,7 @@ async function boot(): Promise<void> {
   followSettings();
   await Promise.all([loadManifests(), loadFonts()]);
   route.value = { k: 'menu' };
-  void lookForUpdate();
-  // Pas de réseau au lancement : on redemande dès qu'il revient.
-  window.addEventListener('online', () => void lookForUpdate());
-}
-
-/** Une annonce déjà faite, même écartée, n'est pas répétée. */
-async function lookForUpdate(): Promise<void> {
-  if (update.peek().k !== 'none') return;
-  const info = await window.tapertou?.updater.check().catch(() => null);
-  if (info && update.peek().k === 'none') update.value = { k: 'offer', info };
+  watchUpdates();
 }
 
 let booted = false;

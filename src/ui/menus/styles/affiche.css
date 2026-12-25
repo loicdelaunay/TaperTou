@@ -320,17 +320,20 @@
 .m-version {
   position: absolute;
   left: 6vw;
-  bottom: 1.5rem;
+  bottom: 1rem;
   display: flex;
+  align-items: center;
   gap: 0.9rem;
   color: var(--bulle);
+}
+.m-version > span:first-child {
   text-shadow: 0 0.1rem 0 var(--encre);
 }
-.m-version button {
-  color: var(--recit);
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
-  text-shadow: inherit;
+/* Petit à l'œil, assez grand pour un doigt. */
+.m-version .m-btn::after {
+  content: '';
+  position: absolute;
+  inset: -0.9rem -0.6rem;
 }
 
 /* ── Première visite ── */
