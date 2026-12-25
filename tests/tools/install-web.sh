@@ -920,6 +920,7 @@ try_open_online() {
   sed -i '/^# Jeu en ligne/,$d; s| wss://loicdelaunay.com||' "$snippet"
   touch -d '1 hour ago' "$snippet"
   reload_nginx
+  sleep 1 # les anciens processus de nginx répondent encore un instant
   check "avant, rien ne mène au serveur de jeu" not_relay
   mkdir -p "$lab/telephone"
   cp "$here/deploy/server/install.sh" "$lab/telephone/jeu.sh"
@@ -933,7 +934,7 @@ try_open_online() {
   bash "$here/deploy/server/install.sh" --uninstall > /dev/null
   run --uninstall
 }
-not_relay() { [[ $(get /tapertou-server) != *'502 '* ]]; }
+not_relay() { ! grep -q tapertou-server "$snippet" && [[ $(get /tapertou-server | tail -n 1) != 502* ]]; }
 has_text() { [[ $2 == *"$1"* ]]; }
 
 # ── Lancement : chaque essai repart d'un serveur propre ──
