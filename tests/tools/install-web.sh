@@ -12,6 +12,11 @@ snippet=/etc/nginx/snippets/tapertou.conf
 export LC_ALL=C HOME=$lab/home
 unset https_proxy HTTPS_PROXY http_proxy HTTP_PROXY all_proxy ALL_PROXY
 
+# Certaines machines de GitHub ont déjà un programme à elles sur le port 443 d'une autre adresse locale. On ne le dérange pas : le site
+# d'essai se contente alors de 127.0.0.1.
+https=443
+if ss -ltnH 'sport = :443' | grep -q .; then https=127.0.0.1:443; fi
+
 # ── Le décor ──
 
 certificate() { # nom...
@@ -33,7 +38,7 @@ server {
 }
 
 server {
-    listen 443 ssl;
+    listen $https ssl;
     server_name www.loicdelaunay.com loicdelaunay.com;
 
     ssl_certificate $lab/loicdelaunay.com.crt; # managed by Certbot
@@ -655,7 +660,7 @@ try_site_shapes() {
       adresse) sed -i 's/^    listen 443 ssl;$/    listen 127.0.0.1:443 ssl;/' "$site" ;;
       deux-blocs) # www à part, et un bloc HTTPS de plus au même nom, sur un autre port
         sed -i 's/^    server_name www.loicdelaunay.com loicdelaunay.com;$/    server_name loicdelaunay.com;/' "$site"
-        printf 'server {\n    listen 443 ssl;\n    server_name www.loicdelaunay.com;\n    ssl_certificate %s;\n    ssl_certificate_key %s;\n    return 301 https://loicdelaunay.com$request_uri;\n}\nserver { listen 8444 ssl; server_name loicdelaunay.com; ssl_certificate %s; ssl_certificate_key %s; }\n' \
+        printf 'server {\n    listen '"$https"' ssl;\n    server_name www.loicdelaunay.com;\n    ssl_certificate %s;\n    ssl_certificate_key %s;\n    return 301 https://loicdelaunay.com$request_uri;\n}\nserver { listen 8444 ssl; server_name loicdelaunay.com; ssl_certificate %s; ssl_certificate_key %s; }\n' \
           "$lab/loicdelaunay.com."{crt,key,crt,key} >> "$site" ;;
       accolades) # des accolades et des points-virgules là où nginx n'en tient pas compte
         sed -i 's|^    # Les autres jeux$|    # } un commentaire { ; include /etc/nginx/snippets/tapertou.conf;\n    add_header X-Essai "} ; { # \\" fin" always;\n    set $a "${uri}}";|; s|^    server_name www.loicdelaunay.com loicdelaunay.com;$|    server_name\n        www.loicdelaunay.com\n        "loicdelaunay.com";|; s|^server {$|server\n{|' "$site" ;;
