@@ -110,8 +110,17 @@ END
 reload_nginx() { if [[ -d /run/systemd/system ]]; then systemctl reload nginx; else nginx -s reload; fi; }
 restart_nginx() {
   if [[ -d /run/systemd/system ]]; then
-    systemctl reset-failed nginx 2> /dev/null # systemd refuse trop de démarrages d'affilée
-    systemctl restart nginx
+    local _
+    for _ in 1 2 3 4 5; do
+      systemctl reset-failed nginx 2> /dev/null # systemd refuse trop de démarrages d'affilée
+      systemctl restart nginx && return
+      sleep 2
+    done
+    # Sans lui, chaque vérification échouerait pour une raison qui n'a rien à voir avec l'installateur.
+    journalctl -u nginx -n 15 -o cat --no-pager
+    ss -ltnp | grep -E ':(80|443) '
+    echo "nginx ne démarre pas sur cette machine : rien ne peut être essayé." >&2
+    exit 2
   else
     nginx -s stop 2> /dev/null
     sleep 0.5
