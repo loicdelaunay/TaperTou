@@ -9,10 +9,13 @@ on:
   workflow_run:
     workflows: [Publication]
     types: [completed]
-  # GitHub abandonne au bout d'un quart d'heure s'il n'a pas de Mac à prêter : on redemande toutes les heures, tant qu'il en manque un.
   schedule:
     - cron: '23 * * * *'
   workflow_dispatch:
+    inputs:
+      essai:
+        description: Combientième demande de Mac d'affilée
+        default: '1'
 
 permissions:
   contents: read
@@ -109,3 +112,19 @@ jobs:
           gh release upload "v$VERSION" "TaperTou-$VERSION-mac.dmg" "TaperTou-$VERSION-mac.dmg.blockmap" --clobber
           gh release upload "v$VERSION" latest-mac.yml --clobber
           echo "La version Mac a rejoint **$VERSION** : https://github.com/$GH_REPO/releases/tag/v$VERSION" >> "$GITHUB_STEP_SUMMARY"
+
+  # Une demande de Mac qui n'est pas servie tout de suite ne l'est jamais : GitHub l'annule au bout d'un quart d'heure, alors qu'une neuve
+  # passe en quelques secondes. On la refait donc, huit fois au plus ; après, l'horaire ci-dessus prend le relais.
+  encore:
+    name: Redemander un Mac
+    needs: [manque, mac]
+    if: always() && needs.manque.outputs.version != '' && needs.mac.result != 'success' && fromJSON(inputs.essai || '1') < 8
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          SUIVANT: ${{ fromJSON(inputs.essai || '1') }}
+        run: gh workflow run mac.yml -f essai=$((SUIVANT + 1))

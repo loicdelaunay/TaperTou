@@ -179,11 +179,12 @@ jobs:
             release/android-1/TaperTou-android.apk
           retention-days: 7
 
-  # Long, donc seulement à la demande : lancement manuel, ou « [paquets] » dans le message du dernier commit.
+  # Long, donc seulement à la demande : lancement manuel, ou « [paquets] » dans le message du dernier commit. Pas sur main : le même commit
+  # vient d'y passer sur sa branche, et prendre un Mac à ce moment-là en priverait la version Mac (voir mac.yml).
   paquets:
     name: Vrai jeu sur ${{ matrix.nom }}
     needs: verifier
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[paquets]')
+    if: github.event_name == 'workflow_dispatch' || (github.ref != 'refs/heads/main' && contains(github.event.head_commit.message, '[paquets]'))
     strategy:
       fail-fast: false
       matrix:
