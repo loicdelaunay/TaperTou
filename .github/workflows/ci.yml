@@ -112,11 +112,7 @@ jobs:
 
   # L'appli sur un vrai Android : démarrage, caméra, pliage, partie en ligne, mise à jour. À la demande : « [android] » ou « [paquets] ».
   android:
-    name: Appli Android (${{ matrix.dessin }})
-    strategy:
-      fail-fast: false
-      matrix:
-        dessin: [swangle_indirect, lavapipe, host, swiftshader_indirect]
+    name: Appli Android
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[android]') || contains(github.event.head_commit.message, '[paquets]')
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -154,7 +150,8 @@ jobs:
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
       - name: Allumer le téléphone
         run: |
-          nohup xvfb-run -a "$ANDROID_HOME/emulator/emulator" -avd essai -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu ${{ matrix.dessin }} -verbose -memory 4096 -cores 4 > emulateur.log 2>&1 &
+          # « host » : Mesa dessine à la place d'une carte graphique. Le moteur logiciel de l'émulateur, lui, s'arrête net à la première page en 3D.
+          nohup xvfb-run -a "$ANDROID_HOME/emulator/emulator" -avd essai -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu host -memory 4096 -cores 4 > emulateur.log 2>&1 &
           timeout 400 adb wait-for-device shell 'until [ "$(getprop sys.boot_completed)" = 1 ]; do sleep 1; done' || { tail -40 emulateur.log; exit 1; }
       - name: Essayer l'appli
         run: timeout 600 node tools/android/essai.mjs release/android-1 release/android-2 release/captures-android
@@ -176,7 +173,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: essai-Android-${{ matrix.dessin }}
+          name: essai-Android
           path: |
             release/captures-android
             release/android-1/TaperTou-android.apk

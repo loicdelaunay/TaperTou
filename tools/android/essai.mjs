@@ -91,6 +91,9 @@ class Page {
   })()`), seconds);
   close = () => this.#ws.close();
 }
+/** La page remplit-elle exactement cet écran, en points ? Sa taille vue du dedans ne suffit pas : elle peut être dessinée plus petite. */
+const FILLS = (w, h) => `Math.abs(innerWidth * devicePixelRatio - ${w}) < 6 && Math.abs(innerHeight * devicePixelRatio - ${h}) < 6`;
+const SIZE = '[innerWidth, innerHeight, devicePixelRatio].join()';
 /** Boutons et textes qui tombent hors de la zone sûre : sous la caméra, dans un coin arrondi. */
 const OUTSIDE = `(() => {
   const [t, r, b, l] = window.TaperTouAndroid.edges().split(',').map(Number);
@@ -156,7 +159,7 @@ try {
   shot('1-bienvenue');
   await page.tap('Aller au menu');
   await sleep(1500);
-  check('écran couché, en entier', await page.run('innerWidth > innerHeight && Math.abs(innerWidth - screen.width) < 2 && Math.abs(innerHeight - screen.height) < 2'), await page.run('[innerWidth, innerHeight, screen.width, screen.height].join()'));
+  check('écran couché, en entier', await page.run(FILLS(1600, 720)), await page.run(SIZE));
   check('aucun réseau local proposé sur un téléphone', await page.run('tapertou.lan === undefined'));
 
   /* ── Caméra ── */
@@ -181,20 +184,23 @@ try {
   sh('wm density 210');
   await sleep(6000);
   check('déplier le téléphone ne relance pas la partie', await page.run('window.sameGame === true && !!document.querySelector(".hud-play .clock")'));
-  check('l’interface se réinstalle dans l’écran presque carré', (await page.run(OUTSIDE)).length === 0 && (await page.run('innerWidth / innerHeight < 1.4')), `${await page.run('[innerWidth, innerHeight].join()')} ${JSON.stringify(await page.run(OUTSIDE))}`);
+  check('déplié, le jeu remplit l’écran presque carré', await page.run(FILLS(1080, 928)), await page.run(SIZE));
+  check('et son interface s’y réinstalle', (await page.run(OUTSIDE)).length === 0, JSON.stringify(await page.run(OUTSIDE)));
   shot('4-deplie');
   sh('wm size reset');
   sh('wm density reset');
-  await sleep(4000);
+  await sleep(6000);
+  check('replié, il remplit de nouveau le petit écran', await page.run(FILLS(1600, 720)), await page.run(SIZE));
 
   /* ── Retour, arrière-plan ── */
   sh('input keyevent KEYCODE_BACK');
   await page.see('.sheet.pause, .pause', 10);
   check('« retour » ouvre la pause', true);
+  await sleep(1500);
   shot('5-pause');
   sh('input keyevent KEYCODE_HOME');
-  await sleep(2500);
-  check('rangée, l’appli se tait', await page.run('document.hidden'));
+  await until('l’appli rangée', () => page.run('document.hidden'), 20);
+  check('rangée, l’appli se tait', true);
   start();
   await sleep(2500);
   check('elle revient où on l’a laissée', await page.run('window.sameGame === true && !document.hidden'));
@@ -224,15 +230,15 @@ try {
   start('--es', 'github', `http://localhost:${GITHUB}`);
   page = await Page.open();
   await page.see('.m-maj', 60);
-  await sleep(700);
+  await sleep(4000);
   shot('7-mise-a-jour');
   await page.tap('Télécharger');
   await page.tap('Installer', 120);
-  await until('l’accord d’Android', () => /ExternalSources/.test(sh('dumpsys activity activities | grep -E "ResumedActivity|topResumed"')), 20);
+  // L'écran « Installer des applis inconnues » : on y bascule l'interrupteur, comme un joueur, puis on revient.
+  await tapSystem(/^(Allow from this source|Autoriser cette source)$/i, 40);
   check('Android demande son accord une première fois', true);
-  await sleep(800);
+  await sleep(1500);
   shot('8-accord');
-  sh(`appops set ${APP} REQUEST_INSTALL_PACKAGES allow`);
   sh('input keyevent KEYCODE_BACK');
   await sleep(2500);
   if (installed() !== toVersion) {

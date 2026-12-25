@@ -4,6 +4,7 @@ import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
+import android.content.res.Configuration;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -37,6 +38,7 @@ public final class MainActivity extends Activity {
     private Updates updates;
     /** Marges de la zone sûre, en px de la page : haut, droite, bas, gauche. */
     private volatile String edges = "0,0,0,0";
+    private int density;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -50,6 +52,7 @@ public final class MainActivity extends Activity {
                 : WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
             getWindow().setAttributes(look);
         }
+        density = getResources().getConfiguration().densityDpi;
         updates = new Updates(this);
         stage = new FrameLayout(this);
         setContentView(stage);
@@ -180,6 +183,30 @@ public final class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT < 31) return 0;
         RoundedCorner c = insets.getRoundedCorner(position);
         return c == null ? 0 : (int) Math.ceil(c.getRadius() * 0.3);
+    }
+
+    /**
+     * Les deux écrans d'un pliable n'ont pas toujours la même densité de points. La page se remet alors en place avec la densité d'avant, et
+     * ne remplit plus l'écran, ou le dépasse. Changer sa taille d'un point, puis la rendre, l'oblige à refaire le calcul avec la bonne.
+     */
+    @Override
+    public void onConfigurationChanged(Configuration now) {
+        super.onConfigurationChanged(now);
+        if (now.densityDpi == density) return;
+        density = now.densityDpi;
+        // Android annonce le changement avant de l'avoir fini : on repasse un peu plus tard, pour les téléphones lents.
+        for (int wait : new int[] {100, 500, 1500}) {
+            stage.postDelayed(() -> nudge(1), wait);
+            stage.postDelayed(() -> nudge(0), wait + 60);
+        }
+    }
+
+    private void nudge(int by) {
+        if (page == null) return;
+        FrameLayout.LayoutParams place = (FrameLayout.LayoutParams) page.getLayoutParams();
+        place.bottomMargin = by;
+        page.setLayoutParams(place);
+        if (by == 0) stage.requestApplyInsets();
     }
 
     /* ── Vie de l'appli ── */
