@@ -328,9 +328,9 @@ const HUMANS: MissionDef[] = [
       L('L\'avant-poste du milieu rapporte de l\'or à celui qui le tient.', 'The outpost in the middle pays gold to whoever holds it.'),
     ],
     foes: [
-      { name: 'Croqueville', race: 'reptiles', brain: { difficulty: 'easy', personality: 'balanced' }, noChampion: true, mods: purse(0.65) },
-      { name: 'Marigot-les-Bains', race: 'reptiles', brain: { difficulty: 'easy', personality: 'economist' }, noChampion: true, mods: purse(0.65), from: 2 },
-      { name: 'Vase-sur-Mer', race: 'reptiles', brain: { difficulty: 'easy', personality: 'balanced' }, noChampion: true, mods: purse(0.65), from: 3 },
+      { name: 'Croqueville', race: 'reptiles', brain: { difficulty: 'easy', personality: 'balanced' }, noChampion: true, mods: [mul('baseHp', 0.75), ...purse(0.55)] },
+      { name: 'Marigot-les-Bains', race: 'reptiles', brain: { difficulty: 'easy', personality: 'economist' }, noChampion: true, mods: [mul('baseHp', 0.75), ...purse(0.55)], from: 2 },
+      { name: 'Vase-sur-Mer', race: 'reptiles', brain: { difficulty: 'easy', personality: 'balanced' }, noChampion: true, mods: [mul('baseHp', 0.75), ...purse(0.55)], from: 3 },
     ],
     outposts: [0.5],
     objectives: [
@@ -476,7 +476,7 @@ const REPTILES: MissionDef[] = [
       L('L\'ennemi, lui, change d\'âge. Tiens jusqu\'au dîner.', 'The enemy does change ages. Hold out until dinner.'),
     ],
     foes: [{ name: 'Fort-Gribouille', race: 'humans', brain: 'script', portal: true }],
-    horde: 1.8,
+    horde: 1,
     line: 0.35,
     outposts: [0.35],
     objectives: [
@@ -553,7 +553,7 @@ const REPTILES: MissionDef[] = [
     },
   },
   {
-    id: 'reptiles_2', race: 'reptiles', order: 5, chapter: 2, map: 'tundra', startAge: 1, maxAge: 3, line: 'granny',
+    id: 'reptiles_2', race: 'reptiles', order: 5, chapter: 2, map: 'tundra', startAge: 1, maxAge: 3, line: 'granny', gold: 700,
     title: L('Traversée de mamie', 'Granny Crossing'),
     briefing: L(
       'Pour entrer chez les Machines, il faut une clé. Ou Mamie Tricote : trois cornes, quatre genoux et un faible pour les portes fermées. Elle avance doucement. Escorte-la.',
@@ -564,7 +564,7 @@ const REPTILES: MissionDef[] = [
       L('Si elle tombe, la mission est perdue.', 'If she falls, the mission is lost.'),
     ],
     foes: [{ name: 'Boulonville', race: 'machines', brain: 'script', portal: true }],
-    horde: 4,
+    horde: 1.1,
     objectives: [
       {
         id: 'granny', main: true, text: L('Amène Mamie Tricote à la casse', 'Bring Granny Purl to the scrapyard'),
@@ -576,7 +576,7 @@ const REPTILES: MissionDef[] = [
     triggers: [
       {
         id: 'start', when: ['time', '>=', 0], do: [
-          { a: 'spawn', side: 'ally', units: { reptiles_0_giant: 1 }, key: 'granny', at: 0.02, boss: { hp: 10, dmg: 1, size: 1.15 } },
+          { a: 'spawn', side: 'ally', units: { reptiles_0_giant: 1 }, key: 'granny', at: 0.02, boss: { hp: 16.5, dmg: 1, size: 1.15 } },
         ],
       },
       { id: 'calm', when: ['since:start', '>=', 1], do: [{ a: 'order', key: 'granny', to: 0.05 }, { a: 'effect', key: 'granny', k: 'slow', dur: 3600, p: 0.7 }] },
@@ -958,7 +958,7 @@ const MACHINES: MissionDef[] = [
 
 const UNDEAD: MissionDef[] = [
   {
-    id: 'undead_1', race: 'undead', order: 10, chapter: 1, map: 'necropolis', startAge: 2, maxAge: 4, mutators: ['noTurrets'],
+    id: 'undead_1', race: 'undead', order: 10, chapter: 1, map: 'necropolis', startAge: 2, maxAge: 4, mutators: ['noTurrets'], gold: 1200,
     title: L('Tapage diurne', 'Disturbing the Peace'),
     briefing: L(
       'Version du Comte Goutte. Un vampire dort le jour. Or, depuis ce matin, la Coalition creuse au-dessus de sa crypte pour retrouver un stylo, au marteau-piqueur. Fais fermer ce chantier avant qu\'il ne se réveille pour de bon.',
@@ -970,9 +970,9 @@ const UNDEAD: MissionDef[] = [
       L('La crypte est classée monument historique : ni tourelle, ni mur, ni piège.', 'The crypt is a listed monument: no turrets, no walls, no traps.'),
     ],
     foes: [{ name: 'Chantier Gadin', race: 'humans', brain: 'script', mods: [mul('baseHp', 0.6)] }],
-    horde: 2,
+    horde: 1.1,
     outposts: [0.5],
-    meters: [{ name: 'noise', rate: 0.07, perFoe: 0.006, perKey: { drill: 0.16 }, perKill: -0.65 }],
+    meters: [{ name: 'noise', rate: 0.055, perFoe: 0.006, perKey: { drill: 0.12 }, perKill: -0.65 }],
     objectives: [
       { id: 'site', main: true, text: L('Rase le chantier', 'Flatten the building site'), track: 'siege', target: 100, show: 'percent' },
       {

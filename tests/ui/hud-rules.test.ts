@@ -5,7 +5,7 @@ import { LAST_ACT, decayOf } from '../../src/ui/hud/decay';
 import { lasting, whyNot } from '../../src/ui/hud/format';
 import { Tremor } from '../../src/ui/hud/tremor';
 import {
-  DIFFICULTIES, MISSIONS, MUSTER_SIZE, MUSTER_TIME, PACE, RACES, RACE_IDS, RALLY_RADIUS, TECHS, TICK_RATE, WALL_TIME, WEAR_END, WEAR_START,
+  DIFFICULTIES, MISSIONS, MUSTER_GROWTH, MUSTER_SIZE, MUSTER_TIME, PACE, RACES, RACE_IDS, RALLY_RADIUS, TECHS, TICK_RATE, WALL_TIME, WEAR_END, WEAR_START,
   check, createMatch, dirOf, duel, headless, incomePerSec, spawnUnit, step, wearOf,
   type PlayerCommand, type SimEvent, type SimState, type TechDef, type TechFlag,
 } from './hud-harness';
@@ -121,7 +121,7 @@ describe('usure et mort subite', () => {
     state.tick = at(LAST_ACT + 0.01).tick;
     hud.refresh();
     expect(late()).toBe(1);
-    expect(hud.notes.value[0]!.sub!.replaceAll('\u00a0', ' ')).toMatch(/×4,\d.*Mort subite à 22:00/);
+    expect(hud.notes.value[0]!.sub!.replaceAll('\u00a0', ' ')).toMatch(/×6,\d.*Mort subite à 22:00/);
     hud.dismiss(hud.notes.value[0]!.id);
     hud.refresh();
     expect(late()).toBe(0);
@@ -174,7 +174,7 @@ describe('rassemblement devant la porte', () => {
     const s = createMatch(duel({ startAge: 2 }, ['humans', 'undead'], 3));
     buy(s, 1);
     while (!gathering(s, s.players[0]!)) step(s, []);
-    expect(gathering(s, s.players[0]!)!.n).toBe(MUSTER_SIZE * 3 + 2);
+    expect(gathering(s, s.players[0]!)!.n).toBe((MUSTER_SIZE + MUSTER_GROWTH * 2) * 3);
   });
   it('ne parle pas de rassemblement face à un portail, ni quand l\'ennemi est à la porte', () => {
     const wild = createMatch({ ...duel(), mode: 'survival', players: duel().players.slice(0, 1) });

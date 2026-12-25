@@ -19,8 +19,12 @@ export const OUTPOST_RADIUS = 170;
 
 /* Production */
 export const QUEUE_MAX = 8;
-/** Population maximale par joueur selon la taille de son équipe (index = taille). */
-export const POP_CAP = [0, 40, 30, 24];
+/**
+ * Places par joueur, selon la taille de son équipe (index = taille) puis son âge : quelques troupes choisies une par une au début,
+ * l'assaut général à la fin. Chaque recherche terminée ajoute TECH_POP.
+ */
+export const POP_CAP: readonly (readonly number[])[] = [[], [10, 14, 19, 25, 32, 40], [10, 12, 14, 17, 21, 25], [10, 11, 12, 14, 16, 18]];
+export const TECH_POP = 1;
 
 /* Combat */
 export const MAX_LEVEL = 5;
@@ -46,11 +50,12 @@ export const PACK_REACH = 460;
 export const PACK_SLOW = 0.5;
 /**
  * Les troupes achetées partent en bande. Elles se rassemblent à MUSTER_AT devant la porte et s'en vont dès qu'elles sont
- * MUSTER_SIZE par joueur debout (+ 1 par âge), au plus tard après MUSTER_TIME secondes. Si l'ennemi est à moins de SIEGE_SIGHT de la porte, elles
+ * MUSTER_SIZE par joueur debout (+ MUSTER_GROWTH par âge), au plus tard après MUSTER_TIME secondes. Si l'ennemi est à moins de SIEGE_SIGHT de la porte, elles
  * restent à l'abri jusqu'à peser 1 / SIEGE_ODDS de sa force, avec le même délai.
  */
 export const MUSTER_AT = 230;
-export const MUSTER_SIZE = 5;
+export const MUSTER_SIZE = 3;
+export const MUSTER_GROWTH = 2;
 export const MUSTER_TIME = 16;
 export const SIEGE_SIGHT = 620;
 export const SIEGE_ODDS = 1.4;
@@ -81,12 +86,12 @@ export const DAMAGE_TABLE: Record<DamageType, Record<ArmorType, number>> = {
 };
 
 /* Économie */
-export const START_GOLD = 300;
-/** Un niveau de mine se rembourse en 50 s au début, en 110 s à la fin. */
+export const START_GOLD = 150;
+/** Un niveau de mine se rembourse en 100 s au début, en 90 s à la fin. */
 export const MINE_BASE_COST = 110;
 export const MINE_COST_GROWTH = 1.345;
-export const MINE_BASE_INCOME = 2.2;
-export const MINE_INCOME_GROWTH = 1.25;
+export const MINE_BASE_INCOME = 1.1;
+export const MINE_INCOME_GROWTH = 1.36;
 /** Niveaux de mine disponibles par âge. */
 export const MINE_LEVELS_PER_AGE = 2;
 export const BOUNTY = 0.25;
@@ -127,7 +132,7 @@ export const RALLY_GOLD = 8;
  * elle monte comme le carré du temps : une avance prise trop tôt ne finit pas la partie, une partie qui dure se décide.
  */
 export const WEAR_START = 0.4;
-export const WEAR_END = 7.5;
+export const WEAR_END = 11;
 
 /** Coup de pouce : or en plus pour l'équipe dont les bases vont plus mal que celles d'en face (écart de PV, de 0 à 1, × AID). */
 export const AID = 0.8;
@@ -137,7 +142,7 @@ export const CRUMBLE_TIME = 210;
 
 /* Rythme de partie */
 export const PACE: Record<Pace, { economy: number; xp: number; research: number; suddenDeath: number }> = {
-  fast: { economy: 1.5, xp: 1.75, research: 0.6, suddenDeath: 10.5 * 60 },
+  fast: { economy: 1.5, xp: 1.75, research: 0.6, suddenDeath: 11.5 * 60 },
   normal: { economy: 1, xp: 1, research: 1, suddenDeath: 22 * 60 },
   epic: { economy: 0.8, xp: 0.6, research: 1.35, suddenDeath: 50 * 60 },
 };

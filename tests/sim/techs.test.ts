@@ -85,7 +85,7 @@ const MODS: Record<TechMod['stat'], { op: TechMod['op']; value: number; see: (s:
   trapDmg: { op: 'mul', value: 2, see: (s, p) => trap(s, p).dmg, want: (b) => b * 2, digits: -1 },
   trapCd: { op: 'mul', value: 0.5, see: (s, p) => trap(s, p).every, want: (b) => b / 2, digits: -0.4 },
   powerCd: { op: 'mul', value: 0.5, see: (s, p) => { order(s, 0, { k: 'power', slot: 0, x: 900 }); return p.powers[0]; }, want: (b) => b / 2, digits: -0.4 },
-  popCap: { op: 'add', value: 6, see: (s, p) => popCap(s, p), want: () => 46 },
+  popCap: { op: 'add', value: 6, see: (s, p) => popCap(s, p), want: () => 17 },
   sockets: { op: 'add', value: 1, see: (_, p) => p.base.sockets.length, want: () => 2 },
   championRespawn: {
     op: 'mul', value: 0.5, digits: -0.4, want: (b) => b / 2,

@@ -1,6 +1,6 @@
 import type { PlayerState, Unit, UnitDef, WeaponDef } from './types';
 import {
-  AGGRO, DAMAGE_TABLE, LANE_DEPTH, MELEE_SWITCH, MUSTER_AT, MUSTER_SIZE, MUSTER_TIME, PACK_GAP, PACK_REACH, PACK_SLOW, RAID, SIEGE_ODDS,
+  AGGRO, DAMAGE_TABLE, LANE_DEPTH, MELEE_SWITCH, MUSTER_AT, MUSTER_GROWTH, MUSTER_SIZE, MUSTER_TIME, PACK_GAP, PACK_REACH, PACK_SLOW, RAID, SIEGE_ODDS,
   SIEGE_SIGHT, SPLASH_SHARE, TICK_RATE,
 } from './constants';
 import {
@@ -166,7 +166,7 @@ function musterOf(c: Ctx, home: PlayerState | null): Muster {
   });
   const besieged = them > 0;
   const mates = c.s.players.filter((p) => p.team === home.team && p.alive).length;
-  const strong = besieged ? us * SIEGE_ODDS >= them : band >= MUSTER_SIZE * mates + home.age;
+  const strong = besieged ? us * SIEGE_ODDS >= them : band >= (MUSTER_SIZE + MUSTER_GROWTH * home.age) * mates;
   return { go: strong || oldest >= MUSTER_TIME * TICK_RATE, inside: besieged };
 }
 

@@ -160,8 +160,8 @@ function ageCurve(config: MatchConfig, n: number): number {
  * suit d'abord l'économie d'un bon joueur, puis dépasse ce que la population maximale permet d'aligner.
  */
 function strength(n: number): number {
-  let q = 8;
-  for (let k = 1; k < n; k++) q *= k < 5 ? 1.4 : k < 10 ? 1.2 : k < 20 ? 1.15 : 1.08;
+  let q = 4.4;
+  for (let k = 1; k < n; k++) q *= k < 5 ? 1.42 : k < 10 ? 1.29 : k < 20 ? 1.18 : 1.08;
   return q;
 }
 

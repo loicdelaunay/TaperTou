@@ -4,7 +4,8 @@ Pour le développeur : ce qu'on cherche, où sont les chiffres, ce qu'ils donnen
 
 ## Ce qu'on cherche
 
-- **De grosses bagarres.** Six à quinze troupes debout par joueur, une vingtaine de marionnettes en scène, des pointes à 50 ou plus.
+- **On commence petit, on finit en apothéose.** Deux ou trois troupes debout par joueur à la Préhistoire, chacune choisie ; quinze à vingt-cinq
+  à l'âge futuriste, avec des pointes à 90 marionnettes en scène.
 - **Une avance se voit, mais ne finit pas la partie.** Les bases sont coriaces au début (usure), se rebiffent deux fois (sursaut), et
   le camp mal en point touche plus d'or (coup de pouce). Une partie qui dure se décide toute seule (mort subite).
 - **À prix égal, valeur égale.** Une troupe se paie ce qu'elle vaut au milieu d'une armée ordinaire. Les races se valent, chacune à sa
@@ -15,70 +16,64 @@ Pour le développeur : ce qu'on cherche, où sont les chiffres, ce qu'ils donnen
 
 | Règle | Valeur | Où |
 |---|---|---|
-| Population par joueur | 40 seul, 30 à deux, 24 à trois | `constants.ts` |
-| Départ des troupes | en bande de 5 par joueur, + 1 par âge, au plus tard après 16 s | `constants.ts` |
-| Or par seconde, sans mine, de l'âge 1 à 6 | 13, 21, 37, 63, 104, 95 | `data/ages.ts` |
-| Changer d'âge (XP / or) | 1300 / 400, 3000 / 950, 6200 / 2000, 11 500 / 4000, 20 500 / 8000 | `data/ages.ts` |
-| Mine | un niveau se rembourse en 50 s au début, 110 s à la fin | `constants.ts` |
+| Population par joueur, de l'âge 1 à 6 | 10, 14, 19, 25, 32, 40 seul ; 10 à 25 à deux ; 10 à 18 à trois ; + 1 par recherche terminée | `POP_CAP`, `TECH_POP` |
+| Départ des troupes | en bande de 3 par joueur, + 2 par âge, au plus tard après 16 s | `constants.ts` |
+| Or au départ | 150 | `constants.ts` |
+| Or par seconde, sans mine, de l'âge 1 à 6 | 6,5, 13, 29, 62, 130, 250 | `data/ages.ts` |
+| Changer d'âge (XP / or) | 750 / 300, 1900 / 700, 3900 / 1500, 7200 / 3000, 12 800 / 6000 | `data/ages.ts` |
+| Recherche, du palier 1 à 6 | 44, 56, 68, 80, 96, 112 s | `data/techs.ts` |
+| Recharge des pouvoirs | 110 s, une centaine, 190 s | `data/powers.ts` |
+| Mine | un niveau se rembourse en 100 s au début, 90 s à la fin | `constants.ts` |
 | Prime d'élimination | 25 % du prix de la troupe abattue | `constants.ts` |
-| Usure | dégâts aux bases × 0,4 au coup d'envoi, × 7,5 à la mort subite | `constants.ts` |
-| Mort subite | 10,5 min (Rapide), 22 (Normal), 50 (Épique) | `PACE` |
+| Usure | dégâts aux bases × 0,4 au coup d'envoi, × 11 à la mort subite | `constants.ts` |
+| Mort subite | 11,5 min (Rapide), 22 (Normal), 50 (Épique) | `PACE` |
 | Sursaut | à 60 % puis 30 % de PV | `constants.ts` |
 | Coup de pouce | jusqu'à + 80 % d'or, selon l'écart de santé des bases | `constants.ts` |
 
 | Race (`data/templates.ts`) | PV | Dégâts | Blindage | Vitesse | Prix |
 |---|---|---|---|---|---|
-| Humains | 0,965 | 0,965 | 1 | 1 | 1 |
-| Reptiliens | 1,125 | 1,035 | 1,1 | 1,06 | 1,05 |
-| Machines | 1,195 | 1,08 | 2,2 | 0,86 | 1,2 |
+| Humains | 0,97 | 0,97 | 1 | 1 | 1 |
+| Reptiliens | 1,1 | 1,015 | 1,1 | 1,06 | 1,05 |
+| Machines | 1,235 | 1,11 | 2,2 | 0,86 | 1,2 |
 | Morts-vivants | 0,92 | 0,96 | 0,75 | 0,98 | 0,8 |
 
-`RACE_FIT` (`data/races.ts`) corrige de quelques pour cent les PV et les dégâts en rythme Rapide ou Épique et dans quatre défis. Sans lui,
-les Morts-vivants gagnaient 69 % des parties rapides et 28 % des épiques, et les Machines 89 % des Ruées vers l'or.
+`RACE_FIT` (`data/races.ts`) corrige de quelques pour cent les PV et les dégâts en rythme Rapide ou Épique et dans quatre défis.
 
 **Pour se repérer** : 1 % de PV et de dégâts en plus pour une race, c'est environ 5 points de victoire en plus. 25 % d'or en plus valent un
 niveau d'IA. Un âge d'avance, à or égal, vaut 10 % de troupes en plus.
 
-## Ce que ça donne (24/12/2026)
+## Ce que ça donne (25/12/2026, depuis la 0.1.3)
 
-Parties entre IA, moitié-moitié des côtés. 1 contre 1 : 288 parties à chacun des niveaux Normal, Difficile et Brutal.
+Parties entre IA, moitié-moitié des côtés. Les races ont encore bougé d'un demi pour cent après ces mesures.
 
-| | Parties | Durée médiane | Humains | Reptiliens | Machines | Morts-vivants |
-|---|---|---|---|---|---|---|
-| Rythme normal, les trois niveaux confondus | 864 | 17,7 min | 48 % | 50 % | 49 % | 53 % |
-| Rapide | 144 | 12,0 min | 56 % | 39 % | 51 % | 54 % |
-| Épique | 144 | 28,9 min | 53 % | 46 % | 46 % | 56 % |
-| 2 contre 2 et 3 contre 3 | 95 | 16,2 min | 52 % | 55 % | 41 % | 52 % |
-| Départ aux âges 2 à 6 | 120 | 14,5 min | 38 % | 52 % | 57 % | 53 % |
+| | Parties | Durée médiane | Mort subite | Âge futuriste | Troupes debout par joueur, âge 1 → 6 |
+|---|---|---|---|---|---|
+| Normal, IA Normal | 144 | 20,5 min | 28 % | 17 min | 2,8 → 15,5 |
+| Normal, IA Difficile | 144 | 19,9 min | 24 % | 16 min | 2,5 → 18,7 |
+| Normal, IA Brutal | 144 | 15,2 min | 1 % | 12 min | 3,3 → 24,9 |
+| Rapide, IA Difficile | 96 | 12,3 min | 70 % | 9 min | 3,0 → 22,8 |
+| Épique, IA Difficile | 64 | 30,9 min | 2 % | 28 min | 2,4 → 18,0 |
+| 3 contre 3, IA Difficile | 16 | 19,9 min | 19 % | 15 min | 2,7 → 18,0 |
 
-En 1 contre 1, les trois niveaux confondus, chaque duel de races reste entre 40 et 60 %, chaque caractère d'IA entre 46 et 54 %. Une partie
-sur dix dure moins de 12 minutes, une sur dix plus de 24, une sur quatre finit en mort subite. Record moyen : 48 marionnettes en scène
-(84 en équipe, 162 au plus).
+Races en rythme normal : entre 42 et 56 % en Normal, entre 49 et 53 % en Difficile ; en Brutal, les Machines montent à 67 % et les Humains
+tombent à 33 %, avant une correction d'un pour cent en leur sens.
 
-| Joueurs scriptés, 32 parties par case | Facile | Normal | Difficile | Brutal |
+| Joueurs scriptés, 16 parties par case | Facile | Normal | Difficile | Brutal |
 |---|---|---|---|---|
-| Enfant (un clic toutes les 3 s, au hasard) | 56 % | 22 % | 6 % | 0 % |
-| Débutant | 100 % | 78 % | 6 % | 0 % |
-| Moyen | 100 % | 63 % | 16 % | 0 % |
-| Bon | 100 % | 97 % | 50 % | 3 % |
+| Enfant (un clic toutes les 3 s, au hasard) | 11 | 1 | 1 | 0 |
+| Débutant | 16 | 7 | 3 | 0 |
+| Moyen | 16 | 8 | 6 | 0 |
+| Bon | 16 | 13 | 12 | 0 |
 
-- **Un niveau d'écart écrase tout** : il gagne 24 fois sur 24 à un contre un, et 20 à 24 fois sur 24 seul contre deux.
-- **Stratégies abusives** : quinze idées poussées à fond contre Normal (rush, tortue, une seule troupe…), 29 parties chacune. Aucune ne fait
-  mieux que « moyen » (60 %). La meilleure, « que des géants », gagne une fois sur deux ; onze ne gagnent jamais.
-- **Défis, un par un** (45 à 60 parties) : de 10 min (Sans filet) à 22 min (À mains nues). Les races y gagnent entre 33 et 70 % des parties,
-  sauf dans « Bloqués dans le temps » à l'Antiquité, où les Reptiliens gagnent huit fois sur dix.
-- **Survie**, vague médiane (7 parties par case), à un, deux et trois joueurs : enfant 12, 16, 16 ; débutant 16, 16, 25 ; moyen 18, 22, 26 ;
-  bon 18, 26, 26. Compter 16 à 40 minutes.
-- **Campagne**, seul, 16 parties par case : débutant, moyen et bon gagnent presque toujours (88 à 100 %). Un enfant bute sur la mission 9,
-  « Un comte à régler » (0 fois sur 16), et gagne la 5, la 6 et la 11 plus d'une fois sur deux. À plusieurs, le point dur est
-  « Traversée de mamie » : les bons joueurs y gagnent 15 fois sur 16 à deux, 11 fois sur 16 à trois.
+- **Le spam ne paie pas** (`abuse.ts`, contre Normal, 16 parties par idée) : n'acheter que de la mêlée gagne 6 % des parties, que des petites
+  troupes 0 %, que des tireurs 0 %. « Moyen », qui varie et investit, en gagne 81 %. Les meilleures monomanies, « que des géants » et
+  « champion et soins », plafonnent à 44 %.
+- **Survie**, seul, vague médiane : enfant 15, débutant 16, moyen 16, bon 17, en 21 à 24 minutes. Non remesurée à plusieurs.
+- **Campagne**, seul (8 parties par case) : débutant et moyen gagnent presque toujours ; le plus dur est la dernière, « La paix royale »
+  (débutant 4 fois sur 8). « Traversée de mamie » : 13 fois sur 16 pour un débutant, toujours pour les autres. Un enfant n'a pas été mesuré.
 
-**Ce qui reste imparfait.** Entre deux IA de niveau Normal, quatre parties sur dix vont en mort subite, et six ou sept sur dix en rythme
-Rapide. Les moyennes du tableau cachent un écart selon le niveau, parce que toutes les races ne tirent pas autant de leurs pouvoirs : entre
-IA de niveau Normal, les Humains gagnent 63 % de leurs parties et les Reptiliens 38 % (295 parties chacun) ; en Brutal, 42 % et 57 %
-(223 chacun) ; en Difficile, tout le monde est entre 47 et 54 %. La visée des pouvoirs (`power.miss`, dans `ai/profiles.ts`) y est pour une
-part : trois réglages plus justes, essayés en Normal, donnent en moyenne 58 % et 44 % (288 parties chacun), mais il faudrait alors
-réétalonner ce niveau. Enfin, un joueur scripté n'est pas un humain : ces tableaux comparent des réglages, ils ne prédisent pas une soirée.
+Un joueur scripté n'est pas un humain : ces tableaux comparent des réglages, ils ne prédisent pas une soirée. Les autres défis et les départs
+aux âges 2 à 6 n'ont pas été remesurés depuis la 0.1.2.
 
 ## Mesurer
 

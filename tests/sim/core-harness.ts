@@ -92,7 +92,7 @@ export function run(s: SimState, n: number, each?: () => void): SimEvent[] {
 }
 
 /** Avance jusqu'à ce que la condition soit vraie. Échoue après max ticks. */
-export function until(s: SimState, ok: () => boolean, max = 600, ev: SimEvent[] = []): SimEvent[] {
+export function until(s: SimState, ok: () => boolean, max = 2500, ev: SimEvent[] = []): SimEvent[] {
   for (let i = 0; i < max; i++) {
     if (ok()) return ev;
     ev.push(...step(s));

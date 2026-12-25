@@ -76,10 +76,10 @@ export const RACE_IDS: readonly RaceId[] = ['humans', 'reptiles', 'machines', 'u
  * (docs/BALANCE.md) : sans eux, une race y gagnerait de sept à neuf parties sur dix.
  */
 export const RACE_FIT: Partial<Record<Pace | MutatorId, Record<RaceId, number>>> = {
-  fast: { humans: 0.99, reptiles: 1.015, machines: 1.025, undead: 0.97 },
-  epic: { humans: 1, reptiles: 0.99, machines: 0.98, undead: 1.035 },
-  goldRush: { humans: 1.055, reptiles: 0.99, machines: 0.945, undead: 1.01 },
-  noTurrets: { humans: 1.005, reptiles: 1.005, machines: 1.025, undead: 0.965 },
+  fast: { humans: 1.005, reptiles: 1.01, machines: 0.99, undead: 0.99 },
+  epic: { humans: 0.995, reptiles: 1.01, machines: 0.985, undead: 1.01 },
+  goldRush: { humans: 1.045, reptiles: 0.98, machines: 0.975, undead: 1.005 },
+  noTurrets: { humans: 1.01, reptiles: 1.02, machines: 0.993, undead: 0.977 },
   meleeOnly: { humans: 1.06, reptiles: 1, machines: 0.96, undead: 0.98 },
   glassCannons: { humans: 0.96, reptiles: 1.01, machines: 1.025, undead: 1.005 },
 };

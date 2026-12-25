@@ -13,7 +13,7 @@ Ce document dit ce que le jeu veut être. Les chiffres et leur raison sont dans 
 | Plateforme | Windows, Linux (dont Steam Deck) et Mac. Le jeu propose la mise à jour au lancement ; on peut refuser. Sur Mac, elle se télécharge à la main, faute de certificat Apple. |
 | Production | Un clic = une unité, ajoutée à une file. Aucune répétition automatique. |
 | Bases | Une par joueur, alignées. Base détruite = joueur éliminé, il devient spectateur. |
-| Durée | 15 à 20 minutes en rythme normal ; rapide et épique au choix de l'hôte. |
+| Durée | Une vingtaine de minutes en rythme normal ; rapide et épique au choix de l'hôte. |
 | Or | Revenu régulier, primes d'élimination, mines à améliorer. |
 | Évolution | XP de combat, puis paiement en or. 6 âges. |
 | Pouvoirs | 3 par race, ciblés à la souris, avec recharge. Le premier change d'aspect à chaque âge. |
@@ -38,9 +38,9 @@ l'équipe et tire sur les intrus. Les renforts courent tant qu'ils sont derrièr
 
 ## De grandes bagarres
 
-Une armée compte de six à vingt troupes par joueur. À un contre un, la scène en montre une vingtaine la plupart du temps ;
-à trois contre trois, elle monte à plus de cent. Les règles qui suivent servent à ce que ces mêlées soient grosses, lisibles,
-et jamais jouées d'avance.
+La partie monte en puissance. Au début, l'or est rare et il n'y a que dix places : chaque troupe se choisit. Chaque âge et chaque
+recherche terminée ouvrent des places, les revenus grimpent, et la fin se joue en assauts généraux, à plus de cent marionnettes à trois
+contre trois. Les règles qui suivent servent à ce que ces mêlées soient lisibles, et jamais jouées d'avance.
 
 - **Rassemblement.** Les troupes achetées ne partent pas une par une : elles s'attendent devant la porte et s'en vont en
   bande, dès qu'elles sont assez nombreuses ou qu'elles ont assez attendu. Si l'ennemi assiège la porte, elles restent à

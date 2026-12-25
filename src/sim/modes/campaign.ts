@@ -327,7 +327,7 @@ function spawn(s: SimState, k: CampaignState, a: Extract<Action, { a: 'spawn' }>
         ...(a.key ? { key: a.key } : {}),
         ...(a.life ? { life: a.life } : {}),
         ...(a.at !== undefined ? { x: place(s, a.at) + ((i % 5) - 2) * 34 } : {}),
-        ...(a.boss ? { boss: { age: p.age, ...a.boss, hp: a.boss.hp * (ally ? Math.sqrt(crowd(s)) : crowd(s)) } } : {}),
+        ...(a.boss ? { boss: { age: p.age, ...a.boss, hp: a.boss.hp * (ally ? (1 + crowd(s)) / 2 : crowd(s)) } } : {}),
         ...(a.post !== undefined ? { order: { to: place(s, a.post) + ((i % 5) - 2) * 30, fight: true } } : {}),
       });
     });

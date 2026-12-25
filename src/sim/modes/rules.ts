@@ -1,5 +1,4 @@
 import type { PlayerState, SimState, TechMod } from '../types';
-import { POP_CAP } from '../constants';
 import { type MissionFoe, getMission } from '../data/missions';
 import { RACE_FIT } from '../data/races';
 
@@ -29,9 +28,7 @@ export function modeMods(s: SimState, p: PlayerState): readonly TechMod[] {
   if (!s.config.missionId) return [];
   const m = getMission(s.config.missionId);
   const team = Math.min(3, s.config.players.filter((q) => q.team === 0).length);
-  if (p.team === 0) {
-    return [...(m.mods ?? []), ...(m.pop === undefined ? [] : [{ stat: 'popCap', op: 'add', value: m.pop - POP_CAP[team]! } as const])];
-  }
+  if (p.team === 0) return m.mods ?? [];
   const foe = foesFor(m.foes, team)[s.players.filter((q) => q.team === 1).indexOf(p)];
   if (!foe) return [];
   // Une base sans IA ne se renforce pas toute seule : elle est simplement plus solide face à plusieurs joueurs.

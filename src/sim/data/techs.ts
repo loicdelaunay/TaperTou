@@ -6,7 +6,7 @@ import type { LText, RaceId, TechBranch, TechDef, TechFlag, TechMod, UnitRole } 
  * choisir A interdit B.
  */
 const COST = [110, 230, 500, 1000, 2000, 3900];
-const TIME = [22, 28, 34, 40, 48, 56];
+const TIME = [44, 56, 68, 80, 96, 112];
 
 const mul = (stat: TechMod['stat'], value: number, roles?: UnitRole[]): TechMod => ({ stat, op: 'mul', value, ...(roles ? { roles } : {}) });
 const add = (stat: TechMod['stat'], value: number, roles?: UnitRole[]): TechMod => ({ stat, op: 'add', value, ...(roles ? { roles } : {}) });

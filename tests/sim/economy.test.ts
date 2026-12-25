@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  AGES, MINE_BASE_INCOME, QUEUE_MAX, TECH_BY_ID, WALL_TIME, check, createMatch, evolveInfo, incomePerSec, mineCost, popCap, popUsed, roleUpgradeCost, techCost, techTicks,
+  AGES, MINE_BASE_INCOME, QUEUE_MAX, TECH_BY_ID, WALL_TIME, check, createMatch, evolveInfo, incomePerSec, mineCost, popCap, popGain, popUsed, roleUpgradeCost, techCost, techTicks,
   trainTicks, trapCost, turretCost, turretRefund, turretUpgradeCost, unitCost, wallCost, wallHpAt,
   type PlayerState, type SimState,
 } from '../../src/sim/index';
@@ -126,15 +126,34 @@ describe('production', () => {
   it('à la population maximale, l’unité prête attend à la porte et sort dès qu’une place se libère', () => {
     const s = arena();
     const p = rich(s);
-    const pack = Array.from({ length: 4 }, () => place(s, 0, dummy({ pop: 10 }), mid(s)));
-    expect([popUsed(s, p), popCap(s, p)]).toEqual([40, 40]);
+    const pack = Array.from({ length: 5 }, () => place(s, 0, dummy({ pop: 2 }), mid(s)));
+    expect([popUsed(s, p), popCap(s, p)]).toEqual([10, 10]);
     place(s, 0, dummy({ pop: 10 }), mid(s), { life: 60 }); // un renfort de passage ne compte pas
-    expect(popUsed(s, p)).toBe(40);
+    expect(popUsed(s, p)).toBe(10);
     order(s, 0, { k: 'train', role: 'melee' });
     expect(pick(run(s, 200), 'spawn')).toHaveLength(0);
     expect(p.queue).toMatchObject([{ t: 0 }]);
     s.units = s.units.filter((u) => u.id !== pack[0]!.id);
     expect(pick(run(s, 1), 'spawn')).toHaveLength(1);
+  });
+
+  it('dix places pour tout le monde au début, davantage à chaque âge et à chaque recherche', () => {
+    for (const size of [1, 2, 3] as const) {
+      const s = arena({ size });
+      const p = s.players[0]!;
+      let before = popCap(s, p);
+      expect(before).toBe(10);
+      while (p.age < 5) {
+        const gain = popGain(s, p)!;
+        p.age++;
+        expect(popCap(s, p) - before).toBe(gain);
+        expect(gain).toBeGreaterThan(0);
+        before = popCap(s, p);
+      }
+      expect(popGain(s, p)).toBe(0);
+      p.techs.push('war_1', 'economy_1');
+      expect(popCap(s, p)).toBe(before + 2);
+    }
   });
 
   it('champion : unique, revient après un délai, garde ses étoiles et coûte plus cher à chaque âge', () => {

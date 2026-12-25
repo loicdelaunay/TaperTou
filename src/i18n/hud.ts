@@ -102,6 +102,8 @@ export const HUD = {
   'hud.top.rally2': { fr: 'La base s\'est rebiffée deux fois : elle n\'a plus rien dans le ventre.', en: 'The base has fought back twice: it has nothing left in the tank.' },
   'hud.top.pop': { fr: 'Population', en: 'Population' },
   'hud.top.popText': { fr: 'Places prises par tes troupes. Au maximum, les suivantes attendent à la porte.', en: 'Room taken by your troops. When full, the next ones wait at the gate.' },
+  'hud.top.popMore': { fr: 'Pour en gagner : +1 par recherche terminée, et {n} dès l\'âge suivant.', en: 'To get more: +1 per finished research, and {n} at the next age.' },
+  'hud.top.popLast': { fr: 'Pour en gagner : +1 par recherche terminée.', en: 'To get more: +1 per finished research.' },
   'hud.sudden.soon': { fr: 'Mort subite', en: 'Sudden death' },
   'hud.sudden.on': { fr: 'Mort subite', en: 'Sudden death' },
   'hud.sudden.title': { fr: 'Mort subite !', en: 'Sudden death!' },
@@ -198,6 +200,7 @@ export const HUD = {
   'hud.evo.xpFull': { fr: 'XP au complet', en: 'XP complete' },
   'hud.evo.to': { fr: 'Passer {age}', en: 'Move on to {age}' },
   'hud.evo.text': { fr: 'De nouvelles troupes, une base plus solide et réparée, de meilleures tourelles.', en: 'New troops, a tougher and repaired base, better turrets.' },
+  'hud.evo.pop': { fr: '+{n} places pour tes troupes', en: 'Room for {n} more troops' },
   'hud.evo.socket': { fr: 'Un socle de tourelle en plus', en: 'One more turret socket' },
   'hud.evo.how': { fr: 'Se battre donne de l\'XP, même quand on perd des troupes.', en: 'Fighting earns XP, even when you lose troops.' },
 

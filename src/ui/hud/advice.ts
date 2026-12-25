@@ -1,6 +1,6 @@
 import { signal } from '@preact/signals';
 import {
-  MUSTER_AT, MUSTER_SIZE, POWERS, SIEGE_SIGHT, TECHS, TECH_BY_ID, TICK_RATE, check, dirOf, evolveInfo, getMission, mineCost, techStatus,
+  MUSTER_AT, MUSTER_GROWTH, MUSTER_SIZE, POWERS, SIEGE_SIGHT, TECHS, TECH_BY_ID, TICK_RATE, check, dirOf, evolveInfo, getMission, mineCost, techStatus,
   type PlayerState, type RaceId, type SimState, type TechDef, type Unit,
 } from '../../sim/index';
 import { decayOf } from './decay';
@@ -86,7 +86,7 @@ export function gathering(s: SimState, p: PlayerState): { x: number; n: number }
   const front = mates[0]!;
   const dir = dirOf(p.team);
   if (s.units.some((u) => u.team !== p.team && (u.x - front.base.gate) * dir < SIEGE_SIGHT)) return null;
-  return { x: front.base.gate + dir * (MUSTER_AT + 64), n: MUSTER_SIZE * mates.length + front.age };
+  return { x: front.base.gate + dir * (MUSTER_AT + 64), n: (MUSTER_SIZE + MUSTER_GROWTH * front.age) * mates.length };
 }
 
 /** Plus gros groupe d'ennemis à portée d'un même pouvoir. */

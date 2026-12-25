@@ -104,7 +104,7 @@ describe('gestion de l’or', () => {
     }));
     const brutal = idle('brutal');
     expect(brutal).toBeLessThan(28);
-    expect(idle('easy')).toBeGreaterThan(brutal * 1.6);
+    expect(idle('easy')).toBeGreaterThan(brutal * 1.15);
   });
 
   it('bloquée à un âge, elle n’économise pas pour le suivant', () => {

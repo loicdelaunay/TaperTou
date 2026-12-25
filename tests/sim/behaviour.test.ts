@@ -303,14 +303,14 @@ describe('invariants sur de vraies parties', () => {
 
 describe('coût', () => {
   it('un 3 contre 3 à populations pleines reste très loin des 50 ms d’un tick', () => {
-    const s = arena({ size: 3, races: [...RACE_IDS], startAge: 3 });
+    const s = arena({ size: 3, races: [...RACE_IDS], startAge: 5 });
     const roles = ['melee', 'ranged', 'melee', 'special', 'fast', 'ranged', 'heavy', 'melee'];
     let k = 0;
     const refill = (): void => {
-      for (const p of s.players) while (popUsed(s, p) < popCap(s, p) - 2) place(s, p.id, `${p.race}_3_${roles[k++ % 8]}`, mid(s) - dirOf(p.team) * (120 + ((k * 37) % 500)));
+      for (const p of s.players) while (popUsed(s, p) < popCap(s, p) - 2) place(s, p.id, `${p.race}_5_${roles[k++ % 8]}`, mid(s) - dirOf(p.team) * (120 + ((k * 37) % 500)));
     };
     refill();
-    expect(s.units.length).toBeGreaterThan(85);
+    expect(s.units.length).toBeGreaterThan(75);
     // On garde la meilleure tranche : les autres mesurent surtout ce que la machine fait à côté.
     let best = 1e9;
     for (let slice = 0; slice < 20; slice++) {

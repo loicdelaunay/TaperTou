@@ -2,6 +2,18 @@
 
 <!-- Une section « ## version » par publication, écrite pour les joueurs. Elle est affichée telle quelle sur GitHub et dans le jeu : un paragraphe par ligne, sans retour à la ligne au milieu d'une phrase. -->
 
+## 0.1.3
+
+Fini le déluge de troupes dès la première minute : on commence petit, on choisit bien, et on finit en apothéose.
+
+### Équilibrage
+
+- **Deux fois moins d'or au début.** Départ, revenu et mine : chaque pièce compte. Les revenus grimpent ensuite à chaque âge, jusqu'à dépasser ceux d'avant à l'âge moderne et au futur.
+- **Dix places pour tes troupes au départ**, au lieu de quarante. Tu en gagnes à chaque âge, et une de plus à chaque recherche terminée. Le grand assaut, c'est pour la fin.
+- **Les pouvoirs et les recherches prennent deux fois plus de temps.** Un météore, ça se place bien.
+- Les âges s'enchaînent mieux : le futur arrive avant la fin dans la plupart des parties.
+- Les quatre peuples, les adversaires, la survie et la campagne sont réglés de nouveau pour ce rythme.
+
 ## 0.1.2
 
 Le théâtre s'installe aussi dans ton navigateur : plus rien à télécharger pour une petite bagarre.

@@ -305,7 +305,7 @@ describe('rosters : armes et compétences', () => {
 
 /* ───────────────────────── Sur le terrain ───────────────────────── */
 
-const SQUAD = { melee: 7, ranged: 5, heavy: 2, fast: 3, special: 2, giant: 1 } as const;
+const SQUAD = { melee: 7, ranged: 5, heavy: 2, fast: 5, special: 2, giant: 1 } as const;
 /** Distance au milieu du terrain : assez de marche pour arriver compétences prêtes, comme en partie. */
 const MARCH = 760;
 const BRAWL_TICKS = 55 * 20;

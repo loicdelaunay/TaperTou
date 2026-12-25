@@ -3,10 +3,10 @@ import type {
 } from './types';
 import {
   MINE_BASE_COST, MINE_BASE_INCOME, MINE_COST_GROWTH, MINE_INCOME_GROWTH, MINE_LEVELS_PER_AGE, POP_CAP, QUEUE_MAX,
-  ROLE_LEVEL_MAX, SELL_REFUND, TICK_RATE, TRAP_LEVELS, WALL_CLEAR, WALL_LEVELS, WALL_OFFSET,
+  ROLE_LEVEL_MAX, SELL_REFUND, TECH_POP, TICK_RATE, TRAP_LEVELS, WALL_CLEAR, WALL_LEVELS, WALL_OFFSET,
 } from './constants';
 import { AGES } from './data/ages';
-import { CHAMPIONS, SHOP_ROLES, getUnit, unitFor } from './data/index';
+import { CHAMPIONS, SHOP_ROLES, getMission, getUnit, unitFor } from './data/index';
 import { POWERS } from './data/powers';
 import { TECHS, TECH_BY_ID } from './data/techs';
 import { TURRETS } from './data/turrets';
@@ -40,9 +40,16 @@ export function popUsed(s: SimState, p: PlayerState): number {
   for (const u of s.units) if (u.owner === p.id && u.life === 0) n += getUnit(u.def).pop;
   return n;
 }
-export function popCap(s: SimState, p: PlayerState): number {
-  const size = Math.min(3, Math.max(1, s.config.players.filter((q) => q.team === p.team).length));
-  return POP_CAP[size]! + p.mods.popCap;
+/** Population imposée par la mission, s'il y en a une : ni l'âge ni la recherche n'y changent rien. */
+const popFixed = (s: SimState, p: PlayerState): number | undefined => (p.team === 0 && s.config.missionId ? getMission(s.config.missionId).pop : undefined);
+const popByAge = (s: SimState, p: PlayerState): readonly number[] => POP_CAP[Math.min(3, Math.max(1, s.config.players.filter((q) => q.team === p.team).length))]!;
+export const popCap = (s: SimState, p: PlayerState): number =>
+  (popFixed(s, p) ?? popByAge(s, p)[p.age]! + TECH_POP * p.techs.length) + p.mods.popCap;
+/** Places que donnera l'âge suivant ; null si la population est imposée. */
+export function popGain(s: SimState, p: PlayerState): number | null {
+  if (popFixed(s, p) !== undefined) return null;
+  const ages = popByAge(s, p);
+  return p.age >= s.config.maxAge ? 0 : ages[p.age + 1]! - ages[p.age]!;
 }
 
 /* ── Revenus ── */

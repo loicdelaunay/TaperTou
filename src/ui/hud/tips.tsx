@@ -3,7 +3,7 @@ import { useEffect } from 'preact/hooks';
 import { PATIENCE_MS, hideTip, tipFor } from '../kit/index';
 import {
   AGES, CRUMBLE_TIME, DAMAGE_TABLE, DIFFICULTIES, PERSONALITIES, POWERS, RACES, RALLY_AT, ROLE_LEVEL_BONUS, ROLE_LEVEL_MAX, SHOP_ROLES, TECH_BY_ID, TICK_RATE,
-  TRAP_LEVELS, TURRETS, TURRET_SOCKETS_BY_AGE, WALL_LEVELS, WALL_TIME, check, computeStats, evolveInfo, foesAtWall, getUnit, incomePerSec, mineMax, popCap,
+  TRAP_LEVELS, TURRETS, TURRET_SOCKETS_BY_AGE, WALL_LEVELS, WALL_TIME, check, computeStats, evolveInfo, foesAtWall, getUnit, incomePerSec, mineMax, popCap, popGain,
   popUsed, roleUpgradeCost, shopUnit, techCost, techTicks, trainTicks, turretUpgradeCost, unitFor, upcomingWave, wallHpAt,
   type AgeId, type ArmorType, type BaseRole, type DamageType, type PlayerCommand, type PlayerState, type ShopRole, type SkillSpec, type Unit, type UnitDef,
 } from '../../sim/index';
@@ -331,7 +331,7 @@ export function MineTip(): JSX.Element {
 export function EvolveTip(): JSX.Element {
   const v = useLive((h) => {
     const e = evolveInfo(h.player);
-    return e && e.next <= h.state.config.maxAge ? { next: e.next, xp: Math.floor(h.player.xp), need: e.xp, gold: e.gold, time: e.ticks / TICK_RATE, sockets: TURRET_SOCKETS_BY_AGE[e.next] - TURRET_SOCKETS_BY_AGE[h.player.age] } : null;
+    return e && e.next <= h.state.config.maxAge ? { next: e.next, xp: Math.floor(h.player.xp), need: e.xp, gold: e.gold, time: e.ticks / TICK_RATE, sockets: TURRET_SOCKETS_BY_AGE[e.next] - TURRET_SOCKETS_BY_AGE[h.player.age], pop: popGain(h.state, h.player) ?? 0 } : null;
   });
   if (!v) return <div><h3>{say('hud.no.lastAge')}</h3><p>{say('hud.evo.lastText')}</p></div>;
   return (
@@ -343,6 +343,7 @@ export function EvolveTip(): JSX.Element {
         <Chip icon="gold"><b>{int(v.gold)}</b></Chip>
         <Chip icon="clock">{secs(v.time)}</Chip>
       </div>
+      {v.pop > 0 && <p class="plus"><Ico name="pop" size={22} />{say('hud.evo.pop', { n: v.pop })}</p>}
       {v.sockets > 0 && <p class="plus"><Ico name="socket" size={22} />{say('hud.evo.socket')}</p>}
       <Refusal cmd={{ k: 'evolve' }} />
       <p class="tip-how">{say('hud.evo.how')}</p>
@@ -484,7 +485,15 @@ export function ClockTip(): JSX.Element {
   );
 }
 
-export const PopTip = (): JSX.Element => <div><h3>{say('hud.top.pop')}</h3><p>{say('hud.top.popText')}</p></div>;
+export function PopTip(): JSX.Element {
+  const more = useLive((h) => popGain(h.state, h.player));
+  return (
+    <div>
+      <h3>{say('hud.top.pop')}</h3><p>{say('hud.top.popText')}</p>
+      {more !== null && <p>{more > 0 ? say('hud.top.popMore', { n: `+${more}` }) : say('hud.top.popLast')}</p>}
+    </div>
+  );
+}
 
 /** Phrase simple, pour les boutons sans mystère. */
 export const TextTip = ({ title, text }: { title: string; text?: string }): JSX.Element => <div><h3>{title}</h3>{text && <p>{text}</p>}</div>;
