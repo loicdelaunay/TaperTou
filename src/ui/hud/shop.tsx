@@ -35,6 +35,8 @@ function Card({ role, index }: { role: ShopRole; index: number }): JSX.Element {
     return {
       def: def.id, pop: def.pop, cost: unitCost(p, role), no: check(h.state, p, { k: 'train', role }), owner: p.id,
       queued: p.queue.filter((q) => q.role === role).length,
+      // Comme pour la population, les renforts de passage ne comptent pas. Les troupes des âges d'avant, si.
+      out: role === 'champion' ? 0 : h.state.units.reduce((n, u) => n + Number(u.owner === p.id && u.life === 0 && getUnit(u.def).role === role), 0),
       status: role === 'champion' ? p.champion.status : 'ready',
     };
   }, role);
@@ -61,7 +63,7 @@ function Card({ role, index }: { role: ShopRole; index: number }): JSX.Element {
       <button
         type="button" class={`card-main on ${v.no && v.status !== 'alive' ? 'no' : ''} is-${v.status}`}
         style={{ width: U(w), height: U(h) }} onClick={buy} onContextMenu={undo}
-        aria-label={`${name(getUnit(v.def).name)}, ${v.cost}`} {...tip(<UnitTip role={role} />)}
+        aria-label={[name(getUnit(v.def).name), v.cost, v.out && say('hud.shop.out', { n: v.out }), v.queued && say('hud.shop.queued', { n: v.queued })].filter(Boolean).join(', ')} {...tip(<UnitTip role={role} />)}
       >
         <Cut w={w} h={h} seed={11 + index * 7} fill={role === 'giant' ? '#5e1a2e' : role === 'champion' ? '#5b3f0e' : undefined} />
         {star && <Rays warm={role === 'giant'} />}
@@ -69,7 +71,10 @@ function Card({ role, index }: { role: ShopRole; index: number }): JSX.Element {
         <span class="card-face"><Portrait def={v.def} color={hud.color(v.owner)} /></span>
         <Key class="card-key">{index + 1}</Key>
         <span class="card-pop"><b>{v.pop}</b><Ico name="pop" size={20} /></span>
-        {v.queued > 0 && <b class="card-count">×{v.queued}</b>}
+        <span class="card-counts">
+          {v.out > 0 && <b class="card-out"><Ico name="fist" size={16} />{v.out}</b>}
+          {v.queued > 0 && <b class="card-count">×{v.queued}</b>}
+        </span>
         {v.status === 'alive' && <ChampionLife />}
         {v.status === 'dead' && <span class="card-back"><Ico name="hourglass" size={24} /><b>{back}</b></span>}
         <Price cost={v.cost} />

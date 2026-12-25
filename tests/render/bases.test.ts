@@ -9,7 +9,7 @@ import { barrelOf, plainSite, RIGHT_EDGE, SITES } from '../../src/render/bases/d
 import { Bits } from '../../src/render/bases/bits';
 import { domeLevel } from '../../src/render/bases/dome';
 import { toScreen } from '../../src/render/bases/frame';
-import { Accordion, BANDS, foldAway, pop, Spring, springUp, toward, UNFOLD } from '../../src/render/bases/motion';
+import { Accordion, BANDS, Beat, foldAway, pop, Spring, springUp, toward, UNFOLD } from '../../src/render/bases/motion';
 import { eraOf, presence, teamColor } from '../../src/render/bases/outpost';
 import { shelve } from '../../src/render/bases/paper';
 import type { Stock } from '../../src/render/bases/stock';
@@ -211,6 +211,17 @@ describe('mur en travaux', () => {
 });
 
 describe('mouvements', () => {
+  it('un drapeau bat au même rythme après une heure de partie que dans la première minute, même quand le vent tourne', () => {
+    const beat = new Beat();
+    const wind = (t: number): number => 0.55 + 0.25 * Math.sin(t * 0.37) + 0.12 * Math.sin(t * 1.3);
+    let fastest = 0;
+    for (let i = 0; i < 60 * 3600; i++) {
+      const before = beat.at;
+      fastest = Math.max(fastest, Math.abs(beat.step(1 / 60, 3.4 + wind(i / 60) * 4.6) - before) * 60);
+    }
+    expect(fastest).toBeLessThan(8);
+  });
+
   it('dépasse son but puis s’y arrête exactement', () => {
     expect(pop(0)).toBe(0);
     expect(pop(1)).toBe(1);

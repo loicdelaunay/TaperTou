@@ -105,3 +105,14 @@ export function springUp(strips: readonly Accordion[], t: number): boolean {
   for (const a of strips) a.set(1);
   return false;
 }
+
+/**
+ * Un balancement dont la vitesse change. Il avance image par image : multiplier le temps écoulé par la vitesse du moment ferait bondir la
+ * position au moindre changement, et d'autant plus loin que la partie dure.
+ */
+export class Beat {
+  constructor(public at = 0) {}
+  step(dt: number, speed: number): number {
+    return (this.at += dt * speed);
+  }
+}

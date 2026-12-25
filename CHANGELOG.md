@@ -2,6 +2,18 @@
 
 <!-- Une section « ## version » par publication, écrite pour les joueurs. Elle est affichée telle quelle sur GitHub et dans le jeu : un paragraphe par ligne, sans retour à la ligne au milieu d'une phrase. -->
 
+## 0.1.8
+
+Combien de troupes as-tu dehors ? Un coup d'œil suffit.
+
+### Nouveau
+
+- **Chaque carte de troupe compte celles qui sont sur le terrain**, à côté du poing. Le nombre en préparation est juste dessous, en rouge.
+
+### Corrigé
+
+- **Les drapeaux ne s'affolent plus** quand la partie dure. Ceux des bases, de l'avant-poste et le portail de la survie gardent leur rythme du début à la fin.
+
 ## 0.1.7
 
 Ta progression te suit partout.

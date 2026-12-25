@@ -126,6 +126,8 @@ export const HUD = {
   'hud.role.heavy': { fr: 'Lourds', en: 'Heavies' },
   'hud.role.fast': { fr: 'Rapides', en: 'Fast units' },
   'hud.role.special': { fr: 'Spéciaux', en: 'Specials' },
+  'hud.shop.out': { fr: '{n} sur le terrain', en: '{n} on the field' },
+  'hud.shop.queued': { fr: '{n} en préparation', en: '{n} in training' },
   'hud.shop.fighting': { fr: 'Au combat', en: 'Fighting' },
   'hud.shop.upgrade': { fr: 'Améliorer : {role}', en: 'Upgrade: {role}' },
   'hud.queue.cancel': { fr: 'Annuler {name}', en: 'Cancel {name}' },

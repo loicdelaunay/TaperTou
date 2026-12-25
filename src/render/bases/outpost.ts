@@ -4,7 +4,7 @@ import { getUnit, OUTPOST_RADIUS, PLAYER_COLORS, type SimEvent, type SimState, t
 import { groundY, type OutpostView } from '../contracts';
 import { Bits, oneOf, rand } from './bits';
 import { toScreen } from './frame';
-import { clamp01, lerp, phase, pop, Spring, toward } from './motion';
+import { Beat, clamp01, lerp, phase, pop, Spring, toward } from './motion';
 import { rgbOf, unflag, type Unflagged } from './plate';
 import { acquireOutposts, releasePrints, type Print } from './prints';
 import { Puppet } from './puppet';
@@ -89,6 +89,7 @@ export class Outpost implements OutpostView {
   private readonly sway = new Spring(260, 9, 0.12);
   private readonly bump = new Spring(500, 15, 0.16);
   private clock = 9;
+  private readonly breeze = new Beat();
   private time = rand(0, 9);
   private prog = 0;
   private shown = 0;
@@ -283,7 +284,7 @@ export class Outpost implements OutpostView {
     const b = this.bump.step(dt);
     this.body.scale.set((Math.abs(this.face) < 0.12 ? 0.12 * Math.sign(this.face || 1) : this.face) * (1 + b * 0.6), rise * (1 - b));
     this.body.rotation = this.sway.step(dt);
-    this.hoist(tower);
+    this.hoist(tower, dt);
 
     const lit = ERAS[tower.era]!.light;
     if (this.light && lit) {
@@ -312,14 +313,14 @@ export class Outpost implements OutpostView {
   }
 
   /** Le drapeau monte avec la capture, dans la couleur du camp qui pousse. */
-  private hoist(t: Tower): void {
+  private hoist(t: Tower, dt: number): void {
     if (!t.flag) return;
     const up = Math.abs(this.shown);
     const wind = 0.35 + 0.65 * up;
     const { node } = t.flag;
     node.position.set(t.mast.x, -t.mast.z + (1 - up) * 62);
     node.scale.set(0.62 + 0.38 * up);
-    const beat = this.time * (3 + wind * 4);
+    const beat = this.breeze.step(dt, 3 + wind * 4);
     const w = (t.cut.flag?.paper.w ?? 100) / t.cut.k;
     const side = t.cut.flag?.side ?? 1;
     t.flag.bend((x, z, out) => {

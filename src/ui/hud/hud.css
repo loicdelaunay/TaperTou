@@ -326,14 +326,29 @@
   position: absolute;
   inset: auto calc(8 * var(--u)) calc(-3 * var(--u));
 }
-.card-count {
+/* En haut, ce qui se bat déjà ; dessous, ce qui se prépare. */
+.card-counts {
   position: absolute;
   top: calc(-6 * var(--u));
   right: calc(-5 * var(--u));
+  display: grid;
+  justify-items: end;
+  gap: calc(3 * var(--u));
+}
+.card-out,
+.card-count {
   padding: calc(3 * var(--u)) calc(7 * var(--u));
   background: var(--baffe);
   font: 700 var(--f17) / 1 var(--texte);
   clip-path: polygon(4% 10%, 98% 0, 100% 92%, 0 100%);
+}
+.card-out {
+  display: flex;
+  align-items: center;
+  gap: calc(3 * var(--u));
+  padding-left: calc(4 * var(--u));
+  background: var(--bulle);
+  color: var(--encre);
 }
 .card-main.no .card-face,
 .card-main.no .rays {

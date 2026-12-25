@@ -1,6 +1,6 @@
 import { Buffer, BufferUsage, Geometry, Mesh, type Shader } from 'pixi.js';
 import { chance } from './paper';
-import { Accordion, BANDS, clamp01, Spring } from './motion';
+import { Accordion, BANDS, Beat, clamp01, Spring } from './motion';
 import { PAD, type FlagPiece, type Plate } from './plate';
 import { FIXED, MARKS, PaperShader, STRIDE } from './shader';
 
@@ -67,6 +67,7 @@ export class House {
   door = 0;
   flagsOut = 1;
   wind = 0.6;
+  private readonly breeze = new Beat();
   spin = 1;
   breath = 0;
   private readonly look: PaperShader;
@@ -91,6 +92,8 @@ export class House {
 
   constructor(readonly plate: Plate, seed: number, dir: 1 | -1) {
     this.time = chance(seed, 1) * 40;
+    // Les drapeaux de deux bases ne battent pas ensemble.
+    this.breeze.at = this.time * 6;
     this.band = plate.top / BANDS;
     const { left, right, top } = plate;
     this.hinges = [Math.min(...plate.site.door.rows.map((r) => r[1])), Math.max(...plate.site.door.rows.map((r) => r[2]))];
@@ -395,6 +398,7 @@ export class House {
 
   update(dt: number): void {
     this.time += dt;
+    this.breeze.step(dt, 3.4 + this.wind * 4.6);
     this.wheelTurn += dt * this.spin;
     for (const s of [this.lean, this.squash, this.kick, this.dent]) s.step(dt);
     this.heal(dt);
@@ -506,7 +510,7 @@ export class House {
       const s = this.stripOf((f.left + f.right) / 2);
       const w = f.right - f.left;
       const h = f.top - f.bottom;
-      const beat = this.time * (3.4 + this.wind * 4.6) + n * 2.1;
+      const beat = this.breeze.at + n * 2.1;
       const out = f.kind === 'flag' ? this.flagsOut : Math.min(1, this.flagsOut);
       for (let j = 0; j < (FLAG_COLS + 1) * (FLAG_ROWS + 1); j++, i++) {
         const x = rest[i * 2]!;

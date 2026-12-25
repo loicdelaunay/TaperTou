@@ -2,7 +2,7 @@ import { Container, Sprite } from 'pixi.js';
 import { GATE_OFFSET, LANE_DEPTH } from '../../sim/index';
 import { groundY } from '../contracts';
 import { oneOf, rand, type Bits } from './bits';
-import { lerp, phase, pop, toward } from './motion';
+import { Beat, lerp, phase, pop, toward } from './motion';
 import type { Stock } from './stock';
 
 interface Puff {
@@ -30,6 +30,7 @@ export class Portal {
   private readonly eyes: { sprite: Sprite; beat: number }[] = [];
   private readonly puffs: Puff[] = [];
   private time = rand(0, 60);
+  private readonly pulse = new Beat();
   private surge = 0;
   private draw = 0;
 
@@ -80,9 +81,10 @@ export class Portal {
     this.surge = toward(this.surge, 0, dt * 0.45);
     const pace = 1 + 5 * this.surge;
     this.time += dt;
+    const pulse = this.pulse.step(dt, 1.3 + this.surge * 5);
     this.rings.forEach((r, i) => {
       r.rotation += SPIN[i]! * pace * dt;
-      const beat = 1 + Math.sin(this.time * (1.3 + this.surge * 5) - i * 0.9) * (0.018 + 0.03 * this.surge);
+      const beat = 1 + Math.sin(pulse - i * 0.9) * (0.018 + 0.03 * this.surge);
       r.scale.set(2 * (i ? beat : 1) * (1 + this.surge * 0.05 * i));
     });
     // Des bouts de papier sont aspirés en tournant.
