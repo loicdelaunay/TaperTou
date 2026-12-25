@@ -134,6 +134,11 @@ try {
   adb('install', path.join(first, 'TaperTou-android.apk'));
   for (const port of [GITHUB, RELAY]) adb('reverse', `tcp:${port}`, `tcp:${port}`);
   sh('settings put global window_animation_scale 0');
+  // L'astuce « plein écran » qu'Android montre une fois à chacun cacherait l'appli sur les captures.
+  sh('settings put secure immersive_mode_confirmations confirmed');
+  // Un émulateur sans carte graphique dessine tout au processeur : la même forme d'écran, avec moins de points.
+  sh('wm size 720x1600');
+  sh('wm density 280');
   // Une caméra percée dans un coin. Avant de lancer l'appli : Android relance toutes les applis ouvertes quand on change ce réglage.
   sh('cmd overlay enable-exclusive --category com.android.internal.display.cutout.emulation.corner');
   await sleep(5000);
@@ -144,7 +149,7 @@ try {
   await page.see('.m-accueil', 90);
   check('le jeu démarre et sait qu’il est sur Android', (await page.run('tapertou.platform')) === 'android');
   check('il connaît sa version', (await page.run('tapertou.version')) === fromVersion, await page.run('tapertou.version'));
-  await page.run(`localStorage.setItem('tapertou.settings', JSON.stringify({ ...JSON.parse(localStorage.getItem('tapertou.settings') ?? '{}'), server: 'ws://localhost:${RELAY}' }))`);
+  await page.run(`localStorage.setItem('tapertou.settings', JSON.stringify({ ...JSON.parse(localStorage.getItem('tapertou.settings') ?? '{}'), quality: 'low', server: 'ws://localhost:${RELAY}' }))`);
   await sleep(2500);
   shot('1-bienvenue');
   await page.tap('Aller au menu');
@@ -170,18 +175,14 @@ try {
 
   /* ── Pliable : l'écran change de taille en pleine partie ── */
   await page.run('window.sameGame = true');
-  const size = sh('wm size').match(/Physical size: (\S+)/)[1];
-  const density = sh('wm density').match(/Physical density: (\d+)/)[1];
-  sh('wm size 1856x2160');
-  sh('wm density 420');
+  sh('wm size 928x1080');
+  sh('wm density 210');
   await sleep(6000);
   check('déplier le téléphone ne relance pas la partie', await page.run('window.sameGame === true && !!document.querySelector(".hud-play .clock")'));
   check('l’interface se réinstalle dans l’écran presque carré', (await page.run(OUTSIDE)).length === 0 && (await page.run('innerWidth / innerHeight < 1.4')), `${await page.run('[innerWidth, innerHeight].join()')} ${JSON.stringify(await page.run(OUTSIDE))}`);
   shot('4-deplie');
-  sh(`wm size ${size}`);
-  sh(`wm density ${density}`);
-  sh('wm size reset');
-  sh('wm density reset');
+  sh('wm size 720x1600');
+  sh('wm density 280');
   await sleep(4000);
 
   /* ── Retour, arrière-plan ── */
@@ -255,7 +256,11 @@ try {
   failures++;
   console.log(`✗ ${e.message}`);
   if (complaints.length > 0) console.log(complaints.slice(0, 6).join('\n'));
-  console.log(adb('logcat', '-d', '-t', '120', 'TaperTou:V', 'AndroidRuntime:E', 'chromium:W', '*:S'));
+  try {
+    console.log(adb('logcat', '-d', '-t', '120', 'TaperTou:V', 'AndroidRuntime:E', 'chromium:W', 'ActivityManager:W', '*:S'));
+  } catch {
+    console.log("Le téléphone ne répond plus du tout : c'est l'émulateur qui s'est arrêté (voir son journal).");
+  }
 } finally {
   github.close();
   relay.kill();

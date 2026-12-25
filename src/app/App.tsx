@@ -94,10 +94,17 @@ function followSettings(): void {
   window.setInterval(() => route.peek().k !== 'match' && audio.update(100), 100);
 }
 
+/** Une police ne se charge que quand un texte s'en sert : sans cela, les titres s'écriraient un instant dans une autre. */
+async function loadFonts(): Promise<void> {
+  const wanted = ["400 1em 'Protest Strike'", "400 1em 'Bangers'", "500 1em 'Barlow Semi Condensed'", "600 1em 'Barlow Semi Condensed'", "700 1em 'Barlow Semi Condensed'"];
+  const late = new Promise((r) => setTimeout(r, 3000));
+  await Promise.race([Promise.allSettled(wanted.map((f) => document.fonts?.load(f))), late]);
+}
+
 async function boot(): Promise<void> {
   watchZone();
   followSettings();
-  await Promise.all([loadManifests(), document.fonts?.ready]);
+  await Promise.all([loadManifests(), loadFonts()]);
   route.value = { k: 'menu' };
   void lookForUpdate();
   // Pas de réseau au lancement : on redemande dès qu'il revient.

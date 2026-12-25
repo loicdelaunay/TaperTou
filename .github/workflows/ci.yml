@@ -149,6 +149,12 @@ jobs:
           timeout 400 adb wait-for-device shell 'until [ "$(getprop sys.boot_completed)" = 1 ]; do sleep 1; done' || { tail -40 emulateur.log; exit 1; }
       - name: Essayer l'appli
         run: timeout 600 node tools/android/essai.mjs release/android-1 release/android-2 release/captures-android
+      - name: Journal de l'émulateur
+        if: failure()
+        run: |
+          tail -40 emulateur.log
+          sudo dmesg | grep -iE 'oom|killed|segfault' | tail -5 || true
+          free -m
       # Les captures, en petit, dans le journal lui-même : le stockage des fichiers n'est pas lisible de partout.
       - name: Captures
         if: always()
