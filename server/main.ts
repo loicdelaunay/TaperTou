@@ -46,7 +46,7 @@ export interface Server {
 export function sourceOf(req: Pick<IncomingMessage, 'headers' | 'socket'>): string {
   const direct = (req.socket.remoteAddress ?? '').replace(/^::ffff:/, '');
   const told = req.headers['x-real-ip'];
-  const ip = (direct === '127.0.0.1' || direct === '::1') && typeof told === 'string' ? told.trim() : direct;
+  const ip = (direct === '127.0.0.1' || direct === '::1') && typeof told === 'string' ? told.trim().replace(/^::ffff:/i, '') : direct;
   // Un abonné reçoit tout un bloc d'adresses IPv6 : c'est le bloc qui le désigne.
   return isIPv6(ip) ? prefix64(ip) : ip;
 }

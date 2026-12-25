@@ -318,7 +318,7 @@ export function readProfile(raw: unknown): Profile {
   const from = new Map(record(raw));
   const stats = new Map(record(from.get('stats')));
   const name = from.get('name');
-  if (typeof name === 'string') p.name = [...name.replace(/\p{C}/gu, '').trim()].slice(0, 20).join('');
+  if (typeof name === 'string') p.name = [...name.replace(/\p{C}/gu, '').trim()].slice(0, 20).join('').trim();
   p.xp = count(from.get('xp'));
   const color = count(from.get('color'));
   if (colorOpen(color, levelOf(p.xp))) p.color = color;

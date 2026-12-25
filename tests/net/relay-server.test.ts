@@ -95,6 +95,7 @@ describe('serveur de jeu, sur de vraies sockets', () => {
 
 describe('provenance', () => {
   const from = (remoteAddress: string, real?: string): string => sourceOf({ headers: real ? { 'x-real-ip': real } : {}, socket: { remoteAddress } } as never);
+    expect(from('127.0.0.1', '::ffff:203.0.113.7')).toBe('203.0.113.7');
   it('ne croit que nginx, sur cette machine', () => {
     expect(from('127.0.0.1', '203.0.113.7')).toBe('203.0.113.7');
     expect(from('::ffff:127.0.0.1', '203.0.113.7')).toBe('203.0.113.7');

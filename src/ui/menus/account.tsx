@@ -1,7 +1,7 @@
 import type { ComponentChildren, JSX } from 'preact';
 import { signal } from '@preact/signals';
 import { useState } from 'preact/hooks';
-import { changePassword, createAccount, deleteAccount, recover, signIn, signOut, sync, syncNow, takeLocal } from '../../app/account';
+import { changePassword, createAccount, deleteAccount, keepCopy, recover, signIn, signOut, sync, syncNow, takeLocal } from '../../app/account';
 import { levelOf } from '../../app/profile';
 import { linked, localProfile } from '../../app/store';
 import { AccountError, LOGIN_MAX, loginKey, PASSWORD_MAX, passwordFlaw } from '../../net/account';
@@ -257,6 +257,10 @@ function Leave(): JSX.Element {
       <p role="status">{tr(state === 'risk' ? 'account.leave.risk' : 'account.leave.text')}</p>
       <div class="m-boutons">
         <Btn sheet={state === 'risk' ? 'baffe' : 'recit'} disabled={state === 'busy'} onClick={() => void go(state === 'risk')}>{tr(state === 'risk' ? 'account.leave.anyway' : 'account.leave')}</Btn>
+        {(state === 'risk' || sync.value === 'out') && <Btn onClick={() => {
+          keepCopy();
+          close();
+        }}>{tr('account.leave.copy')}</Btn>}
         <Btn sound="back" onClick={close}>{tr('account.cancel')}</Btn>
       </div>
     </Modal>

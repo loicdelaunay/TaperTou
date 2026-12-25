@@ -23,6 +23,10 @@ export class Files implements AccountStore {
     return this.names.size;
   }
 
+  keys(): string[] {
+    return [...this.names].map((n) => n.slice(0, 64));
+  }
+
   async read(key: string): Promise<Account | null> {
     const name = `${key}.json`;
     if (!this.names.has(name)) return null;
@@ -41,6 +45,9 @@ export class Files implements AccountStore {
         await f.close();
       }
       await rename(fresh, file);
+      // Le changement de nom aussi doit survivre à une coupure de courant.
+      const d = await open(this.dir, 'r');
+      await d.sync().finally(() => d.close());
     } catch (e) {
       await rm(fresh, { force: true }).catch(() => {});
       throw e;

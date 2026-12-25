@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -222,6 +222,74 @@ describe('un compte, plusieurs appareils', () => {
     await pc.account.deleteAccount(PASS);
     expect([pc.store.linked.peek(), xp(pc), pc.store.profile.peek().name]).toEqual([null, 20, 'Loïc']);
     expect(xp(await reload(pc))).toBe(20);
+  });
+
+  it('un nom avec des signes invisibles ne fait pas tourner l’envoi en rond', async () => {
+    const pc = await device('Zoé \u{1F469}\u200D\u{1F680}');
+    await pc.account.createAccount('loic', PASS);
+    expect(await sync(pc)).toBe('fresh');
+    const { rev } = pc.store.linked.peek()!;
+    await sync(pc);
+    expect(pc.store.linked.peek()!.rev).toBe(rev);
+  });
+
+  it('une sauvegarde plus ancienne remise sur le serveur ne fait rien reculer', async () => {
+    const pc = await device('Loïc');
+    play(pc, 100);
+    await pc.account.createAccount('loic', PASS);
+    await sync(pc);
+    const file = path.join(dir, readdirSync(dir)[0]!);
+    const old = readFileSync(file);
+    play(pc, 400);
+    await sync(pc);
+    play(pc, 1);
+    await sync(pc);
+    writeFileSync(file, old);
+    expect(await sync(pc)).toBe('fresh');
+    expect([xp(pc), JSON.parse(readFileSync(file, 'utf8')).profile.xp]).toEqual([501, 501]);
+  });
+
+  it('un compte recréé sous le même identifiant n’est pas écrasé par un vieil appareil', async () => {
+    const [pc, phone] = [await device('Loïc'), await device()];
+    use(pc.disk);
+    await pc.account.createAccount('loic', PASS);
+    await sync(pc);
+    use(phone.disk);
+    await phone.account.signIn('loic', PASS);
+    play(phone, 7);
+    await sync(phone);
+    use(pc.disk);
+    await pc.account.deleteAccount(PASS);
+    await pc.account.createAccount('loic', PASS);
+    play(pc, 300);
+    await sync(pc);
+    expect(await sync(phone)).toBe('out');
+    await phone.account.signIn('loic', PASS);
+    expect(await sync(phone)).toBe('fresh');
+    await sync(pc);
+    expect(xp(pc)).toBeGreaterThanOrEqual(300);
+    expect(xp(phone)).toBe(xp(pc));
+  });
+
+  it('un compte perdu laisse partir avec une copie, à verser dans un autre, mais pas deux fois dans le même', async () => {
+    const [pc, phone] = [await device('Loïc'), await device()];
+    use(pc.disk);
+    play(pc, 500);
+    await pc.account.createAccount('loic', PASS);
+    await sync(pc);
+    pc.account.keepCopy();
+    expect(xp(pc)).toBe(500);
+    expect(await pc.account.signIn('loic', PASS)).toBe(true);
+    pc.account.takeLocal();
+    expect(await sync(pc)).toBe('fresh');
+    expect(xp(pc)).toBe(500);
+    pc.account.keepCopy();
+    await pc.account.createAccount('autre', PASS);
+    await sync(pc);
+    use(phone.disk);
+    await phone.account.signIn('autre', PASS);
+    await sync(phone);
+    expect(xp(phone)).toBe(500);
   });
 
   it('deux onglets du même navigateur ne se marchent pas dessus', async () => {

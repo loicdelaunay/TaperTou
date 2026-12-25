@@ -49,6 +49,8 @@ export type AccountProblem =
   | 'unreachable';
 
 export interface AccountState {
+  /** Propre à ce compte : effacé puis recréé sous le même identifiant, il en a un autre. */
+  id: string;
   rev: number;
   /** null : rien n'a encore été envoyé. */
   profile: unknown;
@@ -126,8 +128,8 @@ export function askAccount(server: string, ask: AccountAsk): Promise<AccountRepl
       if (m?.t === 'reject') return fail(m.reason === 'busy' ? 'busy' : m.reason === 'closed' ? 'unreachable' : 'off');
       if (m?.t !== 'account') return fail('bad');
       if (m.problem) return fail(m.problem);
-      const { login, rev } = m as AccountReply;
-      if (typeof login !== 'string' || !Number.isSafeInteger(rev)) return fail('bad');
+      const { login, id, rev } = m as AccountReply;
+      if (typeof login !== 'string' || typeof id !== 'string' || !Number.isSafeInteger(rev)) return fail('bad');
       end(() => resolve(m as AccountReply));
     };
   });

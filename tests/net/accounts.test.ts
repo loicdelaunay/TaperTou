@@ -27,6 +27,9 @@ class Memory implements AccountStore {
   async remove(key: string): Promise<void> {
     this.all.delete(key);
   }
+  keys(): string[] {
+    return [...this.all.keys()];
+  }
 }
 
 const PASS = 'vive le carton';
@@ -93,6 +96,13 @@ describe('comptes', () => {
     expect(await push(a.token!, 0, 'un', { xp: 50 })).toMatchObject({ rev: 1, accepted: true, profile: { xp: 50 } });
   });
 
+  it('reconnaissent un envoi perdu, même après cent autres venus d’ailleurs', async () => {
+    const [a, b] = [await create(), await login()];
+    await push(a.token!, 0, 'perdu', { xp: 1 });
+    for (let i = 1; i <= 100; i++) await push(b.token!, i, `n${i}`, { xp: i });
+    expect(await push(a.token!, 0, 'perdu', { xp: 1 })).toMatchObject({ accepted: true, rev: 101 });
+  });
+
   it('refusent un envoi fondé sur une version dépassée, et donnent la bonne', async () => {
     const a = await create();
     const b = await login();
@@ -148,6 +158,11 @@ describe('comptes', () => {
     expect((await ask({ k: 'sync', login: 'Loïc', token: b.token!, rev: 0, push: null })).problem).toBeUndefined();
     day += 399;
     expect((await ask({ k: 'sync', login: 'Loïc', token: b.token!, rev: 0, push: null })).problem).toBeUndefined();
+    // Douze visites plus tard, c'est le moins vu qui sort, et non le premier relié.
+    day += 1;
+    await ask({ k: 'sync', login: 'Loïc', token: b.token!, rev: 0, push: null });
+    for (let i = 0; i < 11; i++) await login();
+    expect((await ask({ k: 'sync', login: 'Loïc', token: b.token!, rev: 0, push: null })).problem).toBeUndefined();
     day += 401;
     expect((await ask({ k: 'sync', login: 'Loïc', token: b.token!, rev: 0, push: null })).problem).toBe('session');
   });
@@ -164,14 +179,44 @@ describe('comptes face à la foule', () => {
     expect((await login('Loïc', PASS, 'pirate')).problem).toBeUndefined();
   });
 
-  it('comptent les échecs sur un compte, même venus de partout, sans couper les appareils déjà reliés', async () => {
-    open({ misses: 10, missSeconds: 60 });
+  it('comptent les échecs sur un compte, même venus de partout, sans enfermer son joueur dehors', async () => {
+    open({ misses: 10, missSeconds: 60, spare: 2, spareSeconds: 600 });
     const a = await create();
     for (let i = 0; i < 10; i++) expect((await login('Loïc', `essai numéro ${i}`, `adresse ${i}`)).problem).toBe('wrong');
-    expect((await login('Loïc', 'encore un essai', 'ailleurs')).problem).toBe('busy');
+    // Le harceleur n'a plus que deux essais par voisinage ; un autre bloc du même abonné n'y change rien.
+    const tries: (string | undefined)[] = [];
+    for (let i = 0; i < 4; i++) tries.push((await login('Loïc', 'encore un essai', `2001:db8:1:${i}`)).problem);
+    expect(tries).toEqual(['wrong', 'wrong', 'busy', 'busy']);
     expect((await push(a.token!, 0, 'un', { xp: 1 })).accepted).toBe(true);
-    clock.advance(60_000);
-    expect((await login()).problem).toBeUndefined();
+    expect((await login('Loïc', PASS, 'maison')).problem).toBeUndefined();
+    expect((await ask({ k: 'recover', login: 'Loïc', code: a.recovery!, next: 'nouveau départ' }, 'maison')).problem).toBeUndefined();
+  });
+
+  it('réunissent les blocs d’adresses d’un même abonné', async () => {
+    open({ tries: 5, creations: 2 });
+    const at = (i: number): string => `2001:db8:1:${i.toString(16)}`;
+    const all: (string | undefined)[] = [];
+    for (let i = 0; i < 40; i++) all.push((await login('Loïc', 'essai au hasard', at(i))).problem);
+    expect(all.filter((x) => x === 'wrong')).toHaveLength(20);
+    expect((await login('Loïc', PASS, '2001:db8:2:0')).problem).toBe('wrong');
+  });
+
+  it('ne laissent pas des essais au hasard retarder les appareils reliés', async () => {
+    const a = await create();
+    const noise = Array.from({ length: 12 }, (_, i) => login('Loïc', 'essai au hasard', `adresse ${i}`));
+    expect((await push(a.token!, 0, 'un', { xp: 1 })).accepted).toBe(true);
+    await Promise.all(noise);
+  });
+
+  it('rendent la place des comptes jamais utilisés, et d’eux seuls', async () => {
+    const a = await create();
+    await push(a.token!, 0, 'un', { xp: 1 });
+    await create('Vide');
+    day += 31;
+    await create('Neuf');
+    await vi.waitFor(() => expect(store.size).toBe(2));
+    expect((await login('Loïc')).problem).toBeUndefined();
+    expect((await login('Vide')).problem).toBe('wrong');
   });
 
   it('limitent les créations, par adresse, pour tous, et au total', async () => {
@@ -187,9 +232,9 @@ describe('comptes face à la foule', () => {
   });
 
   it('refusent plutôt que d’empiler les calculs', async () => {
-    open({ hashing: 1, waiting: 2 });
-    const all = await Promise.all(Array.from({ length: 8 }, (_, i) => login(`joueur${i}`)));
-    expect(all.filter((r) => r.problem === 'busy').length).toBe(5);
+    open({ hashing: 1, waiting: 4, waitingEach: 2 });
+    const all = await Promise.all(Array.from({ length: 8 }, (_, i) => login(`joueur${i}`, PASS, i < 6 ? 'foule' : `autre ${i}`)));
+    expect(all.map((r) => r.problem)).toEqual(['wrong', 'wrong', 'wrong', 'busy', 'busy', 'busy', 'wrong', 'wrong']);
     expect((await login('joueur')).problem).toBe('wrong');
   });
 

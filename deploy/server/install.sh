@@ -203,6 +203,7 @@ deploy() {
   fi
   undo=''
   say "✓ Le serveur de jeu $version tourne, sur le port $PORT de cette machine. Journal : journalctl -u $SERVICE"
+  if status | grep -q '"accounts":false'; then say "  ATTENTION : il ne peut pas garder de comptes. Voir le journal."; fi
 }
 
 uninstall() {

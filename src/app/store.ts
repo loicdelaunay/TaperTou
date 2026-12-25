@@ -80,6 +80,7 @@ const LOCAL_KEY = 'tapertou.profile';
 /** Le compte relié à cet appareil. Sa progression est rangée avec lui, d'un seul geste : l'une sans l'autre, elle compterait double. */
 export interface Linked {
   server: string;
+  id: string;
   login: string;
   /** null : le serveur ne reconnaît plus cet appareil, il faut redonner le mot de passe. */
   token: string | null;
@@ -133,7 +134,12 @@ export function refresh(): void {
   } else if (linked.peek()) switchTo(null, localProfile());
   else profile.value = localProfile();
 }
+/** Compte dont le profil de l'appareil est la copie : l'y ajouter compterait tout deux fois. */
+const COPY_KEY = 'tapertou.copy';
+export const copyOf = (): string | null => recall(COPY_KEY);
+export const markCopy = (id: string): void => keep(COPY_KEY, id);
 export function clearLocalProfile(): void {
+  forget(COPY_KEY);
   keep(LOCAL_KEY, JSON.stringify(DEFAULT_PROFILE));
   seen = onDisk();
 }

@@ -21,6 +21,11 @@ const SESSION_DAYS = 400;
 const PUSHES_MAX = 24;
 const DAY = 86_400_000;
 const RECOVERY_LENGTH = 16;
+/** Un compte où rien n'a jamais été envoyé, après ce temps, ne sert à personne. */
+const EMPTY_DAYS = 30;
+/** Un abonné IPv6 en reçoit souvent des milliers de blocs : un voisinage les réunit, avec une réserve un peu plus large. */
+const WIDE = 4;
+const wide = (from: string): string => (from.includes(':') ? from.split(':').slice(0, 3).join(':') : from);
 
 export interface AccountLimits {
   accounts: number;
@@ -32,18 +37,23 @@ export interface AccountLimits {
   /** Mots de passe et codes essayés, justes ou faux, par provenance. */
   tries: number;
   trySeconds: number;
-  /** Échecs sur un même compte, d'où qu'ils viennent : deviner à plusieurs machines n'avance pas plus vite. */
+  /** Échecs de connexion sur un même compte, d'où qu'ils viennent : deviner à plusieurs machines n'avance pas plus vite. */
   misses: number;
   missSeconds: number;
+  /** Une fois ces échecs épuisés, chaque voisinage garde quelques essais à lui : harceler un compte n'enferme pas son joueur dehors. */
+  spare: number;
+  spareSeconds: number;
   /** Calculs de mot de passe à la fois, et en attente. Chacun occupe 32 Mo et un processeur pendant un dixième de seconde. */
   hashing: number;
   waiting: number;
+  /** Dont, pour un même voisinage : une foule n'occupe pas toute la file. */
+  waitingEach: number;
   /** Demandes en attente sur un même compte. */
   queue: number;
 }
 export const ACCOUNT_LIMITS: AccountLimits = {
   accounts: 20_000, creations: 5, creationSeconds: 1200, creationsAll: 200, creationAllSeconds: 60, tries: 12, trySeconds: 20,
-  misses: 40, missSeconds: 120, hashing: 2, waiting: 30, queue: 8,
+  misses: 40, missSeconds: 120, spare: 3, spareSeconds: 1200, hashing: 2, waiting: 30, waitingEach: 4, queue: 8,
 };
 
 interface Secret {
@@ -55,10 +65,13 @@ interface Secret {
 interface Session {
   hash: string;
   seen: number;
+  /** Dernier envoi pris : un appareil n'en a jamais qu'un en attente, et il peut revenir le redire des semaines plus tard. */
+  push?: string;
 }
 /** Un compte, tel qu'il est écrit. */
 export interface Account {
   v: 1;
+  id: string;
   login: string;
   password: Secret;
   recovery: string;
@@ -75,6 +88,7 @@ export interface AccountStore {
   read(key: string): Promise<Account | null>;
   write(key: string, account: Account): Promise<void>;
   remove(key: string): Promise<void>;
+  keys(): string[];
 }
 
 export interface AccountsOptions {
@@ -120,7 +134,8 @@ export class Accounts {
   private readonly lines = new Map<string, { last: Promise<unknown>; length: number }>();
   private readonly buckets = new Map<string, { left: number; stamp: number; size: number; seconds: number }>();
   private hashing = 0;
-  private readonly waiting: (() => void)[] = [];
+  private readonly waiting: { from: string; go: () => void }[] = [];
+  private pruned = 0;
   /** Comptes en cours de création : le plafond en tient compte. */
   private making = 0;
   private swept = 0;
@@ -149,10 +164,11 @@ export class Accounts {
   private async answer(ask: AccountAsk, from: string): Promise<AccountAnswer> {
     const login = loginKey(ask.login) ?? refuse(ask.k === 'create' ? 'bad' : 'wrong');
     const key = sha256(login);
+    // Le long calcul se fait hors de la file : des essais au hasard ne retardent pas les appareils déjà reliés.
+    if (ask.k === 'login') return this.enter(key, ask, from);
     return this.inLine(key, () => {
       switch (ask.k) {
         case 'create': return this.create(key, ask, from);
-        case 'login': return this.enter(key, ask, from);
         case 'recover': return this.recover(key, ask, from);
         case 'sync': return this.sync(key, ask);
         case 'password': return this.change(key, ask, from);
@@ -167,16 +183,18 @@ export class Accounts {
   private async create(key: string, ask: Extract<AccountAsk, { k: 'create' }>, from: string): Promise<AccountAnswer> {
     if (passwordFlaw(ask.password, ask.login)) refuse('bad');
     // Demander si un identifiant est pris compte aussi comme un essai : sinon, on les passerait tous en revue.
-    this.spend(`t ${from}`, this.limits.tries, this.limits.trySeconds);
+    this.allow(from);
     if (await this.store.read(key)) refuse('taken');
+    this.prune();
     if (this.store.size + this.making >= this.limits.accounts) refuse('busy');
     this.spend(`c ${from}`, this.limits.creations, this.limits.creationSeconds);
+    this.spend(`C ${wide(from)}`, this.limits.creations * WIDE, this.limits.creationSeconds / WIDE);
     this.spend('c', this.limits.creationsAll, this.limits.creationAllSeconds);
     this.making++;
     try {
       const recovery = newRecovery();
       const account: Account = {
-        v: 1, login: ask.login.trim().normalize('NFKC'), password: await this.seal(ask.password), recovery: sha256(bareCode(recovery)), sessions: [], rev: 0,
+        v: 1, id: randomBytes(12).toString('base64url'), login: ask.login.trim().normalize('NFKC'), password: await this.seal(ask.password, from), recovery: sha256(bareCode(recovery)), sessions: [], rev: 0,
         profile: null, pushes: [], made: this.today(),
       };
       const token = this.admit(account);
@@ -188,20 +206,37 @@ export class Accounts {
   }
 
   private async enter(key: string, ask: Extract<AccountAsk, { k: 'login' }>, from: string): Promise<AccountAnswer> {
-    const account = await this.prove(key, ask.password, from);
-    const token = this.admit(account);
-    await this.store.write(key, account);
-    return { ...this.show(account), token };
+    this.allow(from);
+    if (this.level(`m ${key}`, this.limits.misses, this.limits.missSeconds) < 1) this.spend(`s ${key} ${wide(from)}`, this.limits.spare, this.limits.spareSeconds);
+    const proof = await this.matches(await this.store.read(key), key, ask.password, from);
+    if (!proof) {
+      if (this.level(`m ${key}`, this.limits.misses, this.limits.missSeconds) >= 1) this.spend(`m ${key}`, this.limits.misses, this.limits.missSeconds);
+      return refuse('wrong');
+    }
+    return this.inLine(key, async () => {
+      const account = await this.store.read(key);
+      // Le mot de passe a pu changer pendant le calcul.
+      if (account?.password.hash !== proof.password.hash) return refuse('wrong');
+      const token = this.admit(account);
+      await this.store.write(key, account);
+      return { ...this.show(account), token };
+    });
   }
 
   private async recover(key: string, ask: Extract<AccountAsk, { k: 'recover' }>, from: string): Promise<AccountAnswer> {
     if (passwordFlaw(ask.next, ask.login)) refuse('bad');
-    this.allow(key, from);
+    // Le code ne se devine pas : seule l'adresse est comptée, et le joueur harcelé a toujours cette porte.
+    this.allow(from);
     const account = await this.store.read(key);
-    if (!account || !same(sha256(bareCode(ask.code)), account.recovery)) return this.miss(key);
+    if (!account || !same(sha256(bareCode(ask.code)), account.recovery)) return refuse('wrong');
     // Qui a perdu son mot de passe l'a peut-être perdu au profit d'un autre : tous les appareils sortent, et le code ne resservira pas.
+    return this.reopen(key, account, ask.next, from);
+  }
+
+  /** Nouveau mot de passe, nouveau code, et tous les autres appareils dehors. */
+  private async reopen(key: string, account: Account, next: string, from: string): Promise<AccountAnswer> {
     const recovery = newRecovery();
-    account.password = await this.seal(ask.next);
+    account.password = await this.seal(next, from);
     account.recovery = sha256(bareCode(recovery));
     account.sessions = [];
     const token = this.admit(account);
@@ -215,11 +250,12 @@ export class Accounts {
     let changed = session.seen !== today;
     session.seen = today;
     const { push } = ask;
-    let accepted = push !== null && account.pushes.includes(push.id);
+    let accepted = push !== null && (session.push === push.id || account.pushes.includes(push.id));
     if (push && !accepted && ask.rev === account.rev) {
       account.profile = push.profile;
       account.rev++;
       account.pushes = [...account.pushes, push.id].slice(-PUSHES_MAX);
+      session.push = push.id;
       accepted = changed = true;
     }
     if (changed) await this.store.write(key, account);
@@ -228,16 +264,8 @@ export class Accounts {
 
   private async change(key: string, ask: Extract<AccountAsk, { k: 'password' }>, from: string): Promise<AccountAnswer> {
     if (passwordFlaw(ask.next, ask.login)) refuse('bad');
-    await this.recognize(key, ask.token);
-    const account = await this.prove(key, ask.password, from);
     // Un nouveau code avec : c'est aussi la façon d'en ravoir un quand on a égaré le premier.
-    const recovery = newRecovery();
-    account.password = await this.seal(ask.next);
-    account.recovery = sha256(bareCode(recovery));
-    account.sessions = [];
-    const token = this.admit(account);
-    await this.store.write(key, account);
-    return { ...this.show(account), token, recovery };
+    return this.reopen(key, await this.confirm(key, ask, from), ask.next, from);
   }
 
   private async leave(key: string, ask: Extract<AccountAsk, { k: 'logout' }>): Promise<AccountAnswer> {
@@ -248,8 +276,7 @@ export class Accounts {
   }
 
   private async erase(key: string, ask: Extract<AccountAsk, { k: 'delete' }>, from: string): Promise<AccountAnswer> {
-    await this.recognize(key, ask.token);
-    const account = await this.prove(key, ask.password, from);
+    const account = await this.confirm(key, ask, from);
     await this.store.remove(key);
     return this.show(account);
   }
@@ -257,14 +284,15 @@ export class Accounts {
   /* ── Qui est là ? ── */
 
   private show(a: Account): { t: 'account' } & AccountReply {
-    return { t: 'account', login: a.login, rev: a.rev, profile: a.profile };
+    return { t: 'account', id: a.id, login: a.login, rev: a.rev, profile: a.profile };
   }
 
   /** Ouvre un laissez-passer pour cet appareil. */
   private admit(a: Account): string {
     const token = newToken();
     const old = this.today() - SESSION_DAYS;
-    a.sessions = [...a.sessions.filter((s) => s.seen >= old), { hash: sha256(token), seen: this.today() }].slice(-SESSIONS_MAX);
+    const kept = a.sessions.filter((s) => s.seen >= old).sort((x, y) => x.seen - y.seen).slice(-(SESSIONS_MAX - 1));
+    a.sessions = [...kept, { hash: sha256(token), seen: this.today() }];
     return token;
   }
 
@@ -275,36 +303,52 @@ export class Accounts {
     return account && session ? { account, session } : refuse('session');
   }
 
-  private async prove(key: string, password: string, from: string): Promise<Account> {
-    this.allow(key, from);
-    const account = await this.store.read(key);
-    // Un compte inconnu coûte le même calcul : la durée ne dit pas qui existe.
-    const { salt, hash, cost } = account?.password ?? { salt: key.slice(0, 32), hash: '', cost: this.cost };
-    const got = await this.stretch(password, salt, cost);
-    return account && same(got, hash) ? account : this.miss(key);
+  /** Un appareil relié redonne le mot de passe. Pas de compte d'échecs ici : sans laissez-passer, on n'arrive pas jusque-là. */
+  private async confirm(key: string, ask: { token: string; password: string }, from: string): Promise<Account> {
+    const { account } = await this.recognize(key, ask.token);
+    this.allow(from);
+    return (await this.matches(account, key, ask.password, from)) ?? refuse('wrong');
   }
 
-  /** Vérifie les réserves d'essais avant tout calcul. */
-  private allow(key: string, from: string): void {
-    if (this.level(`m ${key}`, this.limits.misses, this.limits.missSeconds) < 1) refuse('busy');
-    this.spend(`t ${from}`, this.limits.tries, this.limits.trySeconds);
+  /** Ce compte, si c'est bien son mot de passe. Un compte inconnu coûte le même calcul : la durée ne dit pas qui existe. */
+  private async matches(account: Account | null, key: string, password: string, from: string): Promise<Account | null> {
+    const { salt, hash, cost } = account?.password ?? { salt: key.slice(0, 32), hash: '', cost: this.cost };
+    return same(await this.stretch(password, salt, cost, from), hash) ? account : null;
   }
-  private miss(key: string): never {
-    this.spend(`m ${key}`, this.limits.misses, this.limits.missSeconds);
-    return refuse('wrong');
+
+  /** Un essai de plus pour cette adresse, et pour son voisinage. */
+  private allow(from: string): void {
+    this.spend(`t ${from}`, this.limits.tries, this.limits.trySeconds);
+    this.spend(`T ${wide(from)}`, this.limits.tries * WIDE, this.limits.trySeconds / WIDE);
+  }
+
+  /** Une fois par jour, rend la place des comptes créés puis jamais utilisés. */
+  private prune(): void {
+    const today = this.today();
+    if (this.pruned === today) return;
+    this.pruned = today;
+    void (async () => {
+      for (const key of this.store.keys()) {
+        await this.inLine(key, async () => {
+          const a = await this.store.read(key);
+          if (a && a.rev === 0 && a.made < today - EMPTY_DAYS) await this.store.remove(key);
+        }).catch(() => {});
+      }
+    })();
   }
 
   /* ── Mots de passe ── */
 
-  private async seal(password: string): Promise<Secret> {
+  private async seal(password: string, from: string): Promise<Secret> {
     const salt = randomBytes(16).toString('hex');
-    return { salt, hash: await this.stretch(password, salt, this.cost), cost: this.cost };
+    return { salt, hash: await this.stretch(password, salt, this.cost, from), cost: this.cost };
   }
 
-  private async stretch(password: string, salt: string, cost: number): Promise<string> {
+  private async stretch(password: string, salt: string, cost: number, from: string): Promise<string> {
     if (this.hashing >= this.limits.hashing) {
-      if (this.waiting.length >= this.limits.waiting) refuse('busy');
-      await new Promise<void>((r) => this.waiting.push(r));
+      const near = wide(from);
+      if (this.waiting.length >= this.limits.waiting || this.waiting.filter((w) => w.from === near).length >= this.limits.waitingEach) refuse('busy');
+      await new Promise<void>((go) => this.waiting.push({ from: near, go }));
     } else this.hashing++;
     try {
       const options: ScryptOptions = { N: cost, r: 8, p: 1, maxmem: 256 * cost * 8 };
@@ -314,7 +358,7 @@ export class Accounts {
     } finally {
       // La place passe au suivant sans se libérer.
       const next = this.waiting.shift();
-      if (next) next();
+      if (next) next.go();
       else this.hashing--;
     }
   }

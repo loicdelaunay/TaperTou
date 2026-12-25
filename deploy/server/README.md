@@ -39,16 +39,17 @@ Des parties, rien n'est écrit : ni nom, ni message, ni adresse. Tout s'oublie q
 
 Un joueur peut créer un compte pour retrouver sa progression sur tous ses appareils. Son fichier contient son identifiant, son nom de scène, sa progression, et le jour de sa dernière visite sur chaque appareil. Aucune adresse e-mail n'est demandée. Le mot de passe est haché avec scrypt, le code de secours et les laissez-passer avec SHA-256 : personne ne peut les relire, pas même en ouvrant le fichier. Le joueur efface son compte lui-même, depuis son profil.
 
-- **À sauvegarder :** ajoute `/var/lib/private/tapertou-server` à la sauvegarde du serveur. C'est le seul endroit où ces comptes existent.
-- **Un joueur a perdu son mot de passe et son code de secours :** personne ne peut les lui rendre. Il crée un nouveau compte, et sa progression y est versée depuis un appareil où il est encore connecté.
+- **À sauvegarder :** ajoute `/var/lib/private/tapertou-server` à la sauvegarde du serveur. C'est le seul endroit où ces comptes existent. Après une restauration, rends les fichiers au propriétaire du dossier : `chown -R --reference=/var/lib/private/tapertou-server /var/lib/private/tapertou-server`. Ce que les appareils ont de plus récent revient tout seul.
+- **Un joueur a perdu son mot de passe et son code de secours :** personne ne peut les lui rendre. Sur un appareil où sa progression est encore là, il choisit « Se déconnecter », puis « Partir en gardant une copie ici », et crée un nouveau compte : elle y est versée.
 - **Sans dossier**, par exemple avec un service installé avant les comptes, le serveur fait jouer comme avant et répond qu'il ne garde pas de comptes. Son état affiche alors `"accounts":false`.
+- Un compte créé puis jamais utilisé est effacé au bout de 30 jours.
 - Il accepte 20 000 comptes de 12 Ko au plus (`ACCOUNT_LIMITS`, dans `server/accounts.ts`).
 
 ## Ce qui protège le serveur et les joueurs
 
 - Le service tourne sous un utilisateur prêté par systemd, qui n'écrit que les comptes et ne peut parler qu'à nginx, sur la machine. Il a droit à 400 Mo de mémoire.
 - Chaque adresse a droit à 30 connexions, à 8 parties créées puis une par minute, et à 12 codes inconnus puis un toutes les 10 secondes : une partie privée ne se trouve pas en essayant au hasard.
-- Chaque adresse a droit à 12 mots de passe essayés puis un toutes les 20 secondes, et à 5 comptes créés puis un toutes les 20 minutes. Chaque compte supporte 40 échecs, puis un toutes les 2 minutes, d'où qu'ils viennent.
+- Chaque adresse a droit à 12 mots de passe essayés puis un toutes les 20 secondes, et à 5 comptes créés puis un toutes les 20 minutes. Chaque compte supporte 40 connexions ratées, puis une toutes les 2 minutes ; au-delà, chaque adresse garde trois essais, et le code de secours marche toujours : harceler un compte n'enferme pas son joueur dehors.
 - Chaque message est relu champ par champ. Un joueur qui envoie n'importe quoi est renvoyé, sans gêner les autres.
 - Une partie sans personne ferme après 3 minutes, un salon où rien ne se passe après une heure.
 
