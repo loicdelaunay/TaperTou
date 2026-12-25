@@ -46,9 +46,14 @@ class Page {
   #n = 0;
   #waiting = new Map();
   static async open() {
-    const socket = await until('la page de l’appli', () => /webview_devtools_remote_\d+/.exec(sh('cat /proc/net/unix'))?.[0]);
-    adb('forward', `tcp:${DEVTOOLS}`, `localabstract:${socket}`);
-    const target = await until('la page du jeu', async () => (await (await fetch(`http://127.0.0.1:${DEVTOOLS}/json`)).json()).find((t) => t.url.includes('/tapertou-appli/')));
+    // D'autres applis du téléphone affichent aussi des pages : on veut celle du jeu, et du jeu en marche, pas d'un lancement précédent.
+    const target = await until('la page du jeu', async () => {
+      const socket = `webview_devtools_remote_${sh(`pidof ${APP}`).trim()}`;
+      if (!sh('cat /proc/net/unix').includes(socket)) return null;
+      adb('forward', `tcp:${DEVTOOLS}`, `localabstract:${socket}`);
+      const pages = await (await fetch(`http://127.0.0.1:${DEVTOOLS}/json`, { signal: AbortSignal.timeout(5000) })).json();
+      return pages.find((t) => t.url.includes('/tapertou-appli/'));
+    }, 90);
     const p = new Page();
     p.#ws = new WebSocket(target.webSocketDebuggerUrl);
     await new Promise((resolve, reject) => Object.assign(p.#ws, { onopen: resolve, onerror: reject }));
