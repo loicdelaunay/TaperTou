@@ -115,7 +115,7 @@ jobs:
     name: Appli Android
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[android]') || contains(github.event.head_commit.message, '[paquets]')
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
         with:
@@ -148,7 +148,16 @@ jobs:
           nohup "$ANDROID_HOME/emulator/emulator" -avd essai -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect -memory 4096 -cores 4 > emulateur.log 2>&1 &
           timeout 400 adb wait-for-device shell 'until [ "$(getprop sys.boot_completed)" = 1 ]; do sleep 1; done' || { tail -40 emulateur.log; exit 1; }
       - name: Essayer l'appli
-        run: node tools/android/essai.mjs release/android-1 release/android-2 release/captures-android
+        run: timeout 600 node tools/android/essai.mjs release/android-1 release/android-2 release/captures-android
+      # Les captures, en petit, dans le journal lui-même : le stockage des fichiers n'est pas lisible de partout.
+      - name: Captures
+        if: always()
+        run: |
+          sudo apt-get update > /dev/null && sudo apt-get install -y --no-install-recommends ffmpeg > /dev/null
+          for f in release/captures-android/*.png; do
+            ffmpeg -v error -y -i "$f" -vf scale=1100:-1 -q:v 7 "${f%.png}.jpg"
+            base64 -w 3000 "${f%.png}.jpg" | sed "s|^|IMG $(basename "$f" .png) |"
+          done
       - uses: actions/upload-artifact@v7
         if: always()
         with:

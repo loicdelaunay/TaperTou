@@ -16,7 +16,7 @@ const RELAY = 8790;
 const DEVTOOLS = 9333;
 mkdirSync(shots, { recursive: true });
 
-const adb = (...a) => execFileSync('adb', a, { encoding: 'utf8', maxBuffer: 1 << 26, stdio: ['ignore', 'pipe', 'pipe'] });
+const adb = (...a) => execFileSync('adb', a, { encoding: 'utf8', maxBuffer: 1 << 26, stdio: ['ignore', 'pipe', 'pipe'], timeout: 120_000 });
 const sh = (cmd) => adb('shell', cmd);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let failures = 0;
@@ -36,7 +36,7 @@ async function until(label, test, seconds = 40) {
   shot(`echec-${label.replace(/\W+/g, '-')}`);
   throw new Error(`Trop long : ${label}`);
 }
-const shot = (name) => writeFileSync(path.join(shots, `${name}.png`), execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 1 << 26 }));
+const shot = (name) => writeFileSync(path.join(shots, `${name}.png`), execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 1 << 26, timeout: 60_000 }));
 
 /* ── La page, vue par les outils de développement ── */
 
@@ -62,8 +62,13 @@ class Page {
     return p;
   }
   #send(method, params = {}) {
-    return new Promise((r) => {
-      this.#waiting.set(++this.#n, r);
+    return new Promise((r, no) => {
+      // Une page rechargée ou fermée ne répondra jamais.
+      const late = setTimeout(() => no(new Error(`la page ne répond plus à ${JSON.stringify(params).slice(0, 120)}`)), 30_000);
+      this.#waiting.set(++this.#n, (m) => {
+        clearTimeout(late);
+        r(m);
+      });
       this.#ws.send(JSON.stringify({ id: this.#n, method, params }));
     });
   }
@@ -129,6 +134,9 @@ try {
   adb('install', path.join(first, 'TaperTou-android.apk'));
   for (const port of [GITHUB, RELAY]) adb('reverse', `tcp:${port}`, `tcp:${port}`);
   sh('settings put global window_animation_scale 0');
+  // Une caméra percée dans un coin. Avant de lancer l'appli : Android relance toutes les applis ouvertes quand on change ce réglage.
+  sh('cmd overlay enable-exclusive --category com.android.internal.display.cutout.emulation.corner');
+  await sleep(5000);
 
   /* ── Démarrage ── */
   start();
@@ -145,11 +153,9 @@ try {
   check('aucun réseau local proposé sur un téléphone', await page.run('tapertou.lan === undefined'));
 
   /* ── Caméra ── */
-  const plain = await page.run('TaperTouAndroid.edges()');
-  sh('cmd overlay enable-exclusive --category com.android.internal.display.cutout.emulation.corner');
-  await sleep(4000);
-  const holed = await page.run('TaperTouAndroid.edges()');
-  check('la zone sûre suit la caméra', holed !== plain && holed.split(',').some((n) => Number(n) > 15), `${plain} puis ${holed}`);
+  const edges = await page.run('TaperTouAndroid.edges()');
+  console.log(`  marges : ${edges} ; vues par la page : ${await page.run("['t','r','b','l'].map((s) => getComputedStyle(document.documentElement).getPropertyValue('--bord-' + s)).join()")}`);
+  check('la zone sûre tient compte de la caméra', edges.split(',').some((n) => Number(n) > 15), edges);
   check('le menu reste dans la zone sûre', (await page.run(OUTSIDE)).length === 0, JSON.stringify(await page.run(OUTSIDE)));
   shot('2-menu');
 
