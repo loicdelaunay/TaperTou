@@ -759,12 +759,16 @@ try_sick_site() {
   nginx -c "$lab/voisins.conf"
 }
 
-try_auto() {
-  [[ -d /run/systemd/system ]] || { echo "  (pas de systemd ici : essai sauté)"; return; }
-  # Le service a son propre curl : lui aussi doit trouver le faux GitHub.
+# Le service a son propre curl : lui aussi doit trouver le faux GitHub.
+service_finds_github() {
   mkdir -p /etc/systemd/system/tapertou-web.service.d
   printf '[Service]\nEnvironment=CURL_HOME=%s\n' "$HOME" > /etc/systemd/system/tapertou-web.service.d/essai.conf
   snapshot
+}
+
+try_auto() {
+  [[ -d /run/systemd/system ]] || { echo "  (pas de systemd ici : essai sauté)"; return; }
+  service_finds_github
   local downloads old
   tick() {
     local since
@@ -905,6 +909,31 @@ try_relay() {
   check "un dossier du même nom qui n'est pas à lui est laissé" told "existe déjà"
   rmdir /opt/tapertou-server
 }
+# Un site installé avant le jeu en ligne, qui se met à jour tout seul : ce que tape son propriétaire pour ouvrir le jeu en ligne.
+try_open_online() {
+  local program=$here/release/tapertou-server.mjs
+  if ! command -v node > /dev/null || [[ ! -f $program ]]; then echo '  (sauté : ni Node, ni release/tapertou-server.mjs)'; return; fi
+  service_finds_github
+  run --auto
+  check "le site se met à jour tout seul" systemctl is-active tapertou-web.timer
+  # La recette d'avant ne connaît pas l'adresse du serveur de jeu.
+  sed -i '/^# Jeu en ligne/,$d; s| wss://loicdelaunay.com||' "$snippet"
+  touch -d '1 hour ago' "$snippet"
+  reload_nginx
+  check "avant, rien ne mène au serveur de jeu" not_relay
+  mkdir -p "$lab/telephone"
+  cp "$here/deploy/server/install.sh" "$lab/telephone/jeu.sh"
+  cp "$here/deploy/web/install.sh" "$lab/telephone/site.sh"
+  check "les deux installateurs, l'un après l'autre" bash -c "cd '$lab/telephone' && bash jeu.sh --file '$program' && bash site.sh"
+  check "l'adresse répond" answers /tapertou-server '200 application/json'
+  check "un joueur du site y entre" test "$(node "$here/tests/tools/ws-probe.mjs")" = '{"t":"rooms","rooms":[]}'
+  check "la page a le droit de s'y connecter" grep -q 'wss://loicdelaunay.com' "$snippet"
+  check "le site se met toujours à jour tout seul" systemctl is-active tapertou-web.timer
+  check "les voisins répondent pareil" same_neighbours
+  bash "$here/deploy/server/install.sh" --uninstall > /dev/null
+  run --uninstall
+}
+not_relay() { [[ $(get /tapertou-server) != *'502 '* ]]; }
 has_text() { [[ $2 == *"$1"* ]]; }
 
 # ── Lancement : chaque essai repart d'un serveur propre ──
