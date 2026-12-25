@@ -112,7 +112,11 @@ jobs:
 
   # L'appli sur un vrai Android : démarrage, caméra, pliage, partie en ligne, mise à jour. À la demande : « [android] » ou « [paquets] ».
   android:
-    name: Appli Android
+    name: Appli Android (${{ matrix.dessin }})
+    strategy:
+      fail-fast: false
+      matrix:
+        dessin: [swangle_indirect, lavapipe, host, swiftshader_indirect]
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[android]') || contains(github.event.head_commit.message, '[paquets]')
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -142,17 +146,22 @@ jobs:
           outils="$ANDROID_HOME/cmdline-tools/latest/bin"
           yes | "$outils/sdkmanager" --install emulator platform-tools "$image" > /dev/null
           echo no | "$outils/avdmanager" create avd -n essai -k "$image" -d pixel_7
+          # Sans carte graphique, tout se dessine au processeur : la même forme d'écran, avec moins de points.
+          reglages="$ANDROID_AVD_HOME/essai.avd/config.ini"
+          sed -i -E '/^(hw\.lcd\.(width|height|density)|skin\.(name|path))/d' "$reglages"
+          printf '%s\n' hw.lcd.width=720 hw.lcd.height=1600 hw.lcd.density=280 skin.name=720x1600 skin.path=720x1600 >> "$reglages"
+          sudo apt-get update > /dev/null && sudo apt-get install -y --no-install-recommends xvfb libgl1-mesa-dri libegl1 libglx-mesa0 > /dev/null
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
       - name: Allumer le téléphone
         run: |
-          nohup "$ANDROID_HOME/emulator/emulator" -avd essai -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect -memory 4096 -cores 4 > emulateur.log 2>&1 &
+          nohup xvfb-run -a "$ANDROID_HOME/emulator/emulator" -avd essai -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu ${{ matrix.dessin }} -verbose -memory 4096 -cores 4 > emulateur.log 2>&1 &
           timeout 400 adb wait-for-device shell 'until [ "$(getprop sys.boot_completed)" = 1 ]; do sleep 1; done' || { tail -40 emulateur.log; exit 1; }
       - name: Essayer l'appli
         run: timeout 600 node tools/android/essai.mjs release/android-1 release/android-2 release/captures-android
       - name: Journal de l'émulateur
         if: failure()
         run: |
-          tail -40 emulateur.log
+          grep -vE 'androidboot|^INFO .*(jwk|JSON)' emulateur.log | tail -60
           sudo dmesg | grep -iE 'oom|killed|segfault' | tail -5 || true
           free -m
       # Les captures, en petit, dans le journal lui-même : le stockage des fichiers n'est pas lisible de partout.
@@ -167,7 +176,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: essai-Android
+          name: essai-Android-${{ matrix.dessin }}
           path: |
             release/captures-android
             release/android-1/TaperTou-android.apk

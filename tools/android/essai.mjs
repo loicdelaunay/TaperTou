@@ -141,9 +141,6 @@ try {
   sh('settings put global window_animation_scale 0');
   // L'astuce « plein écran » qu'Android montre une fois à chacun cacherait l'appli sur les captures.
   sh('settings put secure immersive_mode_confirmations confirmed');
-  // Un émulateur sans carte graphique dessine tout au processeur : la même forme d'écran, avec moins de points.
-  sh('wm size 720x1600');
-  sh('wm density 280');
   // Une caméra percée dans un coin. Avant de lancer l'appli : Android relance toutes les applis ouvertes quand on change ce réglage.
   sh('cmd overlay enable-exclusive --category com.android.internal.display.cutout.emulation.corner');
   await sleep(5000);
@@ -186,8 +183,8 @@ try {
   check('déplier le téléphone ne relance pas la partie', await page.run('window.sameGame === true && !!document.querySelector(".hud-play .clock")'));
   check('l’interface se réinstalle dans l’écran presque carré', (await page.run(OUTSIDE)).length === 0 && (await page.run('innerWidth / innerHeight < 1.4')), `${await page.run('[innerWidth, innerHeight].join()')} ${JSON.stringify(await page.run(OUTSIDE))}`);
   shot('4-deplie');
-  sh('wm size 720x1600');
-  sh('wm density 280');
+  sh('wm size reset');
+  sh('wm density reset');
   await sleep(4000);
 
   /* ── Retour, arrière-plan ── */
