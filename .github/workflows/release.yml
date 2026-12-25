@@ -146,9 +146,46 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # Signée avec la clé du dépôt : Android n'accepte une mise à jour que de la même clé que l'appli installée. Sans elle, la version sort
+  # sans son appli, et le dit.
+  android:
+    name: Android
+    needs: version
+    if: needs.version.outputs.nouvelle == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      ANDROID_KEY: ${{ secrets.ANDROID_KEY }}
+    steps:
+      - if: env.ANDROID_KEY == ''
+        run: echo "::warning title=Pas d'appli Android::Le secret ANDROID_KEY manque. Voir android/README.md."
+      - if: env.ANDROID_KEY != ''
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - if: env.ANDROID_KEY != ''
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      # La clé n'est donnée qu'à l'étape qui signe, pas à l'installation des dépendances.
+      - if: env.ANDROID_KEY != ''
+        run: env -u ANDROID_KEY npm ci
+      - if: env.ANDROID_KEY != ''
+        run: node tools/android/build.mjs
+      - if: env.ANDROID_KEY != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: installeur-Android
+          path: |
+            release/TaperTou-android.apk
+            release/latest-android.json
+          if-no-files-found: error
+          retention-days: 7
+
   publication:
     name: Publication
-    needs: [version, tests, installeurs, web]
+    needs: [version, tests, installeurs, web, android]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     # Seule étape qui peut écrire dans le dépôt ; elle n'exécute aucun code venu de lui.
@@ -183,6 +220,11 @@ jobs:
           jq -e --arg version "$VERSION" --arg file "$web" --arg sha256 "$(sha256sum "$web" | cut -d ' ' -f 1)" --argjson size "$(stat -c %s "$web")" \
             '. == {$version, $file, $sha256, $size}' latest-web.json > /dev/null || { echo "::error::latest-web.json ne décrit pas $web."; exit 1; }
           sha256sum -c tapertou-server.mjs.sha256
+          # L'appli installée refuserait elle aussi un APK qui ne correspond pas à son annonce.
+          if test -e TaperTou-android.apk; then
+            jq -e --arg version "$VERSION" --arg sha256 "$(sha256sum TaperTou-android.apk | cut -d ' ' -f 1)" --argjson size "$(stat -c %s TaperTou-android.apk)" \
+              '.version == $version and .file == "TaperTou-android.apk" and .sha256 == $sha256 and .size == $size' latest-android.json > /dev/null || { echo "::error::latest-android.json ne décrit pas l'APK."; exit 1; }
+          fi
       # Tâche relancée alors que la version est déjà sortie : il ne reste qu'à vérifier. La republier laisserait un brouillon derrière
       # elle, et la remettrait devant une version plus récente.
       - id: deja
@@ -200,7 +242,7 @@ jobs:
             gh api --method DELETE "repos/$GH_REPO/releases/$id"
           done
           shopt -s nullglob
-          livraison=(TaperTou-* latest*.yml latest-web.json tapertou-server.mjs tapertou-server.mjs.sha256)
+          livraison=(TaperTou-* latest*.yml latest-*.json tapertou-server.mjs tapertou-server.mjs.sha256)
           gh release create "v$VERSION" --draft --target "$GITHUB_SHA" --title "TaperTou $VERSION" --notes-file notes.md "${livraison[@]}"
           prets=$(gh release view "v$VERSION" --json assets --jq '[.assets[] | select(.state == "uploaded")] | length')
           test "$prets" = "${#livraison[@]}" || { echo "::error::$prets fichiers en ligne au lieu de ${#livraison[@]} : la publication reste un brouillon."; exit 1; }

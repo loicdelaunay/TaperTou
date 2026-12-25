@@ -50,7 +50,7 @@ export interface GameSession {
   continueAlone?(): GameSession;
 }
 
-/* ───────────────────────── Pont natif (Electron) ───────────────────────── */
+/* ───────────────────────── Pont natif (Electron, Android) ───────────────────────── */
 
 export interface UpdateInfo {
   version: string;
@@ -61,11 +61,13 @@ export interface UpdateInfo {
   manual?: boolean;
 }
 
-/** Exposé par le preload sous window.tapertou ; absent dans un simple navigateur. */
+/** Exposé sous window.tapertou par le preload d'Electron ou par src/app/android.ts ; absent dans un simple navigateur. */
 export interface NativeBridge {
+  readonly platform: 'desktop' | 'android';
   readonly version: string;
   readonly packaged: boolean;
-  lan: {
+  /** Parties en réseau local. Absent sur Android, où l'on joue ensemble en ligne. */
+  lan?: {
     /** Démarre le serveur de partie. L'hôte s'y connecte ensuite comme les autres, sur 127.0.0.1. */
     host(opts: { name: string; hostName: string }): Promise<{ port: number; addresses: string[] }>;
     stop(): Promise<void>;
@@ -88,6 +90,8 @@ export interface NativeBridge {
     onFullscreen?(cb: (on: boolean) => void): () => void;
     quit(): void;
   };
+  /** Feuille de partage du téléphone. */
+  share?(text: string): void;
   openExternal(url: string): void;
 }
 

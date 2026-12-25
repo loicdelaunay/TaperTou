@@ -1,6 +1,7 @@
 import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Case } from '../kit/index';
+import { within } from '../kit/zone';
 import { check, type LText, type PingKind, type Team } from '../../sim/index';
 import { Key } from './bits';
 import { Cut } from './cut';
@@ -226,7 +227,7 @@ export function Markers(): JSX.Element | null {
         if (!el) continue;
         const p = hud.view.worldToScreen(m.x, 65, 0);
         const pad = 56 * hud.unit.value;
-        const x = Math.min(innerWidth - pad, Math.max(pad, p.x));
+        const x = within(p.x, 0, pad);
         el.style.transform = `translate(${x.toFixed(1)}px, ${p.y.toFixed(1)}px)`;
         el.classList.toggle('away', x !== p.x);
       }

@@ -89,6 +89,51 @@ jobs:
       - run: npm install --no-save playwright && npx playwright install --with-deps chromium firefox webkit
       - run: node tools/web/engines.mjs
 
+  # L'appli sur un vrai Android : démarrage, caméra, pliage, partie en ligne, mise à jour. À la demande : « [android] » ou « [paquets] ».
+  android:
+    name: Appli Android
+    needs: verifier
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[android]') || contains(github.event.head_commit.message, '[paquets]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build:server
+      # Deux versions d'essai, signées avec la même clé jetable : l'appli, et celle qui la remplacera.
+      - run: node tools/android/build.mjs --test --out release/android-1
+      - run: node tools/android/build.mjs --test --version 9.9.9 --out release/android-2
+      - name: Préparer le téléphone
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          image='system-images;android-35;google_apis;x86_64'
+          outils="$ANDROID_HOME/cmdline-tools/latest/bin"
+          yes | "$outils/sdkmanager" --install emulator platform-tools "$image" > /dev/null
+          echo no | "$outils/avdmanager" create avd -n essai -k "$image" -d pixel_7
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+      - name: Allumer le téléphone
+        run: |
+          nohup "$ANDROID_HOME/emulator/emulator" -avd essai -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect -memory 4096 -cores 4 > emulateur.log 2>&1 &
+          timeout 400 adb wait-for-device shell 'until [ "$(getprop sys.boot_completed)" = 1 ]; do sleep 1; done' || { tail -40 emulateur.log; exit 1; }
+      - name: Essayer l'appli
+        run: node tools/android/essai.mjs release/android-1 release/android-2 release/captures-android
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: essai-Android
+          path: |
+            release/captures-android
+            release/android-1/TaperTou-android.apk
+          retention-days: 7
+
   # Long, donc seulement à la demande : lancement manuel, ou « [paquets] » dans le message du dernier commit.
   paquets:
     name: Vrai jeu sur ${{ matrix.nom }}

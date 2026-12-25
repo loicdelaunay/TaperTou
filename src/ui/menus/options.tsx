@@ -88,7 +88,7 @@ function Fullscreen(): JSX.Element | null {
     if (!native) void (fullscreen ? document.documentElement.requestFullscreen() : document.exitFullscreen()).catch(() => {});
   };
   // Les iPhone ne savent mettre en grand que des vidéos.
-  if (!native && !document.fullscreenEnabled) return null;
+  if (window.tapertou?.platform === 'android' || (!native && !document.fullscreenEnabled)) return null;
   return <Switch label={tr('options.fullscreen')} hint={tr('options.fullscreen.hint')} on={native ? settings.value.fullscreen : page} onFlip={flip} />;
 }
 

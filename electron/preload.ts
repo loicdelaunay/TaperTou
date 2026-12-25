@@ -37,6 +37,7 @@ listen<LanGame[]>(CHANNEL.games, (list) => {
 });
 
 const bridge: NativeBridge = {
+  platform: 'desktop',
   version: argument('version'),
   packaged: argument('packaged') === 'true',
   lan: {

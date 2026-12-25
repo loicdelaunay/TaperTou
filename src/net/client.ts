@@ -114,7 +114,7 @@ const WATCH_RETRY_MS = 5000;
 
 async function hostSecret(host: string, port: number): Promise<string | null> {
   if (typeof window === 'undefined' || (host !== '127.0.0.1' && host !== 'localhost')) return null;
-  return (await window.tapertou?.lan.hostSecret?.(port)) ?? null;
+  return (await window.tapertou?.lan?.hostSecret?.(port)) ?? null;
 }
 
 /* ───────────────────────── Place réservée ───────────────────────── */

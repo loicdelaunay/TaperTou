@@ -1,0 +1,4 @@
+Empreinte SHA-256 du certificat qui signe l'appli Android. Elle est publique : elle permet de vérifier un APK, pas d'en signer un.
+La clé, elle, n'est que dans le secret ANDROID_KEY du dépôt et chez son propriétaire. Perdue, plus aucune mise à jour ne s'installerait
+par-dessus les applis déjà en place : il faudrait les désinstaller.
+11a0d46ad37fe246378be7a14506bfe0b769b827474a89d3cefce5ddd43a3a34

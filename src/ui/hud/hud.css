@@ -2120,7 +2120,8 @@
 
 /* ───────────────────────── Bulles d'aide ───────────────────────── */
 .hint {
-  position: absolute;
+  /* Posée en pixels d'écran : voir hints.tsx. */
+  position: fixed;
   z-index: 9;
   color: var(--encre);
   text-align: left;
@@ -2774,7 +2775,7 @@
 .scores {
   position: absolute !important;
   z-index: 44;
-  top: calc(140 * var(--u));
+  top: calc(140 * var(--u) + var(--sur-t));
   left: 50%;
   padding: calc(24 * var(--u)) calc(34 * var(--u)) calc(28 * var(--u));
   color: var(--encre);
@@ -2988,6 +2989,10 @@
 
 /* ───────────────────────── Mouvements ───────────────────────── */
 /* Entrée en scène : les étiquettes arrivent vite, dépassent un peu et se posent. */
+.hud-play {
+  position: absolute;
+  inset: var(--sur-t) var(--sur-r) var(--sur-b) var(--sur-l);
+}
 .hud-play > * {
   transition: transform 620ms cubic-bezier(0.2, 1.15, 0.4, 1), opacity 300ms;
 }

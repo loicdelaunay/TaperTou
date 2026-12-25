@@ -12,6 +12,12 @@ const UPRIGHT = '(pointer: coarse) and (orientation: portrait) and (max-width: 6
 /** Petit côté des plus grands téléphones, en px. Au-delà, la barre du navigateur ne gêne plus. */
 const PHONE = 600;
 
+/** Au doigt, dans l'appli Android comme dans un navigateur. */
+export function settleInApp(): void {
+  // Un doigt qui s'attarde proposerait d'enregistrer l'image qui est dessous.
+  addEventListener('contextmenu', (e) => e.target instanceof HTMLInputElement || e.preventDefault());
+}
+
 export function settleInBrowser(): void {
   // Fermer l'onglet ou revenir en arrière perdrait la partie en cours : le navigateur demande d'abord si c'est voulu.
   const ask = (e: BeforeUnloadEvent): void => e.preventDefault();
@@ -25,8 +31,7 @@ export function settleInBrowser(): void {
   const look = (): void => void (upright.value = standing.matches);
   standing.addEventListener('change', look);
   look();
-  // Un doigt qui s'attarde proposerait d'enregistrer l'image qui est dessous.
-  addEventListener('contextmenu', (e) => e.target instanceof HTMLInputElement || e.preventDefault());
+  settleInApp();
   if (Math.min(screen.width, screen.height) < PHONE) addEventListener('click', () => void widen().catch(() => {}), { once: true });
 }
 

@@ -3,6 +3,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hook
 import { signal } from '@preact/signals';
 import { icon } from '../../app/assets';
 import { Hover } from './hover';
+import { within, zone } from './zone';
 
 /**
  * Kit d'interface « papier découpé ». Tout panneau est une étiquette de carton : un quadrilatère un peu de
@@ -279,9 +280,9 @@ export function TipLayer(): JSX.Element | null {
     return () => gone.disconnect();
   }, [t]);
   if (!t) return null;
-  const left = Math.max(12, Math.min(innerWidth - w - 16, t.x - w / 2));
+  const left = within(t.x - w / 2, w, 14);
   // Sur un téléphone couché, une longue fiche dépasserait par le haut : elle descend sur ce qu'elle décrit.
-  const top = t.below ? t.y : Math.max(t.y, h + 4);
+  const top = t.below ? t.y : Math.max(t.y, h + 4 + zone.peek().top);
   return (
     <div ref={ref} class="tip case" role="tooltip" style={{ left: `${left}px`, top: `${top}px`, transform: t.below ? 'none' : 'translateY(-100%)', opacity: w ? 1 : 0 }}>
       <Frame tone="bulle" seed={17} skew={5} shadow={5} />

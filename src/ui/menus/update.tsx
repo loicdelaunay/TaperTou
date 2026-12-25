@@ -12,6 +12,8 @@ import { Modal } from './widgets';
 /** Mise à jour : rien ne se télécharge ni ne s'installe sans un oui du joueur, et « Plus tard » est toujours respecté. */
 
 export const RELEASES = 'https://github.com/loicdelaunay/TaperTou/releases';
+/** Où mène « Télécharger le jeu » : droit à l'appli sur un téléphone Android, à la page des publications ailleurs. */
+export const GAME = /android/i.test(globalThis.navigator?.userAgent ?? '') ? `${RELEASES}/latest/download/TaperTou-android.apk` : RELEASES;
 
 /** Annonce déjà écartée par le joueur (« offre 0.2.0 », « prête 0.2.0 »...). */
 const later = signal('');
@@ -94,9 +96,9 @@ export function UpdateBanner(): JSX.Element | null {
       )}
       {u.k === 'ready' && (
         <Modal key="ready" title={tr('update.ready', { v: version })} onClose={dismiss} class="m-maj">
-          <p>{tr('update.ready.text')}</p>
+          <p>{tr(window.tapertou?.platform === 'android' ? 'update.ready.android' : 'update.ready.text')}</p>
           <div class="m-boutons">
-            <Btn sheet="baffe" autoFocus onClick={() => void install(u.info)}>{tr('update.install')}</Btn>
+            <Btn sheet="baffe" autoFocus onClick={() => void install(u.info)}>{tr(window.tapertou?.platform === 'android' ? 'update.install.android' : 'update.install')}</Btn>
             {wait}
           </div>
         </Modal>

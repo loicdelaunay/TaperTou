@@ -7,6 +7,7 @@ import {
   type RaceId, type TechBranch, type TechDef, type TechStatus,
 } from '../../sim/index';
 import { wobble } from '../kit/index';
+import { zone } from '../kit/zone';
 import { nextAdvice } from './advice';
 import { Key, U, shakeNo } from './bits';
 import { Pin } from './cut';
@@ -71,12 +72,14 @@ export function TechTree(): JSX.Element {
   const advice = useLive((h) => (guided() && h.acting ? nextAdvice(h.state, h.player, 3).map((t) => t.id) : []));
   // Le patron se glisse entre le haut et la rangée du bas : il a sa propre échelle quand l'interface est agrandie.
   const u = hud.unit.value;
-  const own = Math.min(u, innerWidth / (W + 24), (innerHeight - (OVER + (innerHeight < PHONE ? 0 : UNDER)) * u) / H);
+  const z = zone.value;
+  const high = z.bottom - z.top;
+  const own = Math.min(u, (z.right - z.left) / (W + 24), (high - (OVER + (high < PHONE ? 0 : UNDER)) * u) / H);
   // Au doigt ou dans une petite fenêtre de navigateur, les textes rapetissent avec le patron au lieu de sortir des pièces : pour lire,
   // on laisse le doigt ou la souris dessus.
   const floor = touch.value || !window.tapertou ? { '--px': `${Math.min(1, own * 1.5)}px` } : {};
   return (
-    <div class="tech-panel on" style={{ '--u': `${own}px`, ...floor, top: `${OVER * u}px`, width: U(W), height: U(H) }} role="dialog" aria-label={say('hud.tech.title')}>
+    <div class="tech-panel on" style={{ '--u': `${own}px`, ...floor, top: `${z.top + OVER * u}px`, left: `${(z.left + z.right) / 2}px`, width: U(W), height: U(H) }} role="dialog" aria-label={say('hud.tech.title')}>
       <Tissue age={age} />
       <header>
         <h2>{say('hud.tech.title')}</h2>

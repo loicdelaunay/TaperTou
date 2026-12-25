@@ -44,6 +44,7 @@
     "dist": "npm run build && electron-builder --win --publish never",
     "dist:linux": "npm run build && electron-builder --linux dir --publish never",
     "build:web": "node tools/web/build.mjs --url https://loicdelaunay.com/tapertou/",
+    "build:android": "node tools/android/build.mjs --test",
     "build:server": "node tools/build-server.mjs",
     "smoke": "node tools/electron-smoke.mjs",
     "balance": "tsx tools/balance/quick.ts"

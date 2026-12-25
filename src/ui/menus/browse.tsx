@@ -7,7 +7,7 @@ import { CODE_LENGTH, onlineSeat, parseAddress, parseCode, seatKept, watchRooms 
 import { RACE_IDS, type AgeId } from '../../sim/index';
 import { hash, uiSound } from '../kit/index';
 import { useBack } from './keys';
-import { dialing, gameServer, hostGame, joinGame, joinOnline, place, trouble, type Trouble } from './lan';
+import { dialing, gameServer, homeNetwork, hostGame, joinGame, joinOnline, place, trouble, type Trouble } from './lan';
 import { Btn, Craft, Cutout, Glyph, Paper } from './paper';
 import { EraPoster } from './puppet';
 import { tr, trn } from './text';
@@ -21,12 +21,12 @@ export function Browse(): JSX.Element {
     trouble.value = null;
     route.value = { k: 'menu' };
   });
-  const online = !window.tapertou || place.value === 'online';
+  const online = !homeNetwork() || place.value === 'online';
   return (
     <Screen name="palissade" label={tr('home.lan')}>
       <Leftovers />
       <Header title={tr('home.lan')}>
-        {window.tapertou && (
+        {homeNetwork() && (
           <Choice<'online' | 'home'> label={tr('online.where')} value={place.value} disabled={dialing.value !== null}
             onPick={(v) => {
               trouble.value = null;
@@ -54,7 +54,7 @@ function Wall({ label, posters, none, children }: { label: string; posters: JSX.
 
 function Local(): JSX.Element {
   const [games, setGames] = useState<LanGame[]>([]);
-  useEffect(() => window.tapertou?.lan.discover(setGames), []);
+  useEffect(() => window.tapertou?.lan?.discover(setGames), []);
   const list = [...games].sort((a, b) => Number(joinable(b) === null) - Number(joinable(a) === null) || a.name.localeCompare(b.name));
   return (
     <Wall label={tr('lan.games')} none={<Searching title={tr('lan.none')} text={tr('lan.none.text')} />} posters={list.map((g) => {

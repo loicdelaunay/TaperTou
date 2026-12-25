@@ -3,7 +3,8 @@
   --mx: 0;
   --my: 0;
   position: absolute;
-  inset: 0;
+  /* L'affiche va jusqu'aux bords de l'écran, caméra et coins compris. */
+  inset: calc(-1 * var(--sur-t)) calc(-1 * var(--sur-r)) calc(-1 * var(--sur-b)) calc(-1 * var(--sur-l));
   overflow: hidden;
 }
 /* Boîte au format de l'image, assez grande pour couvrir n'importe quel écran : le découpage des rideaux tombe toujours juste. */
@@ -445,7 +446,7 @@
 .m-telechargement {
   position: absolute;
   left: 50%;
-  top: -0.3rem;
+  top: calc(var(--sur-t) - 0.3rem);
   translate: -50% 0;
   display: grid;
   gap: 0.3rem;

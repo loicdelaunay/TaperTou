@@ -28,6 +28,7 @@ import {
 } from '../src/sim/index';
 import { Hud } from '../src/ui/hud/index';
 import { TipLayer } from '../src/ui/kit/index';
+import { watchZone } from '../src/ui/kit/zone';
 
 const q = new URLSearchParams(location.search);
 const num = (k: string, d: number): number => (q.has(k) ? Number(q.get(k)) : d);
@@ -515,5 +516,8 @@ void loadManifests().then(() => {
       render(<Whole />, document.getElementById('app')!);
     });
   }
-  render(<Page session={session} />, document.getElementById('app')!);
+  // Zone sûre d'un téléphone, en px : ?bords=haut,droite,bas,gauche
+for (const [i, px] of (q.get('bords') ?? '').split(',').entries()) if (px) document.documentElement.style.setProperty(`--bord-${'trbl'[i]}`, `${px}px`);
+watchZone();
+render(<Page session={session} />, document.getElementById('app')!);
 });

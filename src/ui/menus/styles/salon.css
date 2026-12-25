@@ -31,8 +31,9 @@
   position: relative;
   display: grid;
   grid-template-columns: 1fr 11rem 1fr;
-  margin-inline: -2.4rem;
-  padding-inline: 0.8rem;
+  /* La toile va d'un bord à l'autre de l'écran ; les joueurs restent dans la zone sûre. */
+  margin-inline: calc(-2.4rem - var(--sur-l)) calc(-2.4rem - var(--sur-r));
+  padding-inline: calc(0.8rem + var(--sur-l)) calc(0.8rem + var(--sur-r));
   isolation: isolate;
 }
 .m-toile {

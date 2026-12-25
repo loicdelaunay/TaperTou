@@ -30,7 +30,7 @@ export const DEFAULT_SETTINGS: Settings = {
   lang: 'fr', master: 0.8, music: 0.6, sfx: 0.9, voices: true, gore: 2, shake: 1, damageNumbers: true, onomatopoeia: true,
   healthBars: 'hurt', edgeScroll: true, fullscreen: true, uiScale: 1, server: '',
   // Une tablette ou un téléphone a moins de mémoire, et un écran assez fin pour cacher la différence.
-  quality: touch.peek() && !globalThis.window.tapertou ? 'medium' : 'high',
+  quality: touch.peek() && globalThis.window.tapertou?.platform !== 'desktop' ? 'medium' : 'high',
 };
 
 export const DEFAULT_PROFILE: Profile = {

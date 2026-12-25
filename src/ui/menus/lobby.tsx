@@ -166,7 +166,8 @@ function Invite({ code, name }: { code: string; name: string }): JSX.Element {
   const invite = (): void => {
     const done = (): void => setCopied(true);
     // Sur un téléphone, la feuille de partage mène droit à la bonne conversation.
-    if (link && touch.value && typeof navigator.share === 'function') {
+    if (link && window.tapertou?.share) window.tapertou.share(`${tr('online.invite.text', { name, code })} ${link}`);
+    else if (link && touch.value && typeof navigator.share === 'function') {
       void navigator.share({ title: 'TaperTou', text: tr('online.invite.text', { name, code }), url: link }).catch(() => {});
     } else void navigator.clipboard.writeText(link ?? code).then(done, () => {});
   };

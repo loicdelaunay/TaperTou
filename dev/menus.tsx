@@ -16,6 +16,7 @@ import { chat, room, trouble, type Trouble } from '../src/ui/menus/lan';
 import { openLobby } from '../src/ui/menus/local';
 import { Menus, UpdateBanner, actions } from '../src/ui/menus/index';
 import { TipLayer } from '../src/ui/kit/index';
+import { watchZone } from '../src/ui/kit/zone';
 
 const q = new URLSearchParams(location.search);
 /** Ce que ferait la vraie application, en plus court : on note la partie demandée et on quitte les menus. */
@@ -55,7 +56,7 @@ const GAMES: LanGame[] = [
 
 if (q.has('natif')) {
   window.tapertou = {
-    version: '0.1.0', packaged: true,
+    platform: 'desktop', version: '0.1.0', packaged: true,
     lan: {
       host: async () => ({ port: 47800, addresses: ['192.168.1.20', '10.0.0.4'] }), stop: async () => {},
       discover: (cb) => {
@@ -162,4 +163,7 @@ if (q.has('echelle')) settings.value = { ...settings.value, uiScale: Number(q.ge
 // Ce que l'application fait des réglages, réduit à ce qui se voit dans les menus.
 effect(() => document.documentElement.style.setProperty('--ui', String(settings.value.uiScale)));
 await loadManifests();
+// Zone sûre d'un téléphone, en px : ?bords=haut,droite,bas,gauche
+for (const [i, px] of (q.get('bords') ?? '').split(',').entries()) if (px) document.documentElement.style.setProperty(`--bord-${'trbl'[i]}`, `${px}px`);
+watchZone();
 render(<><Menus /><UpdateBanner /><TipLayer /></>, document.getElementById('app')!);

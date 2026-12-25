@@ -6,3 +6,8 @@ release/
 .env*
 /tmp/
 /.cache/
+# Clés de signature Android : jamais dans le dépôt.
+*.p12
+*.jks
+*.keystore
+cle-android*

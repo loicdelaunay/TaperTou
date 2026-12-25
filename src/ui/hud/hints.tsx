@@ -3,6 +3,7 @@ import { useLayoutEffect, useRef } from 'preact/hooks';
 import { profile } from '../../app/store';
 import { LANE_DEPTH, MUSTER_TIME, evolveInfo } from '../../sim/index';
 import { Case } from '../kit/index';
+import { within } from '../kit/zone';
 import { type HintId, gathering, hintFor, learn } from './advice';
 import { int, lasting, say } from './format';
 import { powerKeys } from './input';
@@ -70,7 +71,7 @@ function Hint({ id, unit }: { id: HintId; unit: number }): JSX.Element {
       const spot = gathering(hud.state, hud.player);
       if (!spot) return;
       const at = hud.view.worldToScreen(spot.x, LANE_DEPTH / 2, HEADS);
-      const left = Math.min(innerWidth - el.offsetWidth - 12, Math.max(12, at.x - el.offsetWidth / 2));
+      const left = within(at.x - el.offsetWidth / 2, el.offsetWidth);
       el.style.left = `${left}px`;
       el.style.top = `${at.y - 16 * unit - el.offsetHeight}px`;
       el.style.setProperty('--tip', `${at.x - left}px`);
@@ -91,7 +92,7 @@ function Hint({ id, unit }: { id: HintId; unit: number }): JSX.Element {
       const below = target.top < innerHeight / 2;
       const gap = 26 * unit;
       const mid = target.left + target.width / 2;
-      const left = Math.min(innerWidth - el.offsetWidth - 12, Math.max(12, mid - el.offsetWidth / 2));
+      const left = within(mid - el.offsetWidth / 2, el.offsetWidth);
       // Au-dessus de toute l'étiquette, des titres voisins et de la file, ou sous la carte : elle ne cache rien de ce qu'on pourrait vouloir lire.
       const near = below ? row.querySelectorAll('.minimap') : [aim.closest('.block, .card') ?? aim, ...row.querySelectorAll('.tab, .queue')];
       const around = [...near].map((e) => e.getBoundingClientRect()).filter((r) => r.left < left + el.offsetWidth && r.right > left);

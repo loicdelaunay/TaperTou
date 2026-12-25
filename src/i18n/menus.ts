@@ -56,6 +56,8 @@ export const MENUS = {
   'update.speed': { fr: '{n} Mo/s', en: '{n} MB/s' },
   'update.ready': { fr: 'La version {v} est prête', en: 'Version {v} is ready' },
   'update.ready.text': { fr: 'Le jeu va se fermer, s\'installer et se relancer tout seul.', en: 'The game will close, install and start again on its own.' },
+  'update.ready.android': { fr: 'Android te demandera peut-être de confirmer. Le jeu se ferme pendant l\'installation : rouvre-le ensuite.', en: 'Android may ask you to confirm. The game closes during the installation: open it again afterwards.' },
+  'update.install.android': { fr: 'Installer', en: 'Install' },
   'update.install': { fr: 'Installer et relancer', en: 'Install and restart' },
   'update.failed': { fr: 'La mise à jour a échoué', en: 'The update failed' },
   'update.retry': { fr: 'Réessayer', en: 'Try again' },

@@ -122,7 +122,8 @@ function useScale(hud: HudModel, root: { current: HTMLElement | null }): void {
   const wish = settings.value.uiScale;
   const least = touch.value ? FINGERS : 0;
   useLayoutEffect(() => {
-    const el = root.current!;
+    // La zone sûre de l'écran, pas l'écran : c'est la place que l'interface a vraiment.
+    const el = root.current!.querySelector<HTMLElement>('.hud-play')!;
     const page = document.documentElement;
     const fit = (): void => {
       const { clientWidth: w, clientHeight: h } = el;

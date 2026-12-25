@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- La version, le code de version et les versions d'Android visées sont ajoutés par tools/android/build.mjs. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.loicdelaunay.tapertou">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Mises à jour depuis GitHub : proposer l'installation, puis remplacer sa propre appli sans redemander à chaque fois (Android 12). -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
+
+    <uses-feature android:glEsVersion="0x00030000" android:required="true" />
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+
+    <!-- configChanges : plier, déplier ou tourner le téléphone redimensionne la page au lieu de la relancer en pleine partie. -->
+    <application
+        android:allowBackup="true"
+        android:appCategory="game"
+        android:icon="@mipmap/icone"
+        android:label="TaperTou"
+        android:theme="@style/Theatre">
+        <activity
+            android:name=".MainActivity"
+            android:configChanges="colorMode|density|fontScale|keyboard|keyboardHidden|layoutDirection|locale|mcc|mnc|navigation|orientation|screenLayout|screenSize|smallestScreenSize|touchscreen|uiMode"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:resizeableActivity="true"
+            android:screenOrientation="sensorLandscape"
+            android:windowSoftInputMode="adjustPan">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

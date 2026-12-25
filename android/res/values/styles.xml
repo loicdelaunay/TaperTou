@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="encre">#1A1126</color>
+    <!-- Plein écran, fond d'encre : rien de blanc avant que le rideau se lève. -->
+    <style name="Theatre" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/encre</item>
+        <item name="android:colorBackground">@color/encre</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowDisablePreview">false</item>
+    </style>
+</resources>

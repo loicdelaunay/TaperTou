@@ -34,6 +34,27 @@
   --trait: 3px;
   --ui: 1; /* échelle choisie dans les réglages */
   font-size: calc(16px * var(--ui));
+
+  /*
+   * Zone sûre d'un téléphone : ni caméra, ni coin arrondi, ni barre de gestes. Le décor passe dessous, l'interface jamais.
+   * --bord-* : ce que sait l'appli Android (src/app/android.ts). env() : ce que sait le navigateur.
+   */
+  --sur-t: max(env(safe-area-inset-top, 0px), var(--bord-t, 0px));
+  --sur-r: max(env(safe-area-inset-right, 0px), var(--bord-r, 0px));
+  --sur-b: max(env(safe-area-inset-bottom, 0px), var(--bord-b, 0px));
+  --sur-l: max(env(safe-area-inset-left, 0px), var(--bord-l, 0px));
+  /* Un centième de la largeur et de la hauteur utiles. */
+  --large: calc((100vw - var(--sur-l) - var(--sur-r)) / 100);
+  --haut: calc((100dvh - var(--sur-t) - var(--sur-b)) / 100);
+}
+/* Un navigateur ne dit rien des coins arrondis : au doigt, on s'en écarte un peu partout. */
+@media (pointer: coarse) {
+  :root {
+    --bord-t: 6px;
+    --bord-r: 6px;
+    --bord-b: 6px;
+    --bord-l: 6px;
+  }
 }
 
 * {

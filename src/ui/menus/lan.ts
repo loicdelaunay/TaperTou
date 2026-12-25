@@ -46,7 +46,9 @@ export const adrift = signal(false);
 /** Où l'on joue ensemble. Un navigateur ne connaît qu'Internet. */
 export const place = signal<'online' | 'home'>('online');
 const installed = (): boolean => globalThis.window?.tapertou !== undefined;
-const online = (): boolean => !installed() || place.peek() === 'online';
+/** Le réseau local n'existe que dans le jeu installé sur un ordinateur. */
+export const homeNetwork = (): boolean => globalThis.window?.tapertou?.lan !== undefined;
+const online = (): boolean => !homeNetwork() || place.peek() === 'online';
 
 /** Serveur de jeu en ligne : celui des options, ou celui de TaperTou. */
 export const gameServer = (): string => parseServer(settings.value.server) ?? ONLINE_SERVER;
@@ -128,17 +130,17 @@ export function enter(conn: LanConnection, addresses: string[] = []): void {
 /** Ouvre une partie là où l'on joue. `open` : en ligne, la montrer à tout le monde. */
 export async function hostGame(name: string, open = false): Promise<void> {
   if (online()) return goOnline({ k: 'create', name, open });
-  const bridge = window.tapertou;
-  if (!bridge || dialing.value) return;
+  const lan = window.tapertou?.lan;
+  if (!lan || dialing.value) return;
   dialing.value = 'host';
   trouble.value = null;
   try {
     const me = identity();
-    const { port, addresses } = await bridge.lan.host({ name, hostName: me.name });
+    const { port, addresses } = await lan.host({ name, hostName: me.name });
     enter(await connectLan(`127.0.0.1:${port}`, me), addresses.map((a) => withPort(a, port)));
   } catch (e) {
     trouble.value = e instanceof LanError ? { why: 'host' } : { why: 'host', text: (e as Error).message };
-    void bridge.lan.stop().catch(() => {});
+    void lan.stop().catch(() => {});
   } finally {
     dialing.value = null;
   }
@@ -206,5 +208,5 @@ export function leaveRoom(): void {
   tagPage(null);
   const host = r.conn.isHost && r.conn.code === null;
   r.conn.leave();
-  if (host) void window.tapertou?.lan.stop().catch(() => {});
+  if (host) void window.tapertou?.lan?.stop().catch(() => {});
 }
