@@ -76,16 +76,14 @@ export function Options(): JSX.Element {
       <div class="opt-cols">
         <div>
           {SLIDERS.map(([key, label, icon, max]) => <Slide key={key} icon={icon} label={say(label)} value={s[key]} min={0} max={max} set={(v) => patchSettings({ [key]: v })} />)}
-          {FLAGS.map(([key, label]) => (
-            <label key={key} class="opt">
-              <input type="checkbox" checked={s[key]} onChange={(e) => patchSettings({ [key]: e.currentTarget.checked })} />
-              <span>{say(label)}</span>
-            </label>
-          ))}
+          {FLAGS.map(([key, label]) => <Flag key={key} label={say(label)} on={s[key]} set={(on) => patchSettings({ [key]: on })} />)}
         </div>
         <div>
           <Choose label={say('options.lang')} value={s.lang} set={(lang) => patchSettings({ lang })} options={[['fr', 'Français'], ['en', 'English']]} />
           <Choose label={say('options.quality')} value={s.quality} set={(quality) => patchSettings({ quality })} options={(['low', 'medium', 'high'] as const).map((v) => [v, say(`options.quality.${v}`)])} />
+          <Flag label={say('options.autoRes')} on={s.autoResolution} set={(autoResolution) => patchSettings({ autoResolution })} />
+          {!s.autoResolution && <Slide icon="search" label={say('options.resolution')} value={s.resolution} min={0.4} max={1} set={(resolution) => patchSettings({ resolution })} />}
+          <Flag label={say('options.fps')} on={s.showFps} set={(showFps) => patchSettings({ showFps })} />
           <Choose label={say('options.bars')} value={s.healthBars} set={(healthBars) => patchSettings({ healthBars })} options={(['always', 'hurt', 'never'] as const).map((v) => [v, say(`options.bars.${v}`)])} />
           <Choose label={say('options.gore')} value={s.gore} set={(gore) => patchSettings({ gore })} options={([0, 1, 2] as const).map((v) => [v, say(`options.gore.${v}`)])} />
           <Slide icon="search" label={say('options.uiScale')} value={s.uiScale} min={0.8} max={1.2} set={(uiScale) => patchSettings({ uiScale })} />
@@ -96,6 +94,13 @@ export function Options(): JSX.Element {
     </Sheet>
   );
 }
+
+const Flag = ({ label, on, set }: { label: string; on: boolean; set: (on: boolean) => void }): JSX.Element => (
+  <label class="opt">
+    <input type="checkbox" checked={on} onChange={(e) => set(e.currentTarget.checked)} />
+    <span>{label}</span>
+  </label>
+);
 
 const Slide = ({ icon, label, value, min, max, set }: { icon: string; label: string; value: number; min: number; max: number; set: (v: number) => void }): JSX.Element => (
   <label class="opt">

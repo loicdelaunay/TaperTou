@@ -2,12 +2,13 @@ import { effect } from '@preact/signals';
 import type { JSX } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { GameSession } from '../../app/contracts';
-import { settings, touch } from '../../app/store';
+import { drawn, settings, touch } from '../../app/store';
 import type { AudioEngine } from '../../audio/contracts';
 import type { BattleRenderer } from '../../render/contracts';
 import { hideTip } from '../kit/index';
 import { Defenses, DefensesDrawer } from './defenses';
 import { CutDefs } from './cut';
+import { say } from './format';
 import { Hints } from './hints';
 import { listen } from './input';
 import { Inspect } from './inspect';
@@ -85,7 +86,7 @@ function Layers(): JSX.Element {
       <Markers />
       <div class={`hud-play ${over || !entered ? 'over' : ''} ${panel === 'tech' ? 'sewing' : ''} ${hud.tight.value ? 'tight' : ''}`}>
         <Top />
-        <div class="col-left"><Dialog /><Inspect /></div>
+        <div class="col-left"><Meter /><Dialog /><Inspect /></div>
         <div class="col-right"><Waves /><Objectives /><Docked /><Notes /><Feats /></div>
         <Chat />
         <Social />
@@ -104,6 +105,13 @@ function Layers(): JSX.Element {
       <Refused />
     </>
   );
+}
+
+/** Pour qui règle sa machine : ce que la bataille dessine vraiment, relevé chaque seconde. */
+function Meter(): JSX.Element | null {
+  const now = drawn.value;
+  if (!settings.value.showFps || !now) return null;
+  return <p class="meter">{say('options.fps.now', { n: now.fps, r: Math.round(now.share * 100) })}</p>;
 }
 
 /** Largeurs nécessaires à la rangée du bas, en pixels de maquette : normale, puis serrée. */

@@ -77,7 +77,8 @@ function crowd(s: SimState, n: number): void {
 }
 
 const settings: Settings = {
-  ...DEFAULT_SETTINGS, quality: text('quality', 'high'), healthBars: text('bars', 'hurt'), gore: num('gore', 2) as Settings['gore'], shake: num('shake', 1),
+  // Captures et mesures : la même image à chaque fois, sauf si l'on demande ?autores=1.
+  ...DEFAULT_SETTINGS, autoResolution: num('autores', 0) === 1, showFps: num('fps', 0) === 1, quality: text('quality', 'high'), healthBars: text('bars', 'hurt'), gore: num('gore', 2) as Settings['gore'], shake: num('shake', 1),
   lang: text('lang', 'fr'),
 };
 // Les marionnettes lisent les réglages de l'application.

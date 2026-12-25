@@ -443,7 +443,10 @@ try_closed_site() {
 }
 try_nginx_keeps_old_config() {
   # nginx -t est content, mais le vrai nginx ne peut pas prendre la nouvelle configuration : il garde l'ancienne sans le dire.
-  sed -i 's/^    listen 443 ssl;$/    listen 127.0.0.1:443 ssl;/' "$site"
+  # Une adresse et « toutes les adresses » ne se partagent pas un port : on passe de l'une à l'autre, d'où que l'on parte.
+  local other=443
+  [[ $https != 443 ]] || other=127.0.0.1:443
+  sed -i "s/^    listen $https ssl;$/    listen $other ssl;/" "$site"
   touch -d '1 hour ago' "$site"
   snapshot
   run

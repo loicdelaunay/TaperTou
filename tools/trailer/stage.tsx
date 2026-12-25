@@ -66,7 +66,7 @@ const film = {
 
   async open(id: string): Promise<void> {
     const shot = find(id);
-    const set = { ...DEFAULT_SETTINGS, quality: 'high' as const, healthBars: shot.bars ?? 'hurt', gore: 2 as const, shake: 1, lang: 'fr' as const };
+    const set = { ...DEFAULT_SETTINGS, autoResolution: false, quality: 'high' as const, healthBars: shot.bars ?? 'hurt', gore: 2 as const, shake: 1, lang: 'fr' as const };
     settings.value = set;
     await loadManifests();
     engine?.destroy();

@@ -1408,6 +1408,15 @@
   justify-items: end;
   width: calc(400 * var(--u));
 }
+.meter {
+  justify-self: start;
+  margin: 0;
+  padding: calc(3 * var(--u)) calc(10 * var(--u));
+  font-size: var(--f16);
+  font-variant-numeric: tabular-nums;
+  color: var(--bulle);
+  background: rgb(26 17 38 / 0.78);
+}
 .inspect {
   justify-self: start;
   max-width: calc(460 * var(--u));

@@ -4,7 +4,12 @@
 
 ## 0.1.6
 
-Une nouvelle version ne t'échappera plus.
+Le jeu s'adapte à ta machine, et une nouvelle version ne t'échappera plus.
+
+### Nouveau
+
+- **Résolution automatique.** Si la bataille saccade, l'image perd un peu de netteté pour redevenir fluide, puis la retrouve quand ça se calme. Tu peux la couper dans les options, et choisir toi-même la résolution, de 40 à 100 %.
+- **Images par seconde.** Une option les affiche pendant la bataille, avec la résolution : pratique pour trouver le bon réglage.
 
 ### Mieux
 

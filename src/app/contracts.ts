@@ -120,7 +120,14 @@ export interface Settings {
   healthBars: 'always' | 'hurt' | 'never';
   edgeScroll: boolean;
   fullscreen: boolean;
+  /** Effets, finesse des images et contours lissés. */
   quality: 'low' | 'medium' | 'high';
+  /** La résolution de la bataille suit ce que la machine peut tenir. Sinon, elle vaut `resolution`. */
+  autoResolution: boolean;
+  /** Part des pixels de l'écran, en largeur et en hauteur : 1 = tous. Sans effet quand `autoResolution` est vrai. */
+  resolution: number;
+  /** Images par seconde et résolution, affichées pendant la bataille. */
+  showFps: boolean;
   uiScale: number;
   /** Serveur de jeu en ligne, « wss://… ». Vide : celui de TaperTou. */
   server: string;

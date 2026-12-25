@@ -28,7 +28,7 @@ globalThis.addEventListener?.('pointerdown', (e) => (touch.value = e.pointerType
 
 export const DEFAULT_SETTINGS: Settings = {
   lang: 'fr', master: 0.8, music: 0.6, sfx: 0.9, voices: true, gore: 2, shake: 1, damageNumbers: true, onomatopoeia: true,
-  healthBars: 'hurt', edgeScroll: true, fullscreen: true, uiScale: 1, server: '',
+  healthBars: 'hurt', edgeScroll: true, fullscreen: true, uiScale: 1, server: '', autoResolution: true, resolution: 1, showFps: false,
   // Une tablette ou un téléphone a moins de mémoire, et un écran assez fin pour cacher la différence.
   quality: touch.peek() && globalThis.window.tapertou?.platform !== 'desktop' ? 'medium' : 'high',
 };
@@ -104,5 +104,8 @@ export type UpdateState =
   | { k: 'ready'; info: UpdateInfo }
   | { k: 'failed'; info: UpdateInfo; message: string };
 export const update = signal<UpdateState>({ k: 'none' });
+
+/** Ce que la bataille dessine vraiment, relevé chaque seconde. share : part des pixels de l'écran, en largeur et en hauteur. */
+export const drawn = signal<{ fps: number; share: number } | null>(null);
 
 export const appVersion = (): string => (typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0.0.0');

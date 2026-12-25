@@ -1,6 +1,7 @@
 import { Container, type Renderer, RenderTexture, WebGLRenderer } from 'pixi.js';
 import { loadManifests } from '../../app/assets';
 import type { Settings } from '../../app/contracts';
+import { drawn } from '../../app/store';
 import { dirOf, gateOf, PLAYER_COLORS, socketPos, worldWidth, type AgeId, type MatchConfig, type SimEvent, type SimState } from '../../sim/index';
 import { doorstep, groundY, type BaseView, type BattleRenderer, type FxHost, type FxLayer, type OutpostView, type Pick, type UnitViewFactory } from '../contracts';
 import { Actors } from './actors';
@@ -14,7 +15,8 @@ import { Lighting } from './lighting';
 import { Marks, type Spot } from './marks';
 import { Overhead } from './overhead';
 import type { Parts } from './parts';
-import { canvasResolution } from './quality';
+import { Pace } from './pace';
+import { battleResolution } from './quality';
 import { THEMES } from './scenery';
 import { buildTagAtlas, type TagAtlas } from './tag-atlas';
 import { Target } from './target';
@@ -94,6 +96,10 @@ export class Engine implements BattleRenderer {
   /** Remises en route de la carte graphique dont on attend encore les marionnettes. */
   private recovering = 0;
   private destroyed = false;
+  private readonly pace = new Pace();
+  /** Images dessinées depuis le dernier relevé, et depuis combien de temps. */
+  private count = { frames: 0, ms: 0 };
+  private drewAt = 0;
 
   static async create(host: HTMLElement, settings: Settings, parts: Parts): Promise<Engine> {
     const w = Math.max(1, host.clientWidth);
@@ -104,7 +110,7 @@ export class Engine implements BattleRenderer {
     const [atlas] = await Promise.all([
       buildTagAtlas(),
       renderer.init({
-        width: w, height: h, resolution: canvasResolution(settings.quality, w, h), autoDensity: true, antialias: settings.quality === 'high',
+        width: w, height: h, resolution: battleResolution(settings, w, h), autoDensity: true, antialias: settings.quality === 'high',
         background: INK, powerPreference: 'high-performance', clearBeforeRender: true,
       }),
     ]);
@@ -373,6 +379,25 @@ export class Engine implements BattleRenderer {
       spot && this.pointer(spot), cam.still ? 0.5 : 0.5 + 0.5 * Math.sin(this.time * 6), this.aim,
     );
     this.present();
+    if (dtMs > 0) this.measure();
+  }
+
+  /** Combien d'images par seconde, et faut-il en alléger la résolution ? Derrière le rideau fermé, rien à mesurer. */
+  private measure(): void {
+    // Le temps vrai : celui que reçoit frame() est plafonné, et une machine très lente y paraîtrait stable.
+    const now = performance.now();
+    const ms = now - this.drewAt;
+    this.drewAt = now;
+    // Au-delà d'une seconde, ce n'est plus de la lenteur : la fenêtre était cachée.
+    if (ms > 1000 || !this.drawing || this.curtain.covers) return;
+    const { count } = this;
+    count.frames++;
+    count.ms += ms;
+    if (count.ms >= 1000) {
+      drawn.value = { fps: Math.round((count.frames * 1000) / count.ms), share: this.renderer.resolution / (globalThis.devicePixelRatio || 1) };
+      count.frames = count.ms = 0;
+    }
+    if (this.settings.autoResolution && this.pace.frame(ms)) this.resize();
   }
 
   private present(): void {
@@ -487,6 +512,7 @@ export class Engine implements BattleRenderer {
   }
 
   setSettings(s: Settings): void {
+    if (s.quality !== this.settings.quality || s.autoResolution !== this.settings.autoResolution) this.pace.reset();
     this.settings = s;
     this.cam.shakeGain = s.shake;
     this.fx.setSettings(s);
@@ -498,7 +524,7 @@ export class Engine implements BattleRenderer {
     const w = this.host.clientWidth;
     const h = this.host.clientHeight;
     if (w < 1 || h < 1) return;
-    const res = canvasResolution(this.settings.quality, w, h);
+    const res = battleResolution(this.settings, w, h, this.pace.ease);
     const { screen } = this.renderer;
     if (w === screen.width && h === screen.height && Math.abs(res - this.renderer.resolution) < 0.001) return;
     this.renderer.resize(w, h, res);

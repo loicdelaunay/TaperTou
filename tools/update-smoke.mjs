@@ -194,8 +194,10 @@ if (kept[0] !== proof || kept[1] !== name) fail(`la progression du joueur a ét�
 log('la progression du joueur est intacte');
 if ((await next.page(() => window.tapertou.updater.check())) !== null) fail('le nouveau jeu se croit encore en retard');
 // Le bouton à côté de la version, comme un joueur : il doit répondre, et pas seulement chercher.
-await press(next.page, 'Chercher une mise à jour');
-await until('réponse du bouton', () => next.page(() => document.body.innerText.includes('Tu as la dernière version')), 30);
+const line = () => next.page(() => document.querySelector('.m-version')?.innerText ?? 'pas encore de menu');
+await until('bouton de recherche', () => press(next.page, 'Chercher une mise à jour'), 30);
+const said = await until('réponse du bouton', async () => /Tu as la dernière version|Pas de réponse/.exec(await line())?.[0], 30);
+if (said !== 'Tu as la dernière version') fail(`le bouton de recherche dit : ${said}`);
 log(`✓ de la ${before} à la ${after}, et plus rien à installer`);
 if (serve) log('fichiers demandés :', [...new Set(asked)].join(', '));
 stopAll();

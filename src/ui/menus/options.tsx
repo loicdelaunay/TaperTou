@@ -30,20 +30,31 @@ export function Options(): JSX.Element {
               <Choice<Settings['lang']> label={tr('options.lang')} value={s.lang} onPick={(lang) => patchSettings({ lang })} options={[{ v: 'fr', label: 'Français' }, { v: 'en', label: 'English' }]} />
             </Row>
             <Fullscreen />
+            <Slider label={tr('options.uiScale')} value={s.uiScale} min={0.8} max={1.2} step={0.05} show={pct(s.uiScale)} onSlide={(uiScale) => patchSettings({ uiScale })} />
+          </Group>
+          <Group title={tr('options.image')}>
             <Row label={tr('options.quality')}>
               <Choice<Settings['quality']> label={tr('options.quality')} value={s.quality} onPick={(quality) => patchSettings({ quality })}
                 options={(['low', 'medium', 'high'] as const).map((v) => ({ v, label: tr(`options.quality.${v}`), tip: tr(`options.quality.${v}.tip`) }))} />
             </Row>
-            <Slider label={tr('options.uiScale')} value={s.uiScale} min={0.8} max={1.2} step={0.05} show={pct(s.uiScale)} onSlide={(uiScale) => patchSettings({ uiScale })} />
+            <Switch label={tr('options.autoRes')} hint={tr('options.autoRes.hint')} on={s.autoResolution} onFlip={(autoResolution) => patchSettings({ autoResolution })} />
+            {!s.autoResolution && (
+              <div>
+                <Slider label={tr('options.resolution')} value={s.resolution} min={0.4} max={1} step={0.05} show={pct(s.resolution)} onSlide={(resolution) => patchSettings({ resolution })} />
+                <p class="m-note">{tr('options.resolution.hint')}</p>
+              </div>
+            )}
+            <Switch label={tr('options.fps')} hint={tr('options.fps.hint')} on={s.showFps} onFlip={(showFps) => patchSettings({ showFps })} />
           </Group>
+          {window.tapertou && <Group title={tr('options.online')}><GameServer /></Group>}
+        </Paper>
+        <Paper sheet="kraft" seed={322} skew={6} class="m-etale">
           <Group title={tr('options.sound')}>
             <Slider label={tr('options.master')} value={s.master} show={pct(s.master)} onSlide={(master) => patchSettings({ master })} />
             <Slider label={tr('options.music')} value={s.music} show={pct(s.music)} onSlide={(music) => patchSettings({ music })} />
             <Slider label={tr('options.sfx')} value={s.sfx} show={pct(s.sfx)} onSlide={(sfx) => patchSettings({ sfx })} />
             <Switch label={tr('options.voices')} hint={tr('options.voices.hint')} on={s.voices} onFlip={(voices) => patchSettings({ voices })} />
           </Group>
-        </Paper>
-        <Paper sheet="kraft" seed={322} skew={6} class="m-etale">
           <Group title={tr('options.fight')}>
             <Row label={tr('options.gore')}>
               <Choice<Settings['gore']> label={tr('options.gore')} value={s.gore} onPick={(gore) => patchSettings({ gore })}
@@ -58,7 +69,6 @@ export function Options(): JSX.Element {
             <Switch label={tr('options.words')} hint={tr('options.words.hint')} on={s.onomatopoeia} onFlip={(onomatopoeia) => patchSettings({ onomatopoeia })} />
             <Switch label={tr('options.edge')} hint={tr('options.edge.hint')} on={s.edgeScroll} onFlip={(edgeScroll) => patchSettings({ edgeScroll })} />
           </Group>
-          {window.tapertou && <Group title={tr('options.online')}><GameServer /></Group>}
         </Paper>
         <Rehearsal />
       </div>
