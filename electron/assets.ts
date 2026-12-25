@@ -12,8 +12,8 @@ const TYPES: Record<string, string> = {
 };
 
 /**
- * Seul le code livré avec le jeu s'exécute. Les connexions sortantes se limitent à ws: : les parties du réseau
- * local, dont l'adresse n'est pas connue d'avance. blob: sert aux travailleurs de PixiJS, data: aux petites images.
+ * Seul le code livré avec le jeu s'exécute. Les connexions sortantes se limitent à ws: et wss: : les parties du réseau
+ * local et le serveur de jeu en ligne, dont les adresses ne sont pas connues d'avance. blob: sert aux travailleurs de PixiJS, data: aux petites images.
  */
 const CSP = [
   "default-src 'self'",
@@ -23,7 +23,7 @@ const CSP = [
   "font-src 'self' data:",
   "media-src 'self' data: blob:",
   "worker-src 'self' blob:",
-  "connect-src 'self' data: blob: ws:",
+  "connect-src 'self' data: blob: ws: wss:",
   "object-src 'none'",
   "base-uri 'none'",
   "form-action 'none'",

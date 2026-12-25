@@ -192,7 +192,7 @@ neighbours() { # ce que répondent les voisins, en entier
 }
 # Tout ce que le script pourrait toucher hors de son dossier.
 landscape() {
-  local places=(/etc /srv /usr/local/lib/tapertou /var/backups /var/spool /var/www /root)
+  local places=(/etc /srv /opt/tapertou-server /usr/local/lib/tapertou /var/backups /var/spool /var/www /root)
   find "${places[@]}" -path /srv/tapertou -prune -o -type d -printf '%p/ %m %u:%g\n' -o -printf '%p %y %m %u:%g %T@ %l\n' 2> /dev/null | sort
   find "${places[@]}" -path /srv/tapertou -prune -o -type f -exec md5sum {} + 2> /dev/null | sort -k 2
 }
@@ -850,6 +850,62 @@ END
   check "les voisins répondent pareil" same_neighbours
   diff "$lab/avant" <(landscape) | grep '^[<>]' | grep -v ' [fl] ' | sed 's/^/    /'
 }
+
+# Le serveur de jeu en ligne : son propre installateur (deploy/server/install.sh), son service, et un joueur qui passe par nginx.
+# Il faut Node, et le serveur construit par « npm run build:server » ; sans eux, cet essai est sauté.
+try_relay() {
+  local relay=$here/deploy/server/install.sh program=$here/release/tapertou-server.mjs log=$lab/relay before
+  relay() { code=0; bash "$relay" "$@" > "$log" 2>&1 || code=$?; }
+  told() { grep -qF -- "$1" "$log"; }
+  probe() { node "$here/tests/tools/ws-probe.mjs" "$@"; }
+  if ! command -v node > /dev/null || [[ ! -f $program ]]; then echo '  (sauté : ni Node, ni release/tapertou-server.mjs)'; return; fi
+  run
+  check "sans lui, son adresse répond 502 et le jeu marche" answers /tapertou-server 502
+  before=$(landscape)
+
+  relay --file "$program" --check
+  check "--check ne change rien" test "$code" = 0 -a "$before" = "$(landscape)"
+  relay --file "$program"
+  check "s'installe" test "$code" = 0 || cat "$log"
+  check "répond à travers nginx" answers /tapertou-server '200 application/json'
+  check "un joueur du site y entre" test "$(probe)" = '{"t":"rooms","rooms":[]}'
+  check "un autre site n'y entre pas" test "$(probe --origin https://ailleurs.test)" = 'refus 403'
+  check "un jeu d'une autre époque est prévenu" has_text '"reason":"server"' "$(PROTOCOL=1 probe)"
+  check "il tourne sans droits" test "$(ps -o user= -p "$(systemctl show -P MainPID tapertou-server)")" != root
+  check "il n'écoute que sur cette machine" test "$(ss -ltnH 'sport = :8790' | awk '{ print $4 }')" = 127.0.0.1:8790
+  check "les voisins répondent pareil" same_neighbours
+  relay --file "$program"
+  check "déjà là : rien à refaire" told 'tourne déjà'
+
+  probe --play 6 > "$lab/joueur" &
+  sleep 1
+  { head -n 1 "$program" | sed 's/TaperTou [^,]*/TaperTou 9.9.9/'; echo 'process.exit(3);'; } > "$lab/casse.mjs"
+  relay --file "$lab/casse.mjs"
+  check "ne coupe pas un joueur sans prévenir" told "1 joueur(s) relié(s)"
+  check "un nginx qui se recharge ne coupe pas le joueur" reload_nginx
+  wait $!
+  check "le joueur n'a rien senti" test "$(< "$lab/joueur")" = "resté jusqu'au bout"
+  relay --file "$lab/casse.mjs" --now
+  check "une version qui ne démarre pas est refusée" test "$code" = 1
+  check "et l'ancienne revient" told 'de retour'
+  check "un joueur y entre encore" test "$(probe)" = '{"t":"rooms","rooms":[]}'
+  systemctl kill -s KILL tapertou-server
+  sleep 4
+  check "tué net, il repart seul" test "$(probe)" = '{"t":"rooms","rooms":[]}'
+  sed 's/a/b/' "$program" > "$lab/abime.mjs"
+  cp "$program.sha256" "$lab/abime.mjs.sha256"
+  relay --file "$lab/abime.mjs"
+  check "un fichier abîmé est refusé" told 'empreinte différente'
+
+  relay --uninstall
+  check "se désinstalle sans laisser de trace" test "$code" = 0 -a "$before" = "$(landscape)" || diff <(echo "$before") <(landscape) | head
+  check "son adresse répond de nouveau 502" answers /tapertou-server 502
+  mkdir /opt/tapertou-server
+  relay --file "$program"
+  check "un dossier du même nom qui n'est pas à lui est laissé" told "existe déjà"
+  rmdir /opt/tapertou-server
+}
+has_text() { [[ $2 == *"$1"* ]]; }
 
 # ── Lancement : chaque essai repart d'un serveur propre ──
 

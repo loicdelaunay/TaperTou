@@ -159,11 +159,12 @@ describe('recette de nginx', () => {
     expect(readFileSync(path.join(root, 'tools/web/check.mjs'), 'utf8')).toContain(`/${accepted.replaceAll('/', '\\/')}/.test(name)`);
   });
 
-  it('a la politique de contenu du jeu installé, sans les parties en réseau', async () => {
+  it('a la politique de contenu du jeu installé, sauf qu’elle ne joint que son serveur de jeu', async () => {
     const desktop = (await serveAsset(path.resolve(root), new Request('app://game/package.json'))).headers.get('content-security-policy')!;
     const web = /Content-Security-Policy \\"(.+?)\\" always/.exec(script)![1]!;
-    expect(desktop).toContain(' ws:');
-    expect(web).toBe(desktop.replace(' ws:', ''));
+    // Le jeu installé peut joindre n'importe quel serveur de jeu ; le site, seulement le sien.
+    expect(desktop).toContain(' ws: wss:');
+    expect(web).toBe(desktop.replace(' ws: wss:', ' wss://$DOMAIN'));
   });
 
   it('connaît le type de tous les fichiers du jeu', () => {

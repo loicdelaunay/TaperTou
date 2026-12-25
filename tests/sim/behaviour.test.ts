@@ -36,6 +36,30 @@ describe('personne ne reste bloqué', () => {
     expect(pick(ev, 'attack').every((e) => e.weapon === 0)).toBe(true);
   });
 
+  it('base assiégée : les défenseurs se battent dès la porte, et les assaillants leur répondent', () => {
+    const s = arena();
+    const d = s.players[1]!;
+    d.base.maxHp = d.base.hp = 1e9;
+    const gang = Array.from({ length: 10 }, (_, i) => place(s, 0, def({ hp: 1e6, weapon: { dmg: 1 } }), d.base.gate - 60 - (i % 5) * 34, { y: 12 + ((i * 29) % 90) }));
+    run(s, 100);
+    // Trois renforts, un par un : trop peu pour une sortie, mais pas pour rester plantés derrière la porte.
+    const last = new Map<number, number>();
+    let answered = 0;
+    for (let k = 0; k < 400; k++) {
+      if (k % 60 === 0 && last.size < 3) {
+        const g = place(s, 1, def({ hp: 1e6, weapon: { dmg: 1 } }), d.base.gate + 100, { y: 30 + k / 4 });
+        g.muster = true;
+        last.set(g.id, k);
+      }
+      const ev = step(s, []);
+      for (const e of pick(ev, 'attack')) if (last.has(e.unit)) last.set(e.unit, k);
+      for (const e of pick(ev, 'hit')) if (e.dstKind === 1 && gang.some((u) => u.id === e.src)) answered++;
+      // Aucun ne reste trois secondes sans donner un coup, même au milieu de la bousculade.
+      for (const at of last.values()) expect(k - at).toBeLessThan(60);
+    }
+    expect(answered).toBeGreaterThan(50);
+  });
+
   it('provoquée par un ennemi mort ou à l’abri, une unité reprend le combat', () => {
     const s = arena();
     const u = place(s, 0, def({ hp: 1e6 }), mid(s));

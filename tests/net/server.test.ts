@@ -278,7 +278,7 @@ describe('déconnexion', () => {
     expect(back.id).toBe(id);
     expect(host.last('needSnapshot')!.forId).toBe(id);
     host.say({ t: 'snapshot', forId: id, tick: 18, state: '{"x":1}' });
-    expect(back.last('resync')).toMatchObject({ tick: 18, state: '{"x":1}', me: 1, frames: [{ tick: 19, cmds: [] }, { tick: 20, cmds: [] }] });
+    expect(back.last('resync')).toMatchObject({ tick: 18, state: '{"x":1}', me: 1, upTo: 20, frames: [] });
     expect(host.all('resume')).toHaveLength(0);
     back.say({ t: 'loaded' });
     expect(host.all('resume')).toHaveLength(1);
@@ -437,8 +437,8 @@ describe('synchronisation', () => {
     const before = lea!.all('frame').length;
     host.say({ t: 'snapshot', forId: lea!.id, tick: HASH_EVERY, state: '{"ok":1}' });
     const sync = lea!.last('resync')!;
-    expect(sync.frames.map((f) => f.tick)).toEqual([HASH_EVERY + 1, HASH_EVERY + 2]);
-    expect(sync.frames[0]!.cmds).toEqual([{ player: hugo!.last('start')!.me, cmd: TRAIN.cmd }]);
+    expect(sync.upTo).toBe(HASH_EVERY + 2);
+    expect(sync.frames).toEqual([{ tick: HASH_EVERY + 1, cmds: [{ player: hugo!.last('start')!.me, cmd: TRAIN.cmd }] }]);
     clock.advance(50);
     expect(lea!.all('frame')).toHaveLength(before + 1);
     expect(lea!.last('frame')!.tick).toBe(HASH_EVERY + 3);

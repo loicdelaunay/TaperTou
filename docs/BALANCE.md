@@ -72,6 +72,9 @@ tombent à 33 %, avant une correction d'un pour cent en leur sens.
 - **Campagne**, seul (8 parties par case) : débutant et moyen gagnent presque toujours ; le plus dur est la dernière, « La paix royale »
   (débutant 4 fois sur 8). « Traversée de mamie » : 13 fois sur 16 pour un débutant, toujours pour les autres. Un enfant n'a pas été mesuré.
 
+En 0.1.4, les défenseurs se battent dès le pas de la porte et le sursaut sonne une seconde au lieu de deux. Sur 96 parties en Normal et 64 en
+Difficile, la durée médiane (20,2 min) et la mort subite (31 et 23 %) n'ont pas bougé ; campagne et survie non plus.
+
 Un joueur scripté n'est pas un humain : ces tableaux comparent des réglages, ils ne prédisent pas une soirée. Les autres défis et les départs
 aux âges 2 à 6 n'ont pas été remesurés depuis la 0.1.2.
 

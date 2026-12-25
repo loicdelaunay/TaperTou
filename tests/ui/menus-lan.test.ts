@@ -13,7 +13,7 @@ function fake() {
   const sent: LobbyAction[] = [];
   const leave = vi.fn();
   const conn: LanConnection = {
-    clientId: 'moi', isHost: false, lobby: l,
+    clientId: 'moi', isHost: false, code: null, lobby: l, onLink: () => () => {}, onLead: () => () => {},
     onLobby: (cb) => ((on.lobby = cb), () => {}), onChat: (cb) => ((on.chat = cb), () => {}), onStart: (cb) => ((on.start = cb), () => {}), onClosed: (cb) => ((on.closed = cb), () => {}),
     act: (a) => void sent.push(a), start: () => {}, chat: () => {}, leave,
   };

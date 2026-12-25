@@ -2,6 +2,24 @@
 
 <!-- Une section « ## version » par publication, écrite pour les joueurs. Elle est affichée telle quelle sur GitHub et dans le jeu : un paragraphe par ligne, sans retour à la ligne au milieu d'une phrase. -->
 
+## 0.1.4
+
+Tes amis habitent loin ? Le théâtre ouvre ses portes à tout Internet.
+
+### Nouveau
+
+- **Joue en ligne avec tes amis.** Choisis « Avec des amis », ouvre une partie, et donne le code à cinq lettres. En réseau local, tout marche comme avant.
+- **Un lien suffit pour inviter.** Le bouton « Inviter des amis » copie un lien : celui qui l'ouvre entre dans ta partie depuis son navigateur, sans rien installer, même sur un téléphone.
+- **Parties visibles par tous**, si tu le demandes : leur affiche est montrée à tous les joueurs. Sinon, il faut le code.
+- **Une coupure n'arrête plus la fête.** En ligne, chacun garde sa place, l'hôte aussi : une minute en pleine partie, trois au salon. Recharger la page y ramène. Si l'hôte s'en va, un autre joueur prend la suite.
+- La campagne et la survie se jouent aussi en ligne, à trois au plus.
+- Tu as ton propre serveur de jeu ? Donne son adresse dans les options du jeu installé.
+
+### Corrigé
+
+- **Fini le face-à-face figé devant la porte.** Quand une base assiégée faisait sortir des troupes, défenseurs et assaillants pouvaient rester plantés à s'ignorer. Maintenant, ça se bat dès le pas de la porte.
+- Le « DEHORS ! » d'une base sonne tes troupes une seconde au lieu de deux.
+
 ## 0.1.3
 
 Fini le déluge de troupes dès la première minute : on commence petit, on choisit bien, et on finit en apothéose.

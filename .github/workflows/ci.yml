@@ -57,9 +57,37 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      # Le serveur de jeu en ligne tourne sur le Node de Debian 13 : la version 20.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci && npm run build:server
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 20
+      - run: sudo install -m 755 "$(command -v node)" /usr/bin/node
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends nginx shellcheck
-      - run: shellcheck deploy/web/install.sh
+      - run: shellcheck deploy/web/install.sh deploy/server/install.sh
       - run: sudo env DISPOSABLE=yes bash tests/tools/install-web.sh ${{ matrix.essais }}
+
+  # Un PC sous Chrome et un iPhone doivent calculer la même bataille. À la demande aussi : « [navigateurs] » dans le message du commit.
+  navigateurs:
+    name: Même bataille dans Chrome, Firefox et Safari
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[navigateurs]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm install --no-save playwright && npx playwright install --with-deps chromium firefox webkit
+      - run: node tools/web/engines.mjs
 
   # Long, donc seulement à la demande : lancement manuel, ou « [paquets] » dans le message du dernier commit.
   paquets:

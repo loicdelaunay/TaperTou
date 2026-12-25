@@ -174,8 +174,8 @@ export function Holding(): JSX.Element | null {
   }
   if (h.k === 'hostLost') {
     return (
-      <Sheet title={say('hud.wait.hostLost')}>
-        <p>{say(hud.session.continueAlone ? 'hud.wait.hostLostText' : 'hud.wait.hostLostEnd')}</p>
+      <Sheet title={say(h.online ? 'hud.wait.own' : 'hud.wait.hostLost')}>
+        <p>{say(hud.session.continueAlone ? 'hud.wait.hostLostText' : h.online ? 'hud.wait.linkLostEnd' : 'hud.wait.hostLostEnd')}</p>
         <div class="row">
           {hud.session.continueAlone && <Btn tone="recit" onClick={() => hud.continueAlone()} autoFocus>{say('hud.wait.alone')}</Btn>}
           <Btn tone="baffe" onClick={() => hud.quit()}>{say('hud.menu.quit')}</Btn>

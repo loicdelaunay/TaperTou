@@ -47,12 +47,20 @@ export interface Frame {
 /** Ce que la session attend de sa connexion (voir client.ts). */
 export interface SessionLink {
   readonly isHost: boolean;
+  /** Code de la partie en ligne, null en réseau local. */
+  readonly code: string | null;
   /** Faux pendant une coupure. */
   readonly online: boolean;
   send(m: ClientMessage): void;
   /** Renonce à rétablir la liaison. */
   giveUp(): void;
   leave(): void;
+}
+
+/** Tous les ticks de `from` exclu à `upTo` compris, à partir de ceux où il s'est passé quelque chose. */
+export function fill(from: number, upTo: number, busy: readonly Frame[]): Frame[] {
+  const cmds = new Map(busy.map((f) => [f.tick, f.cmds]));
+  return Array.from({ length: Math.max(0, upTo - from) }, (_, i) => ({ tick: from + 1 + i, cmds: cmds.get(from + 1 + i) ?? [] }));
 }
 
 type TickListener = (state: SimState, events: readonly SimEvent[]) => void;
@@ -97,8 +105,9 @@ export class LanSession implements GameSession {
     return this.state.winner !== null;
   }
 
+  /** Notre départ arrêterait la partie. En ligne, jamais : un autre joueur prend la suite. */
   get host(): boolean {
-    return this.link.isHost;
+    return this.link.isHost && this.link.code === null;
   }
 
   get active(): boolean {
@@ -187,10 +196,15 @@ export class LanSession implements GameSession {
 
   /* ── Messages transmis par la connexion ── */
 
+  /** Dernier tick reçu, joué ou non. */
+  get received(): number {
+    return this.queue.at(-1)?.tick ?? this.state.tick;
+  }
+
   /** Un tick fermé par le relais. Faux s'il en manque un : l'état ne serait plus celui des autres. */
   frame(f: Frame): boolean {
     if (this.stopped) return true;
-    const expected = (this.queue.at(-1)?.tick ?? this.state.tick) + 1;
+    const expected = this.received + 1;
     if (f.tick === expected) this.queue.push(f);
     return f.tick <= expected;
   }
@@ -209,6 +223,14 @@ export class LanSession implements GameSession {
     this.loaded = false;
     this.emit([]);
     this.notify({ k: 'resync' });
+    this.notify({ k: 'resume' });
+  }
+
+  /** Retour après une coupure, la partie encore en mémoire : il ne manquait que ces ticks. */
+  resume(frames: Frame[]): void {
+    this.queue.push(...frames);
+    this.primed = false;
+    this.loaded = false;
     this.notify({ k: 'resume' });
   }
 

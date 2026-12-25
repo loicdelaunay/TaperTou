@@ -1,13 +1,13 @@
 import { effect, signal } from '@preact/signals';
-import type { LanCloseReason, LanConnection } from '../../app/contracts';
+import type { LanCloseReason, LanConnection, OnlineAsk } from '../../app/contracts';
 import { favouriteRace } from '../../app/profile';
-import { lobby, profile, route, session } from '../../app/store';
-import { connectLan, LAN_PORT, LanError } from '../../net/index';
+import { lobby, profile, route, session, settings } from '../../app/store';
+import { connectLan, connectOnline, LAN_PORT, LanError, ONLINE_SERVER, parseCode, parseServer, WEB_GAME } from '../../net/index';
 import { actions } from './actions';
 import { identity } from './local';
 import { missionOptions } from './missions';
 
-/** Partie en réseau local vue des menus : connexion, discussion, et ce qui a mal tourné. Survit aux changements d'écran. */
+/** Partie en réseau, en ligne ou local, vue des menus : connexion, discussion, et ce qui a mal tourné. Survit aux changements d'écran. */
 
 export interface Room {
   conn: LanConnection;
@@ -28,14 +28,42 @@ export interface Trouble {
   why: LanCloseReason | 'host';
   hostVersion?: string;
   address?: string;
+  /** Le problème vient du jeu en ligne, pas du réseau local. */
+  online?: boolean;
   /** Explication déjà rédigée par le processus principal (impossible d'ouvrir un port). */
   text?: string;
 }
 export const trouble = signal<Trouble | null>(null);
-/** Adresse qu'on est en train d'appeler, ou 'host' pendant l'ouverture de sa propre partie. */
+/** Adresse ou code qu'on est en train d'appeler, ou 'host' pendant l'ouverture de sa propre partie. */
 export const dialing = signal<string | null>(null);
 /** Après une partie : l'hôte a-t-il rouvert le salon ? */
 export const reopened = signal(false);
+/** Devenu hôte en pleine partie : c'est maintenant à nous de rouvrir le salon. */
+export const leading = signal(false);
+/** En ligne, au salon : la liaison est coupée, et on essaie de revenir. */
+export const adrift = signal(false);
+
+/** Où l'on joue ensemble. Un navigateur ne connaît qu'Internet. */
+export const place = signal<'online' | 'home'>('online');
+const installed = (): boolean => globalThis.window?.tapertou !== undefined;
+const online = (): boolean => !installed() || place.peek() === 'online';
+
+/** Serveur de jeu en ligne : celui des options, ou celui de TaperTou. */
+export const gameServer = (): string => parseServer(settings.value.server) ?? ONLINE_SERVER;
+/** Lien qui ouvre la partie dans un navigateur, sans rien installer. null avec un autre serveur : la version web ne le connaît pas. */
+export const inviteLink = (code: string): string | null => (gameServer() === ONLINE_SERVER ? `${WEB_GAME}?partie=${code}` : null);
+
+/* Dans un navigateur, l'adresse de la page dit dans quelle partie on est : la recharger y ramène, la partager invite. */
+function tagPage(code: string | null): void {
+  if (installed() || typeof history === 'undefined') return;
+  const url = new URL(location.href);
+  if (url.searchParams.get('partie') === code) return;
+  if (code) url.searchParams.set('partie', code);
+  else url.searchParams.delete('partie');
+  history.replaceState(null, '', url);
+}
+/** Partie où mène l'adresse de la page, tant qu'on n'y est pas entré. */
+export const invitation = signal<string | null>(typeof location === 'undefined' || installed() ? null : parseCode(location.search));
 
 let line = 0;
 
@@ -52,6 +80,8 @@ export function enter(conn: LanConnection, addresses: string[] = []): void {
   room.value = { conn, addresses };
   chat.value = [];
   trouble.value = null;
+  leading.value = adrift.value = false;
+  tagPage(conn.code);
   lobby.value = conn.lobby;
   // On arrive avec son peuple habituel, comme dans un salon local. Sans effet si l'on revient dans une partie en cours.
   conn.act({ k: 'race', race: favouriteRace(profile.value) });
@@ -62,10 +92,14 @@ export function enter(conn: LanConnection, addresses: string[] = []): void {
   conn.onChat((m) => {
     chat.value = [...chat.value.slice(1 - CHAT_KEPT), { id: ++line, ...m }];
   });
+  conn.onLink((up) => (adrift.value = !up));
+  conn.onLead(() => (leading.value = true));
   conn.onClosed((why, hostVersion) => {
     if (room.value?.conn !== conn) return;
     room.value = null;
-    trouble.value = { why, ...(hostVersion ? { hostVersion } : {}) };
+    adrift.value = false;
+    tagPage(null);
+    trouble.value = { why, ...(conn.code && { online: true }), ...(hostVersion ? { hostVersion } : {}) };
     // Sur l'écran de fin, on laisse lire les statistiques : seul le bouton « Retour au salon » disparaît.
     if (route.value.k !== 'lobby') return;
     lobby.value = null;
@@ -73,11 +107,14 @@ export function enter(conn: LanConnection, addresses: string[] = []): void {
   });
   route.value = { k: 'lobby' };
   conn.onStart((s) => {
-    reopened.value = false;
+    reopened.value = leading.value = false;
     s.onNotice((n) => {
       if (room.value?.conn !== conn) return;
-      // Hôte disparu en pleine partie : il n'y aura plus de salon où revenir.
-      if (n.k === 'hostLost') room.value = null;
+      // Hôte disparu en pleine partie, ou serveur injoignable : il n'y aura plus de salon où revenir.
+      if (n.k === 'hostLost') {
+        room.value = null;
+        tagPage(null);
+      }
       // Partie finie sans nous, pendant une coupure : sa fin n'arrivera jamais, et les autres sont déjà au salon.
       if (n.k === 'backToLobby' && s.state.winner === null) {
         session.value = null;
@@ -88,7 +125,9 @@ export function enter(conn: LanConnection, addresses: string[] = []): void {
   });
 }
 
-export async function hostGame(name: string): Promise<void> {
+/** Ouvre une partie là où l'on joue. `open` : en ligne, la montrer à tout le monde. */
+export async function hostGame(name: string, open = false): Promise<void> {
+  if (online()) return goOnline({ k: 'create', name, open });
   const bridge = window.tapertou;
   if (!bridge || dialing.value) return;
   dialing.value = 'host';
@@ -100,6 +139,24 @@ export async function hostGame(name: string): Promise<void> {
   } catch (e) {
     trouble.value = e instanceof LanError ? { why: 'host' } : { why: 'host', text: (e as Error).message };
     void bridge.lan.stop().catch(() => {});
+  } finally {
+    dialing.value = null;
+  }
+}
+
+export const joinOnline = (code: string): Promise<void> => goOnline({ k: 'join', code });
+
+async function goOnline(ask: OnlineAsk): Promise<void> {
+  if (dialing.value) return;
+  const code = ask.k === 'join' ? ask.code : null;
+  dialing.value = code ?? 'host';
+  trouble.value = null;
+  try {
+    enter(await connectOnline(gameServer(), ask, identity()));
+  } catch (e) {
+    const { reason, hostVersion } = e as LanError;
+    tagPage(null);
+    trouble.value = { why: reason ?? 'unreachable', online: true, ...(code ? { address: code } : {}), ...(hostVersion ? { hostVersion } : {}) };
   } finally {
     dialing.value = null;
   }
@@ -133,7 +190,11 @@ export async function joinGame(address: string): Promise<void> {
 
 // Fenêtre fermée en pleine partie : on dit au revoir, sinon les autres attendraient une minute quelqu'un qui est parti exprès.
 // Un plantage ne passe pas par ici : lui, on l'attend. Pas « pagehide » : le message ne partirait pas toujours à temps.
-globalThis.addEventListener?.('beforeunload', () => room.value?.conn.leave());
+// Dans un navigateur, la page est peut-être seulement rechargée : on attend aussi, et l'adresse y ramènera.
+globalThis.addEventListener?.('beforeunload', () => {
+  const conn = room.value?.conn;
+  if (conn && (installed() || conn.code === null)) conn.leave();
+});
 
 /** Quitte la partie, s'il y en a une. Chez l'hôte, elle ferme pour tout le monde. */
 export function leaveRoom(): void {
@@ -141,7 +202,9 @@ export function leaveRoom(): void {
   if (!r) return;
   room.value = null;
   lobby.value = null;
-  const host = r.conn.isHost;
+  adrift.value = false;
+  tagPage(null);
+  const host = r.conn.isHost && r.conn.code === null;
   r.conn.leave();
   if (host) void window.tapertou?.lan.stop().catch(() => {});
 }

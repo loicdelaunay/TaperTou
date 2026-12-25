@@ -89,7 +89,7 @@ function fakeRoom(host: boolean): void {
   act({ k: 'ready', ready: true }, 'lea');
   act({ k: 'slotKind', slot: 5, kind: 'closed' }, 'hote');
   const conn: LanConnection = {
-    clientId: me, isHost: host, get lobby() { return l; }, onLobby: (cb) => (listeners.add(cb), () => listeners.delete(cb)), onChat: () => () => {}, onStart: () => () => {},
+    clientId: me, isHost: host, code: q.get('code'), onLink: () => () => {}, onLead: () => () => {}, get lobby() { return l; }, onLobby: (cb) => (listeners.add(cb), () => listeners.delete(cb)), onChat: () => () => {}, onStart: () => () => {},
     onClosed: () => () => {}, act: (a) => act(a), start: () => {}, leave: () => {},
     chat: (text) => void (chat.value = [...chat.value, { id: Date.now(), name: host ? 'Zoé' : 'Léa Mandale', text }]),
   };

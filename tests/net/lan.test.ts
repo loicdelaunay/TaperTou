@@ -200,7 +200,9 @@ describe('partie à trois', () => {
     expect(host.session.state.players[seat]!.controller.kind).toBe('ai');
     net.unplugged.delete(lea.label);
     await wait(8000);
-    expect(lea.saw('resync')).toBe(1);
+    // La partie était encore dans sa mémoire : la suite a suffi, sans instantané de l'hôte.
+    expect(lea.saw('resync')).toBe(0);
+    expect(lea.saw('resume')).toBe(1);
     expect(host.session.state.players[seat]!.controller.kind).toBe('human');
     expect(lea.session.state.players[seat]!.controller.kind).toBe('human');
     const back = lea.tick;
@@ -435,7 +437,7 @@ const CONFIG: MatchConfig = {
 
 function solo(): { session: LanSession; sent: ClientMessage[]; frames: (n: number) => void } {
   const sent: ClientMessage[] = [];
-  const session = new LanSession(CONFIG, 0, { isHost: false, online: true, send: (m) => void sent.push(m), giveUp: () => {}, leave: () => {} });
+  const session = new LanSession(CONFIG, 0, { isHost: false, code: null, online: true, send: (m) => void sent.push(m), giveUp: () => {}, leave: () => {} });
   let tick = 0;
   return {
     session, sent,

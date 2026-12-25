@@ -6,7 +6,7 @@ import { appVersion, patchProfile, patchSettings, profile, route, settings, upda
 import { CHAMPIONS, RACE_IDS } from '../../sim/index';
 import { Gauge, uiSound } from '../kit/index';
 import { useBack, useFocus } from './keys';
-import { leaveRoom, trouble } from './lan';
+import { invitation, joinOnline, leaveRoom, trouble } from './lan';
 import { startMission } from './local';
 import { Btn, Craft, Cutout, Paper, Sprite, Stars } from './paper';
 import { Face, Puppet } from './puppet';
@@ -32,6 +32,14 @@ export function Home(): JSX.Element {
     leaveRoom();
     trouble.value = null;
   }, []);
+  // Venu par le lien d'un ami : dès que le joueur a un nom, on l'y emmène.
+  useEffect(() => {
+    const code = invitation.value;
+    if (first || !code) return;
+    invitation.value = null;
+    route.value = { k: 'browse' };
+    void joinOnline(code);
+  }, [first]);
   const go = (k: Route['k']) => (): void => {
     visited = k;
     route.value = { k } as Route;

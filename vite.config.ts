@@ -9,7 +9,7 @@ export default defineConfig({
   base: './',
   plugins: [preact()],
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
-  define: { __APP_VERSION__: JSON.stringify(pkg.version) },
+  define: { __APP_VERSION__: JSON.stringify(pkg.version), __SERVER_MAIN__: 'false' },
   build: { outDir: 'dist/renderer', emptyOutDir: true, target: 'chrome140', chunkSizeWarningLimit: 4000 },
   server: { port: 5173, strictPort: false },
   test: { include: ['tests/**/*.test.ts'], environment: 'node', testTimeout: 60000 },

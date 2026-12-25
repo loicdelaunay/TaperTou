@@ -1,13 +1,13 @@
 import type { ComponentChildren, JSX } from 'preact';
 import { useState } from 'preact/hooks';
-import { profile, route } from '../../app/store';
+import { profile, route, touch } from '../../app/store';
 import type { LobbyState } from '../../net/lobby';
 import { getMission, type GameMode } from '../../sim/index';
 import { tipFor } from '../kit/index';
 import { Chat } from './chat';
 import { Corner } from './corner';
 import { useBack } from './keys';
-import { leaveRoom } from './lan';
+import { adrift, inviteLink, leaveRoom } from './lan';
 import { ME, enterSalon, inPlay, seatOf, watch, type LocalSalon } from './local';
 import { missionOptions, nextMission } from './missions';
 import { Btn, Glyph, Paper, Stars } from './paper';
@@ -15,7 +15,7 @@ import { Ring } from './ring';
 import { Rules } from './rules';
 import { blocker, busy, salon, type Salon } from './salon';
 import { say, tr } from './text';
-import { Choice, Header, LeaveRoom, Screen, Switch } from './widgets';
+import { Choice, Header, LeaveRoom, Modal, Screen, Switch } from './widgets';
 
 /** Salon sur ce PC : escarmouche, survie, ou mission avec des IA alliées. */
 export function LocalLobby({ kind }: { kind: LocalSalon }): JSX.Element | null {
@@ -57,8 +57,18 @@ export function LanLobby(): JSX.Element | null {
   };
   return (
     <Table s={s} title={s.l.name} tools={<><Modes s={s} />{s.l.mode === 'skirmish' && <TeamSize s={s} />}</>} left={<Chat s={s} />}
-      note={s.host && <Address list={s.room.addresses} />}
-      overlay={leaving && <LeaveRoom host={s.host} onLeave={quit} onStay={() => setLeaving(false)} />} />
+      note={s.room.conn.code ? <Invite code={s.room.conn.code} name={s.l.name} /> : s.host && <Address list={s.room.addresses} />}
+      overlay={adrift.value ? <Adrift onLeave={quit} /> : leaving && <LeaveRoom conn={s.room.conn} onLeave={quit} onStay={() => setLeaving(false)} />} />
+  );
+}
+
+/** La liaison est tombée : la place attend, et on rappelle tout seul. */
+function Adrift({ onLeave }: { onLeave: () => void }): JSX.Element {
+  return (
+    <Modal title={tr('online.adrift')} class="m-petite" onClose={onLeave}>
+      <p role="status">{tr('online.adrift.text')}</p>
+      <div class="m-boutons"><Btn sound="back" onClick={onLeave}>{tr('lan.leave.yes')}</Btn></div>
+    </Modal>
   );
 }
 
@@ -146,6 +156,25 @@ function Modes({ s }: { s: Salon }): JSX.Element {
       options={(['skirmish', 'survival', 'campaign'] as const).map((v) => ({
         v, label: tr(`home.${v}`), disabled: v !== 'skirmish' && crowd, ...(v !== 'skirmish' && crowd ? { tip: tr('lobby.coopMax') } : {}),
       }))} />
+  );
+}
+
+/** De quoi faire venir ses amis : le code à dicter, et le lien à envoyer. Tout le monde peut inviter, pas seulement l'hôte. */
+function Invite({ code, name }: { code: string; name: string }): JSX.Element {
+  const [copied, setCopied] = useState(false);
+  const link = inviteLink(code);
+  const invite = (): void => {
+    const done = (): void => setCopied(true);
+    // Sur un téléphone, la feuille de partage mène droit à la bonne conversation.
+    if (link && touch.value && typeof navigator.share === 'function') {
+      void navigator.share({ title: 'TaperTou', text: tr('online.invite.text', { name, code }), url: link }).catch(() => {});
+    } else void navigator.clipboard.writeText(link ?? code).then(done, () => {});
+  };
+  return (
+    <p class="m-adresse m-invite">
+      <span>{tr('online.code')}</span> <b class="m-lettres">{code}</b>
+      <Btn size="petit" seed={52} onClick={invite}>{tr(copied ? (link ? 'online.invited' : 'lan.copied') : link ? 'online.invite' : 'lan.copy')}</Btn>
+    </p>
   );
 }
 

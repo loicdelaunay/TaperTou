@@ -8,7 +8,7 @@ Deux camps, un seul couloir, et des troupes qui se tapent dessus toutes seules. 
 
 ## Jouer dans le navigateur
 
-Rien à installer : **[loicdelaunay.com/tapertou](https://loicdelaunay.com/tapertou/)**, dans un Chrome, Edge, Firefox ou Safari à jour. Tout le jeu y est, sauf les parties en réseau local. Ta progression reste dans ce navigateur, à part de celle du jeu installé.
+Rien à installer : **[loicdelaunay.com/tapertou](https://loicdelaunay.com/tapertou/)**, dans un Chrome, Edge, Firefox ou Safari à jour. Tout le jeu y est, parties en ligne comprises ; seul le réseau local demande le jeu installé. Ta progression reste dans ce navigateur, à part de celle du jeu installé.
 
 ## Télécharger
 
@@ -34,10 +34,19 @@ Le jeu te prévient quand une nouvelle version sort, et tu décides de l'install
 
 ![Le salon](docs/images/salon.jpg)
 
+## Jouer en ligne
+
+1. Choisis **Avec des amis**, puis ouvre une partie.
+2. Envoie le lien du bouton **Inviter des amis**, ou dicte le code à cinq lettres. Tes amis entrent depuis le jeu installé ou depuis un navigateur, même sur téléphone.
+
+Tout le monde doit avoir la même version du jeu. Si une connexion tombe, la place attend : une minute en partie, trois au salon.
+
+Pour héberger ton propre serveur de jeu : [deploy/server](deploy/server/README.md).
+
 ## Jouer en réseau local
 
 1. Tout le monde est sur le même réseau (même box, ou câble) avec la même version du jeu.
-2. L'un de vous ouvre **Réseau local** et crée une partie. Elle apparaît toute seule chez les autres.
+2. L'un de vous choisit **Avec des amis**, puis **Réseau local**, et crée une partie. Elle apparaît toute seule chez les autres.
 3. Si elle n'apparaît pas, tapez l'adresse affichée chez celui qui héberge, et vérifiez que TaperTou est autorisé dans son pare-feu.
 
 Si quelqu'un perd sa connexion, la partie l'attend jusqu'à une minute, puis une IA prend sa place jusqu'à son retour.

@@ -1,6 +1,9 @@
 /**
- * Réseau local, côté page.
+ * Jeu en réseau, côté page.
  *
+ *   En ligne    const salon = await connectOnline(serveur, { k: 'create', name, open: false }, moi);  // salon.code se donne aux amis
+ *               connectOnline(serveur, { k: 'join', code }, moi) ; watchRooms(serveur, (affiches) => ...)
+ *               En réseau local :
  *   Héberger    const { port } = await tapertou.lan.host({ name, hostName });
  *               const salon = await connectLan(`127.0.0.1:${port}`, moi);  // reconnu comme hôte
  *   Rejoindre   tapertou.lan.discover((parties) => ...), puis connectLan(`${partie.address}:${partie.port}`, moi),
@@ -11,7 +14,7 @@
  * Le serveur relais (server.ts) n'est pas exporté ici : il tourne dans le processus principal d'Electron, qui
  * l'importe directement (voir electron/lan.ts).
  */
-export { connectLan, LanError, parseAddress, seatKept } from './client';
+export { connectLan, connectOnline, LanError, onlineSeat, parseAddress, parseCode, parseServer, seatKept, watchRooms } from './client';
 export { LanSession } from './lan-session';
 export * from './lobby';
 export * from './protocol';

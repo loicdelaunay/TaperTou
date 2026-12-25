@@ -82,7 +82,7 @@ describe('partie réelle sur ce PC', () => {
 
     // Le câble de Léa : sa socket est détruite sans adieu, le jeu revient seul.
     (lea.conn as unknown as { ws: WebSocket }).ws.close();
-    await until(() => lea.notices.some((n) => n.k === 'resync'));
+    await until(() => lea.notices.some((n) => n.k === 'resume'));
     await until(() => boss.notices.some((n) => n.k === 'resume'));
     const back = lea.session!.state.tick;
     await until(() => boss.session!.state.tick > back + 400);

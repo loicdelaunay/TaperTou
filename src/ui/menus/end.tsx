@@ -6,7 +6,7 @@ import { AGES, MAPS, PLAYER_COLORS, getMission, getUnit, missionObjectives, miss
 import { Gauge, tipFor } from '../kit/index';
 import { actions } from './actions';
 import { useBack } from './keys';
-import { leaveRoom, reopened, room } from './lan';
+import { leaveRoom, reopened, room, leading } from './lan';
 import { ME, newSeed, startMission } from './local';
 import { ROUTE, ROUTE_IDS } from './missions';
 import { Btn, Craft, Cutout, Glyph, Paper, Stars } from './paper';
@@ -29,7 +29,7 @@ export function End(): JSX.Element | null {
   if (!r) return null;
   const title = verdict(r);
   return (
-    <Screen name="fin" label={title} overlay={leaving && room.value ? <LeaveRoom host={room.value.conn.isHost} onLeave={go} onStay={() => setLeaving(false)} /> : null}>
+    <Screen name="fin" label={title} overlay={leaving && room.value ? <LeaveRoom conn={room.value.conn} onLeave={go} onStay={() => setLeaving(false)} /> : null}>
       <Curtain />
       {r.won && <div class="m-confettis" aria-hidden="true">{Array.from({ length: 34 }, (_, i) => <i key={i} style={{ '--i': i } as CSSProperties} />)}</div>}
       <div class="m-programme">
@@ -215,7 +215,9 @@ function Exits({ r, onMenu }: { r: MatchResult; onMenu: () => void }): JSX.Eleme
   const [waiting, setWaiting] = useState(false);
   useEffect(() => {
     if (waiting && reopened.value) route.value = { k: 'lobby' };
-  }, [waiting, reopened.value]);
+    // L'hôte est parti pendant qu'on l'attendait : c'est à nous de rouvrir le salon.
+    else if (waiting && leading.value) lan?.conn.backToLobby?.();
+  }, [waiting, reopened.value, leading.value]);
 
   if (wasLan) {
     const back = (): void => {

@@ -649,6 +649,16 @@ canvas.miroir {
   -webkit-user-select: text;
   user-select: text;
 }
+.m-invite {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  overflow: visible;
+}
+.m-adresse .m-lettres {
+  font: 400 1.5rem/1 var(--titre);
+  letter-spacing: 0.14em;
+}
 .m-causette {
   position: relative;
   display: flex;

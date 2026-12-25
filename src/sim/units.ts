@@ -170,10 +170,13 @@ function musterOf(c: Ctx, home: PlayerState | null): Muster {
   return { go: strong || oldest >= MUSTER_TIME * TICK_RATE, inside: besieged };
 }
 
-/** Place d'une troupe au rassemblement : devant la porte ou, assiégée, derrière le mur (derrière la porte s'il n'y en a pas). */
+/**
+ * Place d'une troupe au rassemblement : devant la porte ou, assiégée, derrière le mur. Sans mur, elle tient le pas de la porte, à portée
+ * de coups : plus loin, assaillants et défenseurs resteraient face à face à s'ignorer.
+ */
 function musterPoint(u: Unit, home: PlayerState, inside: boolean, dir: 1 | -1): number {
-  const rank = ((u.id * 37) % 5) * (inside ? 11 : 32);
-  const depth = !inside ? MUSTER_AT + rank : home.base.wall.hp > 0 ? 6 + rank : -24 - rank;
+  const rank = (u.id * 37) % 5;
+  const depth = !inside ? MUSTER_AT + rank * 32 : home.base.wall.hp > 0 ? 6 + rank * 11 : -4 - rank * 4;
   return home.base.gate + dir * depth;
 }
 
@@ -407,7 +410,9 @@ function tickOne(c: Ctx, u: Unit, foe: PlayerState | null, home: PlayerState | n
     const sp = moveSpeed(u, home, dir);
     // À l'abri, on tire sur ce qu'on atteint, mais on ne sort pas en sous-nombre.
     if (u.muster && muster.inside && home) {
-      goTo(u, musterPoint(u, home, true, dir), sp, dir, 14);
+      // Sur le pas de la porte, on reprend sa place à chaque bousculade : trois pas en arrière et on n'atteint plus personne.
+      const door = home.base.wall.hp <= 0;
+      goTo(u, musterPoint(u, home, true, dir), sp, dir, door ? 4 : 14, door ? 14 : 70);
       return;
     }
     delete u.muster;
@@ -462,10 +467,10 @@ function keepRow(u: Unit, sp: number): void {
   if (Math.abs(dy) > 1) u.y += Math.max(-sp * 0.35, Math.min(sp * 0.35, dy));
 }
 
-/** Marche vers x, puis attend face à l'ennemi. Une fois en place, on ne bouge que si on a été bousculé. */
-function goTo(u: Unit, x: number, sp: number, dir: 1 | -1, slack = 0): void {
+/** Marche vers x, puis attend face à l'ennemi. Une fois en place, on ne bouge que si on a été bousculé de plus de `give`. */
+function goTo(u: Unit, x: number, sp: number, dir: 1 | -1, slack = 0, give = 70): void {
   const dx = x - u.x;
-  if (Math.abs(dx) <= (u.act === 'idle' ? 70 : sp + slack)) {
+  if (Math.abs(dx) <= (u.act === 'idle' ? give : sp + slack)) {
     u.face = dir;
     if (u.act !== 'idle') setAct(u, 'idle', 0);
     return;

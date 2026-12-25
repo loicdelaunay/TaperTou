@@ -174,7 +174,7 @@ function Briefing({ m, open, stars }: { m: MissionDef; open: boolean; stars: num
         <div class="m-boutons">
           <Btn sheet="baffe" size="gros" onClick={() => startMission(m.id)}>{tr(stars > 0 ? 'campaign.replay' : 'campaign.play')}</Btn>
           <Btn onClick={() => prepareMission(m.id)}>{tr('campaign.withAi')}</Btn>
-          {window.tapertou && <Btn disabled={dialing.value !== null} onClick={() => void hostMission(m.id, say(m.title))}>{tr('campaign.withFriends')}</Btn>}
+          <Btn disabled={dialing.value !== null} onClick={() => void hostMission(m.id, say(m.title))}>{tr('campaign.withFriends')}</Btn>
         </div>
       )}
     </Paper>

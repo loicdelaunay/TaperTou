@@ -14,7 +14,7 @@ export type SessionNotice =
   | { k: 'resync' }
   | { k: 'latency'; ms: number }
   /** L'hôte a disparu : on propose de continuer seul contre des IA. */
-  | { k: 'hostLost' }
+  | { k: 'hostLost'; /** Jeu en ligne : c'est notre liaison qui est perdue. */ online?: boolean }
   | { k: 'backToLobby' };
 
 /**
@@ -96,6 +96,8 @@ declare global {
     tapertou?: NativeBridge;
   }
   const __APP_VERSION__: string;
+  /** Vrai seulement dans le serveur de jeu en ligne, une fois construit : c'est lui qu'on lance. */
+  const __SERVER_MAIN__: boolean;
 }
 
 /* ───────────────────────── Réglages et profil ───────────────────────── */
@@ -116,6 +118,8 @@ export interface Settings {
   fullscreen: boolean;
   quality: 'low' | 'medium' | 'high';
   uiScale: number;
+  /** Serveur de jeu en ligne, « wss://… ». Vide : celui de TaperTou. */
+  server: string;
 }
 
 export interface Profile {
@@ -144,10 +148,12 @@ export interface Profile {
 
 export type LanCloseReason = RejectReason | 'lost' | 'unreachable';
 
-/** Connexion à une partie du réseau local, côté client. L'hôte l'utilise aussi, vers 127.0.0.1. */
+/** Connexion à une partie en réseau, côté client. L'hôte l'utilise aussi : vers 127.0.0.1 en local, comme les autres en ligne. */
 export interface LanConnection {
   readonly clientId: string;
   readonly isHost: boolean;
+  /** Code de la partie en ligne à donner aux amis, null en réseau local. */
+  readonly code: string | null;
   readonly lobby: LobbyState;
   onLobby(cb: (l: LobbyState) => void): () => void;
   onChat(cb: (m: { name: string; text: string }) => void): () => void;
@@ -155,6 +161,10 @@ export interface LanConnection {
   onStart(cb: (s: GameSession) => void): () => void;
   /** Fin de la connexion. Pas appelé pendant une partie : c'est la session qui émet « hostLost ». */
   onClosed(cb: (reason: LanCloseReason, hostVersion?: string) => void): () => void;
+  /** En ligne, au salon : la liaison est tombée (faux) et on essaie de revenir, ou la voilà rétablie (vrai). */
+  onLink(cb: (up: boolean) => void): () => void;
+  /** En ligne : l'hôte est parti en pleine partie, et c'est nous qui prenons la suite. */
+  onLead(cb: () => void): () => void;
   act(a: LobbyAction): void;
   /** Hôte : lance la partie si rien ne l'empêche (voir lobbyBlocker). */
   start(): void;
@@ -163,6 +173,10 @@ export interface LanConnection {
   chat(text: string): void;
   leave(): void;
 }
+
+/** Entre dans une partie en ligne, ou en crée une. Rejette avec { reason, hostVersion }. */
+export type ConnectOnline = (server: string, ask: OnlineAsk, me: Identity) => Promise<LanConnection>;
+export type OnlineAsk = { k: 'create'; name: string; open: boolean } | { k: 'join'; code: string };
 
 /** `connectLan(address, me)` : address = "192.168.1.20" ou "192.168.1.20:47800". Rejette avec { reason, hostVersion }. */
 export type ConnectLan = (address: string, me: Identity) => Promise<LanConnection>;

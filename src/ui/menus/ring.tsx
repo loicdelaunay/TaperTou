@@ -148,9 +148,9 @@ function Plate({ s, slot }: { s: Salon; slot: LobbySlot }): JSX.Element {
           : say(titleText(slot.title))}
       </span>
       {!ai && s.room && (
-        <em class={slot.ready ? 'pret' : ''}>
-          <Glyph name={slot.clientId === s.l.hostId ? 'champion' : slot.ready ? 'check' : 'hourglass'} size={1.38} />
-          {slot.clientId === s.l.hostId ? tr('lobby.host') : slot.ready ? tr('lobby.ready') : tr('lobby.waiting')}
+        <em class={slot.ready && !slot.away ? 'pret' : ''}>
+          <Glyph name={slot.away ? 'hourglass' : slot.clientId === s.l.hostId ? 'champion' : slot.ready ? 'check' : 'hourglass'} size={1.38} />
+          {slot.away ? tr('online.away') : slot.clientId === s.l.hostId ? tr('lobby.host') : slot.ready ? tr('lobby.ready') : tr('lobby.waiting')}
         </em>
       )}
     </span>

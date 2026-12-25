@@ -21,6 +21,8 @@ readonly RECIPE=/etc/nginx/snippets/tapertou.conf
 readonly LINE="include $RECIPE; # TaperTou (deploy/web/install.sh)"
 readonly BASE=/srv/tapertou
 readonly BACKUPS=/var/backups/tapertou
+# Le serveur de jeu en ligne, posé à part par deploy/server/install.sh.
+readonly RELAY_PORT=8790
 # Octets que le jeu laisse toujours libres : un disque plein, et ce sont les bases de données des autres projets qui s'arrêtent.
 readonly MARGIN=500000000
 readonly GITHUB=https://github.com/loicdelaunay/TaperTou/releases
@@ -354,7 +356,7 @@ tidy() {
 write_recipe() {
   local common
   common="limit_except GET { deny all; }
-    add_header Content-Security-Policy \"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' data: blob:; worker-src 'self' blob:; connect-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'\" always;
+    add_header Content-Security-Policy \"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' data: blob:; worker-src 'self' blob:; connect-src 'self' data: blob: wss://$DOMAIN; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'\" always;
     add_header X-Content-Type-Options nosniff always;
     add_header Referrer-Policy same-origin always;"
   cat << END
@@ -423,6 +425,25 @@ location ^~ /tapertou/ {
 
 location @tapertou-absent {
     return 404;
+}
+
+# Jeu en ligne : une connexion WebSocket par joueur, ouverte pendant toute la partie. Rien ne répond ici tant que le serveur de jeu n'est
+# pas installé (deploy/server/install.sh), et le jeu le dit.
+location = /tapertou-server {
+    proxy_pass http://127.0.0.1:$RELAY_PORT;
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade \$http_upgrade;
+    proxy_set_header Connection "upgrade";
+    proxy_set_header Host \$host;
+    # La vraie adresse du joueur, écrite ici et pas recopiée : le serveur de jeu s'en sert pour limiter les abus.
+    proxy_set_header X-Real-IP \$remote_addr;
+    # Chaque ordre part tout de suite, et un silence ne coupe pas la partie.
+    proxy_buffering off;
+    proxy_connect_timeout 5s;
+    proxy_read_timeout 1h;
+    proxy_send_timeout 1h;
+    limit_req_dry_run on;
+    limit_conn_dry_run on;
 }
 END
 }

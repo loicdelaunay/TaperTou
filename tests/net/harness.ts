@@ -1,5 +1,5 @@
 import { vi } from 'vitest';
-import { RelayServer, type Clock, type RelayOptions } from '../../src/net/server';
+import { RelayServer, type Clock, type Link, type RelayOptions } from '../../src/net/server';
 import { PROTOCOL, type ClientMessage, type ServerMessage } from '../../src/net/protocol';
 
 export const VERSION = '1.2.3';
@@ -43,14 +43,16 @@ export class ManualClock implements Clock {
 
 type Of<T extends ServerMessage['t']> = Extract<ServerMessage, { t: T }>;
 
+type Wire = ReturnType<RelayServer['connect']>;
+
 /** Client minimal : envoie ce qu'on lui dit et garde tout ce qu'il reçoit. */
 export class RawClient {
   readonly inbox: ServerMessage[] = [];
   closed = false;
-  private readonly wire: ReturnType<RelayServer['connect']>;
+  private readonly wire: Wire;
 
-  constructor(server: RelayServer) {
-    this.wire = server.connect({ send: (d) => void this.inbox.push(JSON.parse(d) as ServerMessage), close: () => void (this.closed = true) });
+  constructor(server: { connect(link: Link, from: string): Wire }, from = 'quelque-part') {
+    this.wire = server.connect({ send: (d) => void this.inbox.push(JSON.parse(d) as ServerMessage), close: () => void (this.closed = true) }, from);
   }
 
   /** Envoie un message, valide ou non. Une chaîne part telle quelle. */
@@ -59,8 +61,8 @@ export class RawClient {
     return this;
   }
 
-  hello(name: string, token: string | null = null, version = VERSION): this {
-    return this.say({ t: 'hello', hello: { protocol: PROTOCOL, version, name, title: 'rookie', color: 0, token } });
+  hello(name: string, token: string | null = null, version = VERSION, at: number | null = null): this {
+    return this.say({ t: 'hello', hello: { protocol: PROTOCOL, version, name, title: 'rookie', color: 0, token, at } });
   }
 
   /** La connexion tombe. */
@@ -130,7 +132,8 @@ export class VirtualNet {
   readonly sockets: VirtualSocket[] = [];
   private seed = 1;
 
-  constructor(readonly relay: () => RelayServer | null) {
+  /** Un relais, ou un serveur de jeu en ligne : ce qui reçoit les connexions. */
+  constructor(readonly relay: () => { connect(link: Link, from: string): Wire } | null) {
     const net = this;
     vi.stubGlobal('WebSocket', class extends VirtualSocket {
       constructor(url: string) {
@@ -162,7 +165,7 @@ export class VirtualSocket {
   onmessage: ((e: { data: string }) => void) | null = null;
   onerror: (() => void) | null = null;
   onclose: (() => void) | null = null;
-  private wire: ReturnType<RelayServer['connect']> | null = null;
+  private wire: Wire | null = null;
   /** Dernière arrivée prévue dans chaque sens : comme TCP, l'ordre est gardé. */
   private up = 0;
   private down = 0;
@@ -173,7 +176,7 @@ export class VirtualSocket {
       const relay = net.relay();
       if (!relay || this.readyState !== 0) return this.fail();
       this.readyState = 1;
-      this.wire = relay.connect({ send: (data) => this.later('down', () => this.onmessage?.({ data })), close: () => this.later('down', () => this.fail()) });
+      this.wire = relay.connect({ send: (data) => this.later('down', () => this.onmessage?.({ data })), close: () => this.later('down', () => this.fail()) }, this.label);
       this.onopen?.();
     });
   }

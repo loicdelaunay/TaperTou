@@ -1,12 +1,16 @@
 /**
- * Serveur relais d'une partie en réseau local. Logique pure : ni socket, ni horloge, ni Electron.
- * L'appelant fournit une `Link` par connexion et transmet ce qu'elle reçoit (voir electron/lan.ts).
+ * Serveur relais d'une partie en réseau. Logique pure : ni socket, ni horloge, ni Electron.
+ * L'appelant fournit une `Link` par connexion et transmet ce qu'elle reçoit (voir electron/lan.ts et src/net/rooms.ts).
  *
  *   salon ── start ──▶ chargement ── tout le monde a fini ──▶ partie ── backToLobby ──▶ salon
  *
  * Il ne simule rien : il ferme un tick toutes les 50 ms et diffuse les commandes reçues entre-temps.
  * Il ne croit jamais un client : chaque message est relu champ par champ, et l'auteur d'une commande
  * est toujours celui de la connexion.
+ *
+ * Deux usages. En réseau local, il tourne chez l'hôte : si l'hôte s'en va, tout s'arrête. Sur Internet (`roaming`), il tourne sur un
+ * serveur et n'importe quelle liaison peut tomber : chacun garde sa place un moment, l'hôte compris, et un autre joueur prend la suite
+ * d'un hôte parti.
  */
 import {
   DIFFICULTIES, MAPS, MAX_SOCKETS, MUTATORS, PACE, PERSONALITIES, PLAYER_COLORS, QUEUE_MAX, RACE_IDS, SHOP_ROLES, TECH_BY_ID, TICK_RATE,
@@ -16,9 +20,11 @@ import {
 } from '../sim/index';
 import {
   createLobby, joinLobby, leaveLobby, lobbyBlocker, lobbyToConfig, reduceLobby, type LobbyAction, type LobbyState, type PersonalityChoice,
-  type RaceChoice,
+  type Pools, type RaceChoice,
 } from './lobby';
-import { HASH_EVERY, PROTOCOL, RECONNECT_SECONDS, type ClientMessage, type Hello, type RejectReason, type ServerMessage } from './protocol';
+import {
+  HASH_EVERY, PROTOCOL, RECONNECT_SECONDS, type ClientMessage, type Hello, type RejectReason, type ServerMessage, type WordList, type Words,
+} from './protocol';
 
 const TICK_MS = 1000 / TICK_RATE;
 /** Un minuteur sonne parfois un peu trop tôt : à une milliseconde près, le tick est dû. */
@@ -34,6 +40,13 @@ const SILENCE_SECONDS = 8;
 const LOADING_SILENCE_SECONDS = 25;
 const PING_SECONDS = 2;
 const SNAPSHOT_RETRY_SECONDS = 3;
+/** Sur Internet : au salon, place gardée à qui s'absente. Le temps d'aller envoyer le code à ses amis depuis un téléphone. */
+export const AWAY_SECONDS = 180;
+/** Sur Internet : une partie où il n'y a plus personne ferme au bout de ce temps, et un salon où rien ne se passe aussi. */
+const EMPTY_SECONDS = 180;
+const STILL_SECONDS = 3600;
+/** Aucune partie ne dure trois heures : celle-là a été oubliée. */
+const MAX_TICKS = 3 * 3600 * TICK_RATE;
 
 const MAX_PEERS = 24;
 export const MAX_MESSAGE = 8 * 1024;
@@ -43,11 +56,14 @@ const RATE = 60;
 const BURST = 300;
 /** Messages en trop, ignorés, avant de conclure à une attaque. */
 const FLOOD = 1000;
+/** Sur Internet : ordres par seconde et réserve. Aucune main n'en donne autant, et le relais les garde tous jusqu'à la fin. */
+const ORDER_RATE = 15;
+const ORDER_BURST = 60;
 const CHAT_BURST = 5;
 const CHAT_MAX = 200;
-const NAME_MAX = 20;
+export const NAME_MAX = 20;
 const TITLE_MAX = 40;
-const LOBBY_NAME_MAX = 40;
+export const LOBBY_NAME_MAX = 40;
 
 const STAND_IN: Controller = { kind: 'ai', difficulty: 'normal', personality: 'balanced' };
 
@@ -67,7 +83,7 @@ export interface Clock {
   after(ms: number, fn: () => void): () => void;
 }
 
-const systemClock: Clock = {
+export const systemClock: Clock = {
   now: () => performance.now(),
   after: (ms, fn) => {
     const id = setTimeout(fn, ms);
@@ -84,6 +100,10 @@ export interface RelayOptions {
   name: string;
   /** Identifiant de la partie dans ses annonces : un joueur qui a planté y reconnaît la sienne. */
   game?: string;
+  /** Partie sur Internet : voir en tête de ce fichier. */
+  roaming?: boolean;
+  /** Mots permis dans cette partie. Par défaut, ceux du jeu dont ce relais fait partie. */
+  words?: Words;
   clock?: Clock;
   /** Identifiants et jetons, impossibles à deviner. */
   newId?: () => string;
@@ -128,11 +148,17 @@ interface Seat {
   loaded: boolean;
   /** Reçoit les ticks. Faux tant qu'il attend un instantané. */
   live: boolean;
+  /** Son état n'est plus celui des autres : lui envoyer la suite ne suffirait pas. */
+  sick: boolean;
+  /** À qui l'instantané qu'il attend a été demandé, et quand. */
+  askedOf: Seat | null;
   askedAt: number;
   /** Fin de l'attente d'un joueur coupé, 0 = on ne l'attend pas. */
   until: number;
   /** Une IA joue à sa place. */
   replaced: boolean;
+  /** Était prêt au salon avant de s'absenter. */
+  keen: boolean;
   /** Vote pour ne plus attendre. */
   skip: boolean;
   lastHash: number;
@@ -141,6 +167,8 @@ interface Seat {
   rtt: number;
   chatTokens: number;
   chatStamp: number;
+  orderTokens: number;
+  orderStamp: number;
 }
 
 /* ───────────────────────── Serveur ───────────────────────── */
@@ -149,6 +177,9 @@ export class RelayServer {
   private readonly clock: Clock;
   private readonly newId: () => string;
   private readonly newSeed: () => number;
+  private readonly roaming: boolean;
+  private readonly words: Vocabulary;
+  private readonly pools: Pools | undefined;
 
   private phase: 'lobby' | 'loading' | 'running' = 'lobby';
   private lobby: LobbyState | null = null;
@@ -176,10 +207,16 @@ export class RelayServer {
   private cancelBeat: () => void = () => {};
   private cancelCountdown: () => void = () => {};
   private cancelCare: () => void;
+  /** Secondes écoulées sans personne, et sans que rien se passe au salon. */
+  private empty = 0;
+  private still = 0;
 
   constructor(private readonly options: RelayOptions) {
     this.clock = options.clock ?? systemClock;
     this.newId = options.newId ?? (() => crypto.randomUUID());
+    this.roaming = options.roaming ?? false;
+    this.words = options.words ? vocabulary(options.words) : LOCAL;
+    this.pools = options.words as Pools | undefined;
     this.newSeed = options.newSeed ?? (() => crypto.getRandomValues(new Uint32Array(1))[0]!);
     this.cancelCare = this.clock.after(1000, () => this.care());
   }
@@ -201,6 +238,11 @@ export class RelayServer {
       name: l.name, host: this.host.name, mode: l.mode, players: open.filter((s) => s.kind === 'human').length, max: open.length,
       inGame: this.phase !== 'lobby',
     };
+  }
+
+  /** Participants reliés. */
+  get crowd(): number {
+    return this.peers.size;
   }
 
   /** Prévient tout le monde et ferme. */
@@ -242,8 +284,8 @@ export class RelayServer {
   private expel(peer: Peer): void {
     const seat = peer.seat;
     if (!seat) this.reject(peer, 'protocol');
-    // L'hôte joue sur le PC qui sert la partie : le renvoyer arrêterait tout le monde. Son message est ignoré.
-    else if (seat !== this.host) this.dismiss(seat, 'protocol');
+    // En réseau local, l'hôte joue sur le PC qui sert la partie : le renvoyer arrêterait tout le monde. Son message est ignoré.
+    else if (this.roaming || seat !== this.host) this.dismiss(seat, 'protocol');
   }
 
   /** Retire définitivement un participant : son jeton ne vaut plus rien. */
@@ -254,20 +296,43 @@ export class RelayServer {
     if (peer) this.shut(peer, reason ? { t: 'closed', reason } : undefined);
     if (this.phase === 'lobby') {
       this.lobby = leaveLobby(this.lobby!, seat.id);
+      if (seat === this.host) this.promote();
       this.broadcastLobby();
     } else {
       this.standIn(seat);
       this.settle();
     }
+    if (this.seats.size === 0) this.stop();
   }
 
-  /** La connexion est tombée. En partie, on garde la place et on attend le joueur. */
+  /** L'hôte n'est plus là : le premier participant joignable prend la suite. S'il n'y en a pas, ce sera le premier à revenir. */
+  private promote(): void {
+    const next = [...this.seats.values()].find((s) => s !== this.host && s.peer) ?? null;
+    if (!next && this.phase !== 'lobby') return;
+    this.host = next;
+    this.lobby = structuredClone(this.lobby!);
+    this.lobby.hostId = next?.id ?? '';
+    for (const q of this.lobby.slots) if (next && q.clientId === next.id) q.ready = true;
+    if (next && this.phase !== 'lobby') this.broadcast({ t: 'host', id: next.id });
+  }
+
+  /** Personne n'est relié. */
+  private get deserted(): boolean {
+    return ![...this.seats.values()].some((s) => s.peer);
+  }
+
+  /** La connexion est tombée. En partie, on garde la place et on attend le joueur ; sur Internet, au salon aussi. */
   private lost(peer: Peer): void {
     const seat = peer.seat;
     this.shut(peer);
     if (!seat || seat.peer !== peer || this.stopped) return;
-    if (seat === this.host) return this.stop();
-    if (this.phase === 'lobby') return this.dismiss(seat, null);
+    if (seat === this.host && !this.roaming) return this.stop();
+    if (this.phase === 'lobby') {
+      if (!this.roaming) return this.dismiss(seat, null);
+      seat.peer = null;
+      seat.until = this.clock.now() + AWAY_SECONDS * 1000;
+      return this.markAway(seat, true);
+    }
     this.unplug(seat);
     if (seat.player >= 0 && !seat.replaced && !this.out.has(seat.player)) {
       // Une seconde coupure pendant le retour ne relance pas le compte à rebours.
@@ -277,6 +342,23 @@ export class RelayServer {
       }
     } else this.standIn(seat);
     this.settle();
+  }
+
+  /** Montre aux autres qu'on l'attend. Un invité absent n'est plus prêt : la partie ne partira pas sans lui par surprise. */
+  private markAway(seat: Seat, away: boolean): void {
+    this.lobby = structuredClone(this.lobby!);
+    for (const q of this.lobby.slots) {
+      if (q.clientId !== seat.id) continue;
+      if (away) {
+        q.away = true;
+        seat.keen = q.ready;
+        q.ready = seat === this.host;
+      } else if (q.away) {
+        delete q.away;
+        q.ready = seat === this.host || seat.keen;
+      }
+    }
+    this.broadcastLobby();
   }
 
   private unplug(seat: Seat): void {
@@ -294,7 +376,7 @@ export class RelayServer {
     peer.stamp = now;
     if (peer.tokens < -FLOOD) return this.expel(peer);
     if (peer.tokens < 0) return;
-    const limit = peer.seat && peer.seat === this.host ? MAX_SNAPSHOT : MAX_MESSAGE;
+    const limit = peer.seat && this.owesSnapshot(peer.seat) ? MAX_SNAPSHOT : MAX_MESSAGE;
     if (typeof data !== 'string' || data.length > limit) return this.expel(peer);
     let raw: unknown;
     try {
@@ -302,7 +384,7 @@ export class RelayServer {
     } catch {
       return this.expel(peer);
     }
-    const m = readMessage(raw);
+    const m = readMessage(raw, this.words);
     if (!m || (m.t === 'hello') !== (peer.seat === null)) return this.expel(peer);
     if (m.t === 'hello') this.hello(peer, m.hello);
     else this.handle(peer.seat!, m);
@@ -311,9 +393,9 @@ export class RelayServer {
   private hello(peer: Peer, h: Hello): void {
     if (h.protocol !== PROTOCOL || h.version !== this.options.version) return this.reject(peer, 'version');
     const known = h.token ? [...this.seats.values()].find((s) => s.token === h.token) : undefined;
-    if (known) return this.comeBack(known, peer);
+    if (known) return this.comeBack(known, peer, h.at);
     const me = { name: this.uniqueName(tidy(h.name, NAME_MAX) || 'Joueur'), title: tidy(h.title, TITLE_MAX), color: h.color };
-    if (h.token === this.options.secret) {
+    if (h.token === this.options.secret && !this.lobby) {
       this.host = this.seat(peer, h.token, me.name);
       this.lobby = createLobby(this.host.id, me, tidy(this.options.name, LOBBY_NAME_MAX) || undefined);
     } else {
@@ -324,6 +406,7 @@ export class RelayServer {
       if (!lobby) return this.reject(peer, 'full');
       this.lobby = lobby;
       this.seat(peer, this.newId(), me.name, id);
+      if (!this.host) this.promote();
     }
     this.welcome(peer.seat!);
     this.broadcastLobby();
@@ -331,8 +414,9 @@ export class RelayServer {
 
   private seat(peer: Peer, token: string, name: string, id = this.newId()): Seat {
     const seat: Seat = {
-      id, token, name, peer, player: -1, loaded: false, live: false, askedAt: 0, until: 0, replaced: false, skip: false, lastHash: 0,
-      hashes: new Map(), rtt: -1, chatTokens: CHAT_BURST, chatStamp: this.clock.now(),
+      id, token, name, peer, player: -1, loaded: false, live: false, sick: false, askedOf: null, askedAt: 0, until: 0, replaced: false,
+      keen: false, skip: false, lastHash: 0, hashes: new Map(), rtt: -1, chatTokens: CHAT_BURST, chatStamp: this.clock.now(), orderTokens: ORDER_BURST,
+      orderStamp: this.clock.now(),
     };
     peer.seat = seat;
     this.seats.set(id, seat);
@@ -344,15 +428,26 @@ export class RelayServer {
   }
 
   /** Retour d'un participant connu, que sa coupure ait été remarquée ou non. */
-  private comeBack(seat: Seat, peer: Peer): void {
-    // Un second jeu qui présente le secret de l'hôte : il n'a pas l'état de la partie, il ne peut pas la mener.
-    if (seat === this.host) return this.reject(peer, 'started');
+  private comeBack(seat: Seat, peer: Peer, at: number | null): void {
+    // En réseau local, un second jeu qui présente le secret de l'hôte : il n'a pas l'état de la partie, il ne peut pas la mener.
+    if (seat === this.host && !this.roaming) return this.reject(peer, 'started');
+    const alone = this.deserted;
     const old = seat.peer;
     seat.peer = peer;
     peer.seat = seat;
     if (old) this.shut(old);
+    if (this.phase === 'lobby') {
+      seat.until = 0;
+      if (!this.host) this.promote();
+      this.welcome(seat);
+      return this.markAway(seat, false);
+    }
     this.welcome(seat);
-    if (this.phase !== 'lobby') this.askSnapshot(seat);
+    // Il a encore la partie en mémoire : il ne lui manque que la suite.
+    if (at !== null && at <= this.tick && !seat.sick) this.catchUp(seat, at, null);
+    else this.askSnapshot(seat);
+    // Le premier à revenir quand tout le monde était coupé remet le compte à rebours en marche.
+    if (alone) this.settle();
   }
 
   private uniqueName(name: string): string {
@@ -369,12 +464,13 @@ export class RelayServer {
     for (const peer of [...this.peers]) {
       peer.silent++;
       const seat = peer.seat;
-      // La liaison de l'hôte est interne au PC : si elle casse, le système le dit tout de suite.
-      if (seat && seat === this.host) continue;
+      // En réseau local, la liaison de l'hôte est interne au PC : si elle casse, le système le dit tout de suite.
+      if (seat && seat === this.host && !this.roaming) continue;
       const patience = !seat ? HELLO_SECONDS : this.phase === 'lobby' || seat.loaded ? SILENCE_SECONDS : LOADING_SILENCE_SECONDS;
       if (peer.silent >= patience) this.lost(peer);
     }
     const now = this.clock.now();
+    if (this.roaming && this.forgotten(now)) return;
     if (this.phase !== 'lobby') {
       for (const s of this.seats.values()) if (s.peer && !s.live && now - s.askedAt >= SNAPSHOT_RETRY_SECONDS * 1000) this.askSnapshot(s);
     }
@@ -388,10 +484,20 @@ export class RelayServer {
     }
   }
 
+  /** Sur Internet, personne ne ferme la fenêtre du serveur : il oublie lui-même les absents et les parties abandonnées. */
+  private forgotten(now: number): boolean {
+    if (this.phase === 'lobby') for (const s of [...this.seats.values()]) if (s.until && now >= s.until) this.dismiss(s, null);
+    this.empty = this.deserted ? this.empty + 1 : 0;
+    this.still = this.phase === 'lobby' ? this.still + 1 : 0;
+    if (!this.stopped && (this.empty >= EMPTY_SECONDS || this.still >= STILL_SECONDS || this.tick >= MAX_TICKS)) this.stop();
+    return this.stopped;
+  }
+
   /* ── Messages ── */
 
   private handle(seat: Seat, m: Exclude<ClientMessage, { t: 'hello' }>): void {
     const isHost = seat === this.host;
+    if (m.t !== 'pong') this.still = 0;
     switch (m.t) {
       case 'lobby':
         return this.lobbyAction(seat, m.action);
@@ -402,13 +508,12 @@ export class RelayServer {
         return this.ready(seat);
       case 'cmd':
         // Tant qu'une IA joue à sa place, un revenant n'a pas encore repris la main.
-        if (this.phase !== 'lobby' && seat.player >= 0 && !seat.replaced) this.pending.push({ player: seat.player, cmd: m.cmd });
+        if (this.phase !== 'lobby' && seat.player >= 0 && !seat.replaced && this.allows(seat)) this.pending.push({ player: seat.player, cmd: m.cmd });
         return;
       case 'hash':
         return this.compare(seat, m.tick, m.hash, m.out);
       case 'snapshot':
-        if (isHost) this.resync(m.forId, m.tick, m.state);
-        return;
+        return this.resync(seat, m.forId, m.tick, m.state);
       case 'chat':
         return this.chat(seat, m.text, m.team);
       case 'skipWait':
@@ -428,14 +533,27 @@ export class RelayServer {
     }
   }
 
+  /** Sur Internet, un joueur qui déverserait des ordres remplirait la mémoire du serveur : au-delà d'un rythme humain, ils se perdent. */
+  private allows(seat: Seat): boolean {
+    if (!this.roaming) return true;
+    const now = this.clock.now();
+    seat.orderTokens = Math.min(ORDER_BURST, seat.orderTokens + ((now - seat.orderStamp) / 1000) * ORDER_RATE);
+    seat.orderStamp = now;
+    if (seat.orderTokens < 1) return false;
+    seat.orderTokens--;
+    return true;
+  }
+
   /** Départ volontaire : personne n'attend. En partie la place reste réservée, au cas où il changerait d'avis. */
   private leave(seat: Seat): void {
-    if (seat === this.host) return this.stop();
+    if (seat === this.host && !this.roaming) return this.stop();
     if (this.phase === 'lobby') return this.dismiss(seat, null);
     const peer = seat.peer;
     this.unplug(seat);
     if (peer) this.shut(peer);
     this.standIn(seat);
+    // Le dernier est parti exprès : personne ne reviendra.
+    if (this.deserted && ![...this.seats.values()].some((s) => s.until)) return this.stop();
     this.settle();
   }
 
@@ -486,6 +604,7 @@ export class RelayServer {
       lobby = leaveLobby(lobby, clientId);
     }
     for (const q of lobby.slots) if (q.kind === 'human') q.ready = q.clientId === lobby.hostId;
+    for (const s of this.seats.values()) s.until = 0;
     this.lobby = lobby;
     this.broadcastLobby();
   }
@@ -493,7 +612,7 @@ export class RelayServer {
   /* ── Partie ── */
 
   private start(): void {
-    const { config, owners } = lobbyToConfig(this.lobby!, this.newSeed());
+    const { config, owners } = lobbyToConfig(this.lobby!, this.newSeed(), this.pools);
     this.phase = 'loading';
     this.config = config;
     this.tick = 0;
@@ -505,7 +624,7 @@ export class RelayServer {
     this.loadUntil = this.clock.now() + LOAD_SECONDS * 1000;
     for (const s of this.seats.values()) {
       s.player = owners.indexOf(s.id);
-      s.loaded = s.replaced = s.skip = false;
+      s.loaded = s.replaced = s.skip = s.sick = false;
       s.live = true;
       s.until = s.lastHash = 0;
       s.hashes.clear();
@@ -542,6 +661,12 @@ export class RelayServer {
   /** Pause tant qu'un joueur coupé peut encore revenir ; une IA le remplace si le délai ou un vote y met fin. */
   private wait(): void {
     this.cancelCountdown();
+    // Toutes les liaisons sont tombées à la fois : une partie que personne ne regarde ne doit pas avancer.
+    if (this.deserted) {
+      this.cancelBeat();
+      this.paused = true;
+      return;
+    }
     const now = this.clock.now();
     const seats = [...this.seats.values()];
     const voters = seats.filter((s) => s.peer && !s.until);
@@ -568,6 +693,7 @@ export class RelayServer {
 
   private standIn(seat: Seat): void {
     seat.until = 0;
+    if (seat === this.host) this.promote();
     if (seat.player < 0 || seat.replaced) return;
     seat.replaced = true;
     this.system(seat.player, STAND_IN);
@@ -612,23 +738,38 @@ export class RelayServer {
 
   private compare(seat: Seat, tick: number, hash: number, out?: number[]): void {
     if (this.phase !== 'running' || tick > this.tick || tick <= seat.lastHash || tick % HASH_EVERY !== 0) return;
+    // Avant « loaded », ce sont encore les empreintes de l'état fautif.
+    if (!seat.loaded) return;
+    seat.lastHash = tick;
     if (seat !== this.host) {
-      // Avant « loaded », ce sont encore les empreintes de l'état fautif.
-      if (!seat.loaded) return;
-      seat.lastHash = tick;
       const truth = this.truth.get(tick);
       if (truth === undefined) seat.hashes.set(tick, hash);
-      else if (truth !== hash) this.askSnapshot(seat);
+      else if (truth !== hash) this.heal(seat);
       return;
     }
-    seat.lastHash = tick;
     this.truth.set(tick, hash);
     if (out) this.out = new Set(out);
     for (const s of [...this.seats.values()]) {
       const theirs = s.hashes.get(tick);
-      s.hashes.delete(tick);
-      if (theirs !== undefined && theirs !== hash) this.askSnapshot(s);
+      for (const t of s.hashes.keys()) if (t <= tick) s.hashes.delete(t);
+      if (theirs !== undefined && theirs !== hash) this.heal(s);
     }
+  }
+
+  private heal(seat: Seat): void {
+    seat.sick = true;
+    this.askSnapshot(seat);
+  }
+
+  /** Celui dont l'état fait foi : l'hôte, ou à défaut le premier joueur qui suit la partie. */
+  private judge(): Seat | null {
+    if (!this.roaming) return this.host;
+    const fit = (s: Seat | null): boolean => s !== null && s.peer !== null && s.live && s.loaded && !s.sick;
+    return fit(this.host) ? this.host : ([...this.seats.values()].find(fit) ?? null);
+  }
+
+  private owesSnapshot(seat: Seat): boolean {
+    return this.roaming ? [...this.seats.values()].some((s) => s.askedOf === seat) : seat === this.host;
   }
 
   private askSnapshot(seat: Seat): void {
@@ -636,15 +777,26 @@ export class RelayServer {
     seat.loaded = false;
     seat.hashes.clear();
     seat.askedAt = this.clock.now();
-    this.send(this.host!, { t: 'needSnapshot', forId: seat.id });
+    seat.askedOf = this.judge();
+    if (seat.askedOf) this.send(seat.askedOf, { t: 'needSnapshot', forId: seat.id });
+    // Plus personne n'a la partie en mémoire. Tous les ordres sont ici : il la rejouera depuis le début, en quelques secondes.
+    else this.catchUp(seat, 0, null);
   }
 
-  private resync(forId: string, tick: number, state: string): void {
+  private resync(from: Seat, forId: string, tick: number, state: string): void {
     const seat = this.seats.get(forId);
-    if (!seat?.peer || seat.live || this.phase === 'lobby' || tick > this.tick) return;
-    const frames = Array.from({ length: this.tick - tick }, (_, i) => ({ tick: tick + 1 + i, cmds: this.history.get(tick + 1 + i) ?? [] }));
+    if (!seat?.peer || seat.live || seat.askedOf !== from || this.phase === 'lobby' || tick > this.tick) return;
+    this.catchUp(seat, tick, state);
+  }
+
+  /** Envoie tout ce qui s'est passé depuis ce tick. Les ticks suivants arriveront comme aux autres. */
+  private catchUp(seat: Seat, tick: number, state: string | null): void {
+    const frames = [...this.history].filter(([t]) => t > tick).map(([t, cmds]) => ({ tick: t, cmds }));
     seat.live = true;
-    this.send(seat, { t: 'resync', tick, state, frames, me: seat.player, config: this.config! });
+    seat.loaded = false;
+    seat.sick = false;
+    seat.askedOf = null;
+    this.send(seat, { t: 'resync', tick, state, upTo: this.tick, frames, me: seat.player, config: this.config! });
   }
 }
 
@@ -681,17 +833,56 @@ function among<T extends string>(list: readonly T[]): (v: unknown) => v is T {
 /** Clés d'un objet exhaustif : une valeur ajoutée au type et oubliée ici ne compile pas. */
 const keys = <T extends string>(all: Record<T, unknown>): T[] => Object.keys(all) as T[];
 
-const isRole = among(SHOP_ROLES);
-const isBaseRole = among(keys<BaseRole>({ melee: 0, ranged: 0, heavy: 0, fast: 0, special: 0 }));
-const isTurret = among(TURRET_TYPES);
-const isPing = among(keys<PingKind>({ attack: 0, defend: 0, gold: 0, look: 0 }));
-const isRace = among<RaceChoice>([...RACE_IDS, 'random']);
-const isDifficulty = among(keys<Difficulty>(DIFFICULTIES));
-const isPersonality = among<PersonalityChoice>([...keys<Personality>(PERSONALITIES), 'random']);
-const isMode = among(keys<GameMode>({ skirmish: 0, survival: 0, campaign: 0 }));
-const isPace = among(keys<Pace>(PACE));
-const isMap = among<LobbyState['map']>([...MAPS.map((m) => m.id), 'random']);
-const isMutator = among(MUTATORS.map((m) => m.id));
+/** Les mots de cette version du jeu. */
+export const WORDS: Words = {
+  modes: keys<GameMode>({ skirmish: 0, survival: 0, campaign: 0 }),
+  paces: keys<Pace>(PACE),
+  maps: MAPS.map((m) => m.id),
+  mutators: MUTATORS.map((m) => m.id),
+  races: RACE_IDS,
+  difficulties: keys<Difficulty>(DIFFICULTIES),
+  personalities: keys<Personality>(PERSONALITIES),
+  roles: SHOP_ROLES,
+  baseRoles: keys<BaseRole>({ melee: 0, ranged: 0, heavy: 0, fast: 0, special: 0 }),
+  turrets: TURRET_TYPES,
+  techs: Object.keys(TECH_BY_ID),
+  pings: keys<PingKind>({ attack: 0, defend: 0, gold: 0, look: 0 }),
+};
+
+/** De quoi reconnaître chaque mot. Les listes peuvent venir d'une version du jeu plus récente que ce relais. */
+function vocabulary(w: Words) {
+  const is = <T extends string>(list: WordList, ...more: T[]) => among<T>([...(w[list] as readonly T[]), ...more]);
+  return {
+    mode: is<GameMode>('modes'),
+    pace: is<Pace>('paces'),
+    map: is<LobbyState['map']>('maps', 'random'),
+    mutator: is<LobbyState['mutators'][number]>('mutators'),
+    race: is<RaceChoice>('races', 'random'),
+    difficulty: is<Difficulty>('difficulties'),
+    personality: is<PersonalityChoice>('personalities', 'random'),
+    role: is<(typeof SHOP_ROLES)[number]>('roles'),
+    baseRole: is<BaseRole>('baseRoles'),
+    turret: is<(typeof TURRET_TYPES)[number]>('turrets'),
+    tech: is<string>('techs'),
+    ping: is<PingKind>('pings'),
+  };
+}
+type Vocabulary = ReturnType<typeof vocabulary>;
+const LOCAL = vocabulary(WORDS);
+
+const WORDS_MAX = 200;
+/** Relit les mots donnés par qui crée une partie en ligne. null s'il en manque une liste ou si l'un d'eux n'a pas l'air d'un identifiant. */
+export function readWords(v: unknown): Words | null {
+  if (!isRec(v)) return null;
+  const words: Record<string, string[]> = {};
+  for (const list of Object.keys(WORDS)) {
+    const from = v[list];
+    if (!Array.isArray(from) || from.length === 0 || from.length > WORDS_MAX) return null;
+    if (!from.every((x) => typeof x === 'string' && /^[a-z][\w-]{0,39}$/i.test(x) && !(x in Object.prototype))) return null;
+    words[list] = [...from] as string[];
+  }
+  return words as unknown as Words;
+}
 
 /** Nettoie un texte saisi : ni caractère de contrôle ou invisible, ni espaces à rallonge. */
 export function tidy(v: unknown, max: number): string {
@@ -705,7 +896,7 @@ export function tidy(v: unknown, max: number): string {
  * Relit un message venu du réseau. Le résultat est reconstruit champ par champ, jamais recopié tel quel ;
  * null = message invalide. Le client s'en sert aussi avant d'envoyer, pour ne jamais passer pour un pirate.
  */
-export function readMessage(v: unknown): ClientMessage | null {
+export function readMessage(v: unknown, w: Vocabulary = LOCAL): ClientMessage | null {
   if (!isRec(v)) return null;
   switch (v.t) {
     case 'hello': {
@@ -713,14 +904,15 @@ export function readMessage(v: unknown): ClientMessage | null {
       if (!isRec(h) || typeof h.protocol !== 'number' || typeof h.version !== 'string') return null;
       const token = typeof h.token === 'string' && h.token.length <= 100 ? h.token : null;
       const color = isColor(h.color) ? h.color : 0;
-      return { t: 'hello', hello: { protocol: h.protocol, version: h.version, name: tidy(h.name, NAME_MAX), title: tidy(h.title, TITLE_MAX), color, token } };
+      const at = isInt(h.at, 0, 1e9) ? h.at : null;
+      return { t: 'hello', hello: { protocol: h.protocol, version: h.version, name: tidy(h.name, NAME_MAX), title: tidy(h.title, TITLE_MAX), color, token, at } };
     }
     case 'lobby': {
-      const action = readAction(v.action);
+      const action = readAction(v.action, w);
       return action && { t: 'lobby', action };
     }
     case 'cmd': {
-      const cmd = readCommand(v.cmd);
+      const cmd = readCommand(v.cmd, w);
       return cmd && { t: 'cmd', cmd };
     }
     case 'hash': {
@@ -746,19 +938,19 @@ export function readMessage(v: unknown): ClientMessage | null {
   return null;
 }
 
-function readCommand(v: unknown): PlayerCommand | null {
+function readCommand(v: unknown, w: Vocabulary): PlayerCommand | null {
   if (!isRec(v)) return null;
   switch (v.k) {
     case 'train':
-      return isRole(v.role) ? { k: 'train', role: v.role } : null;
+      return w.role(v.role) ? { k: 'train', role: v.role } : null;
     case 'cancel':
       return isInt(v.index, 0, QUEUE_MAX - 1) ? { k: 'cancel', index: v.index } : null;
     case 'research':
-      return typeof v.tech === 'string' && Object.hasOwn(TECH_BY_ID, v.tech) ? { k: 'research', tech: v.tech } : null;
+      return w.tech(v.tech) ? { k: 'research', tech: v.tech } : null;
     case 'upgradeRole':
-      return isBaseRole(v.role) ? { k: 'upgradeRole', role: v.role } : null;
+      return w.baseRole(v.role) ? { k: 'upgradeRole', role: v.role } : null;
     case 'buildTurret':
-      return isInt(v.socket, 0, MAX_SOCKETS - 1) && isTurret(v.turret) ? { k: 'buildTurret', socket: v.socket, turret: v.turret } : null;
+      return isInt(v.socket, 0, MAX_SOCKETS - 1) && w.turret(v.turret) ? { k: 'buildTurret', socket: v.socket, turret: v.turret } : null;
     case 'upgradeTurret':
     case 'sellTurret':
       return isInt(v.socket, 0, MAX_SOCKETS - 1) ? { k: v.k, socket: v.socket } : null;
@@ -767,7 +959,7 @@ function readCommand(v: unknown): PlayerCommand | null {
     case 'giveGold':
       return isSlot(v.to) && isNum(v.amount, 1e9) && v.amount > 0 ? { k: 'giveGold', to: v.to, amount: v.amount } : null;
     case 'ping':
-      return isNum(v.x, 1e5) && isPing(v.kind) ? { k: 'ping', x: v.x, kind: v.kind } : null;
+      return isNum(v.x, 1e5) && w.ping(v.kind) ? { k: 'ping', x: v.x, kind: v.kind } : null;
     case 'emote':
       return isInt(v.id, 0, 99) ? { k: 'emote', id: v.id } : null;
     case 'evolve':
@@ -795,11 +987,11 @@ function readFields<T extends object>(v: Rec, tests: { [K in keyof T]-?: (x: unk
 type AiFields = Omit<Extract<LobbyAction, { k: 'ai' }>, 'k' | 'slot'>;
 type OptionFields = Extract<LobbyAction, { k: 'options' }>['options'];
 
-function readAction(v: unknown): LobbyAction | null {
+function readAction(v: unknown, w: Vocabulary): LobbyAction | null {
   if (!isRec(v)) return null;
   switch (v.k) {
     case 'race':
-      return isRace(v.race) ? { k: 'race', race: v.race } : null;
+      return w.race(v.race) ? { k: 'race', race: v.race } : null;
     case 'color':
       return isColor(v.color) ? { k: 'color', color: v.color } : null;
     case 'title':
@@ -812,7 +1004,7 @@ function readAction(v: unknown): LobbyAction | null {
     case 'slotKind':
       return isSlot(v.slot) && (v.kind === 'open' || v.kind === 'closed' || v.kind === 'ai') ? { k: 'slotKind', slot: v.slot, kind: v.kind } : null;
     case 'ai': {
-      const f = readFields<AiFields>(v, { race: isRace, color: isColor, difficulty: isDifficulty, personality: isPersonality });
+      const f = readFields<AiFields>(v, { race: w.race, color: isColor, difficulty: w.difficulty, personality: w.personality });
       return f && isSlot(v.slot) ? { k: 'ai', slot: v.slot, ...f } : null;
     }
     case 'swap':
@@ -821,11 +1013,11 @@ function readAction(v: unknown): LobbyAction | null {
       if (!isRec(v.options)) return null;
       const options = readFields<OptionFields>(v.options, {
         name: (x): x is string => typeof x === 'string',
-        mode: isMode,
+        mode: w.mode,
         teamSize: (x): x is 1 | 2 | 3 => isInt(x, 1, 3),
-        pace: isPace,
-        map: isMap,
-        mutators: (x): x is LobbyState['mutators'] => Array.isArray(x) && x.length <= MUTATORS.length && x.every(isMutator),
+        pace: w.pace,
+        map: w.map,
+        mutators: (x): x is LobbyState['mutators'] => Array.isArray(x) && x.length <= WORDS_MAX && x.every(w.mutator),
         startAge: isAge,
         maxAge: isAge,
         missionId: (x): x is string | null => x === null || (typeof x === 'string' && /^[a-z0-9][\w-]{0,63}$/i.test(x)),

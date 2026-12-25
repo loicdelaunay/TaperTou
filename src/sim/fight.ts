@@ -295,7 +295,7 @@ function rally(c: Ctx, p: PlayerState): void {
       owner: p.id, team: p.team, src: null, dmg: RALLY_DMG * a.dmgMul, type: 'blunt', pen: a.armor, crit: 0, critMult: 1, how: 'area', fx: 'stomp',
       dir: dirOf(p.team), knock: 320, structMul: 1, hunter: 1, by: 'power',
     });
-    if (touchable(u)) addEffect(c, u, 'stun', 2, 1, p.id);
+    if (touchable(u)) addEffect(c, u, 'stun', 1, 1, p.id);
   });
   p.powers = [0, 0, 0];
   const gold = RALLY_GOLD * 50 * a.costMul;

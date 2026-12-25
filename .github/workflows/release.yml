@@ -132,6 +132,8 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
       - run: npm run build:web
       - run: node tools/web/check.mjs
+      - name: Serveur de jeu en ligne
+        run: npm run build:server
       # Le nom commence comme les autres : c'est ainsi que l'étape « Publication » rassemble les fichiers.
       - uses: actions/upload-artifact@v7
         with:
@@ -139,6 +141,8 @@ jobs:
           path: |
             release/TaperTou-*-web.tar.gz
             release/latest-web.json
+            release/tapertou-server.mjs
+            release/tapertou-server.mjs.sha256
           if-no-files-found: error
           retention-days: 7
 
@@ -172,12 +176,13 @@ jobs:
             grep -qF "url: $jeu" "$annonce" || { echo "::error::$annonce ne désigne pas $jeu."; exit 1; }
           done
           web="TaperTou-$VERSION-web.tar.gz"
-          for fichier in "TaperTou-Setup-$VERSION.exe.blockmap" "TaperTou-$VERSION-linux.deb" "$web" latest-web.json notes.md; do
+          for fichier in "TaperTou-Setup-$VERSION.exe.blockmap" "TaperTou-$VERSION-linux.deb" "$web" latest-web.json tapertou-server.mjs tapertou-server.mjs.sha256 notes.md; do
             test -s "$fichier" || { echo "::error::$fichier est absent ou vide."; exit 1; }
           done
           # Le serveur du site refuse un paquet qui ne correspond pas à son annonce : autant le savoir avant de publier.
           jq -e --arg version "$VERSION" --arg file "$web" --arg sha256 "$(sha256sum "$web" | cut -d ' ' -f 1)" --argjson size "$(stat -c %s "$web")" \
             '. == {$version, $file, $sha256, $size}' latest-web.json > /dev/null || { echo "::error::latest-web.json ne décrit pas $web."; exit 1; }
+          sha256sum -c tapertou-server.mjs.sha256
       # Tâche relancée alors que la version est déjà sortie : il ne reste qu'à vérifier. La republier laisserait un brouillon derrière
       # elle, et la remettrait devant une version plus récente.
       - id: deja
@@ -195,7 +200,7 @@ jobs:
             gh api --method DELETE "repos/$GH_REPO/releases/$id"
           done
           shopt -s nullglob
-          livraison=(TaperTou-* latest*.yml latest-web.json)
+          livraison=(TaperTou-* latest*.yml latest-web.json tapertou-server.mjs tapertou-server.mjs.sha256)
           gh release create "v$VERSION" --draft --target "$GITHUB_SHA" --title "TaperTou $VERSION" --notes-file notes.md "${livraison[@]}"
           prets=$(gh release view "v$VERSION" --json assets --jq '[.assets[] | select(.state == "uploaded")] | length')
           test "$prets" = "${#livraison[@]}" || { echo "::error::$prets fichiers en ligne au lieu de ${#livraison[@]} : la publication reste un brouillon."; exit 1; }

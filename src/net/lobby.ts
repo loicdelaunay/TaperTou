@@ -23,6 +23,8 @@ export interface LobbySlot {
   difficulty: Difficulty;
   personality: PersonalityChoice;
   ready: boolean;
+  /** En ligne : sa liaison est coupée, sa place l'attend encore un peu. */
+  away?: boolean;
 }
 
 export interface LobbyState {
@@ -114,6 +116,7 @@ function clear(slots: readonly LobbySlot[], s: LobbySlot, kind: 'open' | 'closed
   s.title = '';
   s.ready = kind === 'ai';
   s.name = kind === 'ai' ? aiName(slots, s) : '';
+  delete s.away;
 }
 
 /** Installe un nouvel arrivant à la première place libre, en équilibrant les équipes. null si c'est complet. */
@@ -230,16 +233,24 @@ function mix(seed: number): () => number {
   };
 }
 
-const RACES: RaceId[] = ['humans', 'reptiles', 'machines', 'undead'];
-const MAPS: MapId[] = ['canyon', 'jungle', 'scrapyard', 'tundra', 'necropolis'];
-const PERSONAS: Personality[] = ['rusher', 'turtle', 'economist', 'balanced'];
+/** Où piocher les choix « au hasard ». */
+export interface Pools {
+  races: readonly RaceId[];
+  maps: readonly MapId[];
+  personalities: readonly Personality[];
+}
+const POOLS: Pools = {
+  races: ['humans', 'reptiles', 'machines', 'undead'],
+  maps: ['canyon', 'jungle', 'scrapyard', 'tundra', 'necropolis'],
+  personalities: ['rusher', 'turtle', 'economist', 'balanced'],
+};
 
 /**
  * Transforme le salon en configuration de partie. `owners[i]` = client du joueur i (null pour une IA).
  * Les places vides sont ignorées et la file de chaque équipe est resserrée vers l'avant.
  * En survie et en campagne, seul le camp gauche est rempli ici ; la simulation ajoute le camp adverse.
  */
-export function lobbyToConfig(l: LobbyState, seed: number): { config: MatchConfig; owners: (string | null)[] } {
+export function lobbyToConfig(l: LobbyState, seed: number, pools: Pools = POOLS): { config: MatchConfig; owners: (string | null)[] } {
   const rnd = mix(seed);
   const any = <T>(list: readonly T[]): T => list[Math.floor(rnd() * list.length)] as T;
   const players: PlayerSetup[] = [];
@@ -250,17 +261,17 @@ export function lobbyToConfig(l: LobbyState, seed: number): { config: MatchConfi
     for (const s of l.slots) {
       if (teamOf(s.id) !== team || !inPlay(l, s.id) || (s.kind !== 'human' && s.kind !== 'ai')) continue;
       players.push({
-        name: s.name, title: s.title, team, slot: slot++, race: s.race === 'random' ? any(RACES) : s.race, color: s.color,
+        name: s.name, title: s.title, team, slot: slot++, race: s.race === 'random' ? any(pools.races) : s.race, color: s.color,
         controller: s.kind === 'human'
           ? { kind: 'human' }
-          : { kind: 'ai', difficulty: s.difficulty, personality: s.personality === 'random' ? any(PERSONAS) : s.personality },
+          : { kind: 'ai', difficulty: s.difficulty, personality: s.personality === 'random' ? any(pools.personalities) : s.personality },
       });
       owners.push(s.kind === 'human' ? s.clientId : null);
     }
   }
   return {
     config: {
-      mode: l.mode, seed: seed >>> 0, pace: l.pace, map: l.map === 'random' ? any(MAPS) : l.map, mutators: [...l.mutators].sort(),
+      mode: l.mode, seed: seed >>> 0, pace: l.pace, map: l.map === 'random' ? any(pools.maps) : l.map, mutators: [...l.mutators].sort(),
       startAge: l.startAge, maxAge: l.mutators.includes('ageLock') ? l.maxAge : 5, players, missionId: l.missionId,
     },
     owners,

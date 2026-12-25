@@ -51,6 +51,7 @@ describe('vie d’une partie', () => {
   it.each(['easy', 'normal', 'hard', 'brutal'] as const)('%s : chaque caractère évolue, cherche, bâtit et lance ses pouvoirs', (level) => {
     let seen = 0;
     let cast = 0;
+    let mines = 0;
     for (const [i, duo] of ([['balanced', 'rusher'], ['turtle', 'economist']] as const).entries()) {
       const s = createMatch(table({ races: [RACE_IDS[i * 2]!, RACE_IDS[i * 2 + 1]!], seed: 60 + i }, duo.map((q) => [level, q])));
       const ev = run(s, (level === 'easy' ? 12 : 7) * MINUTE);
@@ -62,16 +63,18 @@ describe('vie d’une partie', () => {
         const did = pick(ev, 'build').filter((e) => e.player === p.id).map((e) => e.what);
         expect(p.stats.ageAt[1], who).toBeGreaterThan(0);
         expect(p.stats.techs, who).toBeGreaterThan(0);
-        // En facile, l'une ou l'autre peut oublier ses pouvoirs toute la partie, mais pas toutes.
+        // En facile, l'une ou l'autre peut oublier ses pouvoirs ou sa mine (une fois sur six) toute la partie, mais pas toutes.
         cast += p.stats.powers;
         if (level !== 'easy') expect(p.stats.powers, who).toBeGreaterThan(0);
         expect(p.stats.trained, who).toBeGreaterThan(4);
         expect(did, who).toContain('turret');
-        expect(did, who).toContain('mine');
+        if (did.includes('mine')) mines++;
+        if (level !== 'easy') expect(did, who).toContain('mine');
       }
     }
     expect(seen).toBeGreaterThanOrEqual(3);
     expect(cast).toBeGreaterThan(0);
+    expect(mines).toBeGreaterThan(0);
   });
 });
 

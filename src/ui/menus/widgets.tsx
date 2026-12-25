@@ -1,3 +1,4 @@
+import type { LanConnection } from '../../app/contracts';
 import type { ComponentChildren, CSSProperties, JSX } from 'preact';
 import { useEffect, useId, useRef, useState } from 'preact/hooks';
 import { COLORS, colorOpen } from '../../app/profile';
@@ -66,10 +67,13 @@ export function Modal({ title, children, onClose, class: cls = '', sheet = 'bull
 }
 
 /** Quitter une partie en réseau se confirme, du salon comme de l'écran de fin : chez l'hôte, elle ferme pour tout le monde. */
-export function LeaveRoom({ host, onLeave, onStay }: { host: boolean; onLeave: () => void; onStay: () => void }): JSX.Element {
+export function LeaveRoom({ conn, onLeave, onStay }: { conn: LanConnection; onLeave: () => void; onStay: () => void }): JSX.Element {
+  // En ligne, la partie survit à son hôte : un autre joueur prend la suite.
+  const heir = conn.isHost && conn.code !== null;
+  const host = conn.isHost && !heir;
   return (
     <Modal title={tr(host ? 'lan.leave.host' : 'lan.leave')} class="m-petite" onClose={onStay}>
-      <p>{tr(host ? 'lan.leave.host.text' : 'lan.leave.text')}</p>
+      <p>{tr(host ? 'lan.leave.host.text' : heir ? 'online.leave.host' : 'lan.leave.text')}</p>
       <div class="m-boutons">
         <Btn sheet="baffe" autoFocus onClick={onLeave}>{tr(host ? 'lan.leave.host.yes' : 'lan.leave.yes')}</Btn>
         <Btn sound="back" onClick={onStay}>{tr('leave.stay')}</Btn>

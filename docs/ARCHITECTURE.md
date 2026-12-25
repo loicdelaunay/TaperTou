@@ -39,13 +39,20 @@ interpole entre deux ticks avec `alpha`.
 ## Réseau
 
 Lockstep relayé : l'hôte diffuse chaque tick avec ses commandes, tout le monde simule la même chose. Empreinte de l'état
-toutes les 2 s, instantané complet en cas d'écart ou de reconnexion. Voir `src/net/protocol.ts`.
+toutes les 2 s, instantané complet en cas d'écart. Après une coupure, les ordres manqués suffisent si le joueur a encore la
+partie en mémoire. Voir `src/net/protocol.ts`.
+
+- **Réseau local** : le relais (`src/net/server.ts`) tourne chez l'hôte (`electron/lan.ts`). Si l'hôte s'en va, tout s'arrête.
+- **En ligne** : le même relais tourne sur un serveur (`server/main.ts`), une fois par partie (`src/net/rooms.ts`). Toutes les
+  liaisons peuvent tomber, celle de l'hôte aussi ; un autre joueur prend sa suite. Ce serveur se met à jour rarement : il apprend les
+  mots du jeu (`Words`) de qui ouvre la partie, et seul un changement de `PROTOCOL` oblige à le réinstaller (`deploy/server`).
 
 ## Commandes
 
 | | |
 |---|---|
 | `npm run dev` | jeu dans le navigateur (sans réseau local) |
+| `npm run build:server` | serveur de jeu en ligne, en un seul fichier |
 | `npm start` | jeu dans Electron |
 | `npm test` / `npm run typecheck` | tests et types |
 | `npm run balance` | parties IA contre IA |

@@ -1,6 +1,6 @@
 # TaperTou dans le navigateur
 
-Le jeu, réseau local en moins, à l'adresse **https://loicdelaunay.com/tapertou/**. Ce ne sont que des fichiers servis par nginx : aucun programme ne tourne pour lui sur le serveur, et la progression des joueurs reste dans leur navigateur.
+Le jeu, réseau local en moins, à l'adresse **https://loicdelaunay.com/tapertou/**. Ce ne sont que des fichiers servis par nginx, et la progression des joueurs reste dans leur navigateur. Les parties en ligne passent par un petit programme à part : voir [deploy/server](../server/README.md).
 
 ## Les commandes
 
@@ -23,7 +23,7 @@ GitHub publie un paquet à chaque version. Pour en fabriquer un soi-même : `npm
 |---|---|
 | `/srv/tapertou/releases/0.1.2-1a2b3c4d/` | une version du jeu ; les deux précédentes restent à côté |
 | `/srv/tapertou/www/tapertou` | un lien vers la version en ligne : changer de version, c'est changer ce lien |
-| `/etc/nginx/snippets/tapertou.conf` | la recette : les règles de nginx pour `/tapertou/` |
+| `/etc/nginx/snippets/tapertou.conf` | la recette : les règles de nginx pour `/tapertou/`, et pour `/tapertou-server`, l'adresse du serveur de jeu |
 | `/etc/nginx/sites-enabled/loicdelaunay.com` | **une seule ligne** de plus, sous celle de MotorCoop |
 | `/var/backups/tapertou/` | le fichier du site tel qu'il était avant chaque changement, avec la date |
 

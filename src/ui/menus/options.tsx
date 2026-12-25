@@ -2,11 +2,12 @@ import type { ComponentChildren, CSSProperties, JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import type { Settings } from '../../app/contracts';
 import { DEFAULT_SETTINGS, patchSettings, route, settings } from '../../app/store';
+import { ONLINE_SERVER, parseServer } from '../../net/index';
 import { Btn, Paper, Sprite } from './paper';
 import { Puppet, preloadPuppet } from './puppet';
 import { Scenery } from './scenery';
 import { tr } from './text';
-import { Choice, Header, Screen, Slider, Switch } from './widgets';
+import { Choice, Field, Header, Screen, Slider, Switch } from './widgets';
 import { useBack } from './keys';
 
 /** La régie : les réglages à gauche, et une vraie baffe à droite pour voir ce qu'ils changent. */
@@ -19,7 +20,7 @@ export function Options(): JSX.Element {
   return (
     <Screen name="regie" label={tr('home.options')}>
       <Header title={tr('home.options')}>
-        <Btn onClick={() => patchSettings({ ...DEFAULT_SETTINGS, lang: s.lang, fullscreen: s.fullscreen })}>{tr('options.reset')}</Btn>
+        <Btn onClick={() => patchSettings({ ...DEFAULT_SETTINGS, lang: s.lang, fullscreen: s.fullscreen, server: s.server })}>{tr('options.reset')}</Btn>
         <Btn onClick={() => (route.value = { k: 'credits' })}>{tr('options.credits')}</Btn>
       </Header>
       <div class="m-pupitre">
@@ -57,6 +58,7 @@ export function Options(): JSX.Element {
             <Switch label={tr('options.words')} hint={tr('options.words.hint')} on={s.onomatopoeia} onFlip={(onomatopoeia) => patchSettings({ onomatopoeia })} />
             <Switch label={tr('options.edge')} hint={tr('options.edge.hint')} on={s.edgeScroll} onFlip={(edgeScroll) => patchSettings({ edgeScroll })} />
           </Group>
+          {window.tapertou && <Group title={tr('options.online')}><GameServer /></Group>}
         </Paper>
         <Rehearsal />
       </div>
@@ -88,6 +90,22 @@ function Fullscreen(): JSX.Element | null {
   // Les iPhone ne savent mettre en grand que des vidéos.
   if (!native && !document.fullscreenEnabled) return null;
   return <Switch label={tr('options.fullscreen')} hint={tr('options.fullscreen.hint')} on={native ? settings.value.fullscreen : page} onFlip={flip} />;
+}
+
+/** Qui veut son propre serveur de jeu le désigne ici, et ses amis aussi. Une adresse inutilisable n'est pas retenue. */
+function GameServer(): JSX.Element {
+  const [text, setText] = useState(settings.value.server);
+  const good = text.trim() === '' || parseServer(text) !== null;
+  const type = (v: string): void => {
+    setText(v);
+    if (v.trim() === '' || parseServer(v)) patchSettings({ server: v.trim() });
+  };
+  return (
+    <>
+      <Field label={tr('options.server')} value={text} onType={type} placeholder={ONLINE_SERVER.replace('wss://', '')} max={120} />
+      <p class="m-note" role="status">{tr(good ? 'options.server.hint' : 'options.server.odd')}</p>
+    </>
+  );
 }
 
 /* ───────────────────────── La répétition ───────────────────────── */
