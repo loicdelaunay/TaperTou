@@ -43,16 +43,23 @@ jobs:
   # Le site est sur un serveur partagé avec d'autres projets : son installateur est essayé pour de vrai, nginx et systemd compris, face à
   # toutes les pannes auxquelles il doit survivre.
   serveur:
-    name: Installation de la version web
+    name: Installation de la version web, ${{ matrix.nom }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { nom: cas courants, essais: -auto -every_failure }
+          - { nom: mises à jour automatiques, essais: auto }
+          - { nom: panne à chaque étape, essais: every_failure }
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends nginx shellcheck
       - run: shellcheck deploy/web/install.sh
-      - run: sudo env DISPOSABLE=yes bash tests/tools/install-web.sh
+      - run: sudo env DISPOSABLE=yes bash tests/tools/install-web.sh ${{ matrix.essais }}
 
   # Long, donc seulement à la demande : lancement manuel, ou « [paquets] » dans le message du dernier commit.
   paquets:

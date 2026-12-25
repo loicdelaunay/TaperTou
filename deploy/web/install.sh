@@ -665,9 +665,11 @@ END
 }
 
 run_service() {
+  local since
+  since=$(date +%s)
   # Le temps de son travail, c'est le service qui tient le verrou.
   flock -u 9
-  systemctl start "$SERVICE.service" 2> /dev/null || { journalctl -u "$SERVICE.service" -n 6 -o cat --no-pager >&2; fail "La mise à jour automatique a échoué."; }
+  systemctl start "$SERVICE.service" 2> /dev/null || { journalctl -u "$SERVICE.service" --since "@$since" -n 40 -o cat --no-pager >&2; fail "La mise à jour automatique a échoué."; }
   flock 9
   id=$(current)
   version=${id%-*}

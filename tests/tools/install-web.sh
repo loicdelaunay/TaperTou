@@ -1,7 +1,7 @@
 #!/bin/bash
 # Met deploy/web/install.sh à l'épreuve sur un vrai nginx, avec de faux voisins et un faux GitHub. Écrit dans /etc/nginx, /srv et
 # /var/backups : seulement sur une machine jetable (GitHub Actions, conteneur), jamais sur un vrai serveur.
-# Usage : sudo DISPOSABLE=yes bash tests/tools/install-web.sh [essai...]   (sans nom : tous)
+# Usage : sudo DISPOSABLE=yes bash tests/tools/install-web.sh [essai...]   (sans nom : tous ; -essai : tous sauf celui-là)
 set -uo pipefail
 [[ ${DISPOSABLE:-} == yes && $EUID == 0 ]] || { echo "Seulement en root sur une machine jetable, avec DISPOSABLE=yes." >&2; exit 2; }
 here=$(cd "$(dirname "$0")/../.." && pwd)
@@ -752,7 +752,13 @@ try_auto() {
   printf '[Service]\nEnvironment=CURL_HOME=%s\n' "$HOME" > /etc/systemd/system/tapertou-web.service.d/essai.conf
   snapshot
   local downloads old
-  tick() { systemctl start tapertou-web.service; code=$?; journalctl -u tapertou-web.service -n 4 -o cat --no-pager | sed 's/^/    | /'; }
+  tick() {
+    local since
+    since=$(date +%s)
+    systemctl start tapertou-web.service
+    code=$?
+    journalctl -u tapertou-web.service --since "@$since" -n 40 -o cat --no-pager | sed 's/^/    | /'
+  }
 
   run --auto
   check "--auto réussit" test "$code" = 0
@@ -846,9 +852,11 @@ reset_world() {
 }
 
 [[ -d $lab ]] || { mkdir -p "$lab/github"; build_world; }
-names=("$@")
+names=() without=' '
+for name in "$@"; do if [[ $name == -* ]]; then without+="${name#-} "; else names+=("$name"); fi; done
 ((${#names[@]} > 0)) || mapfile -t names < <(declare -F | sed -n 's/^declare -f try_//p')
 for name in "${names[@]}"; do
+  [[ $without != *" $name "* ]] || continue
   echo "── $name"
   reset_world
   "try_$name"
