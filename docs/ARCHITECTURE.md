@@ -36,6 +36,20 @@ tests/          vitest
 `GameSession.update(now)` avance la simulation à 20 ticks/s et appelle les abonnés `onTick(state, events)`. L'affichage
 interpole entre deux ticks avec `alpha`.
 
+## Où tourne le jeu
+
+La même page partout ; `window.tapertou` (`NativeBridge`, dans `src/app/contracts.ts`) dit ce qu'elle a autour d'elle.
+
+| | Pont | Particularités |
+|---|---|---|
+| Windows, Linux, Mac | `electron/preload.ts`, `platform: 'desktop'` | réseau local, fenêtre |
+| Android | `src/app/android.ts` et `android/`, `platform: 'android'` | zone sûre mesurée, partage, pas de réseau local |
+| Navigateur | aucun | l'adresse de la page porte le code de la partie en ligne |
+
+**Zone sûre.** Le décor remplit tout l'écran ; ce qui se lit ou se touche reste entre `--sur-t`, `--sur-r`, `--sur-b` et `--sur-l`
+(`src/ui/theme.css`). Un élément ancré à un bord se place dans `.hud-play` ou `.m-contenu`, jamais directement au bord de l'écran. En
+code : `src/ui/kit/zone.ts`.
+
 ## Réseau
 
 Lockstep relayé : l'hôte diffuse chaque tick avec ses commandes, tout le monde simule la même chose. Empreinte de l'état
