@@ -23,7 +23,9 @@ Si la nouvelle version ne démarre pas, l'ancienne revient toute seule.
 
 ## Quand le mettre à jour
 
-Rarement. Il ne se met **pas** à jour avec le jeu, et n'en a presque jamais besoin : celui qui ouvre une partie lui apprend les recherches, décors et défis de sa version. Il faut le réinstaller seulement quand `PROTOCOL` change dans `src/net/protocol.ts` : un essai échoue alors pour le rappeler, et les notes de version le disent. En attendant, le jeu explique aux joueurs que le serveur n'a pas la même version.
+Sur loicdelaunay.com, une tâche du serveur (`tapertou-server-maj.timer`) cherche chaque minute une nouvelle version et l'installe quand personne ne joue. Elle utilise sa propre copie de ce script, `/usr/local/lib/tapertou-server/install.sh` : **si `install.sh` change ici, il faut remplacer cette copie à la main.**
+
+Ailleurs, il ne se met pas à jour tout seul, et n'en a presque jamais besoin : celui qui ouvre une partie lui apprend les recherches, décors et défis de sa version. Il faut le réinstaller seulement quand `PROTOCOL` change dans `src/net/protocol.ts` : un essai échoue alors pour le rappeler, et les notes de version le disent. En attendant, le jeu explique aux joueurs que le serveur n'a pas la même version.
 
 ## Ce qui est posé, et où
 
