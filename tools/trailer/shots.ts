@@ -281,7 +281,7 @@ export const SHOTS: Shot[] = [
     id: 'fin', seconds: 5,
     match: { cast: duel('humans', 'humans') },
     camera: () => () => ({ x: 1930, zoom: 1 }),
-    poster: { under: 'Windows, Linux et Mac', note: 'Réseau local, coop, campagne, survie' },
+    poster: { under: 'Dans ton navigateur, ou sur ton PC', note: 'Windows, Linux et Mac, jusqu’à 3 contre 3' },
   },
 ];
 
