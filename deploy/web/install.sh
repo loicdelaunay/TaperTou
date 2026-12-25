@@ -600,6 +600,7 @@ own_user() { [[ $(getent passwd "$SERVICE_USER") == *":TaperTou web:$BASE:"* ]];
 
 # Le service tourne sous un utilisateur qui ne possède que le dossier du jeu. Il ne peut écrire nulle part ailleurs, ni toucher à nginx,
 # ni exécuter quoi que ce soit qui vienne de ce dossier.
+# Pas de RestrictSUIDSGID : il interdit openat2, dont tar se sert depuis ses correctifs de sécurité de 2026, et plus rien ne se déballe.
 write_units() {
   mkdir -p -- "$TOOLS"
   install -m 644 -- "$0" "$TOOLS/install.sh"
@@ -642,7 +643,6 @@ CapabilityBoundingSet=
 RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
 RestrictNamespaces=yes
 RestrictRealtime=yes
-RestrictSUIDSGID=yes
 LockPersonality=yes
 MemoryDenyWriteExecute=yes
 RemoveIPC=yes
